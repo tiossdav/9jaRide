@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { openFile, post } from '../api';
 import { ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
-import { arrangementLabel, AuthImage, dateTime, formatPlate, Loading, Modal, Pill, title, useLoad } from '../ui';
+import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, Pill, title, useLoad } from '../ui';
 import { AssignModal } from './AssignVehicle';
 
 interface App {
@@ -67,7 +67,7 @@ export default function OnboardingDetail() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {a.reviewNote && <div className="card"><h3>Reviewer note</h3><p style={{ marginTop: 8 }}>{a.reviewNote}</p>{a.reviewedAt && <div className="note" style={{ marginTop: 6 }}>{dateTime(a.reviewedAt)}</div>}</div>}
           <div className="card"><h3>Documents</h3>
-            {a.documents.map((d) => kv(title(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
               {d.number && <span className="note">{d.number}</span>}{d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
               {d.expired ? <span className="chip red">Expired</span> : <span className="chip">On file</span>}
               {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
@@ -123,7 +123,7 @@ function ChangesModal({ app, onClose, onDone }: { app: App; onClose: () => void;
   const [items, setItems] = useState<string[]>([]);
   const options: [string, string][] = [
     ['about_you', 'About you (personal information)'], ['next_of_kin', 'Next of kin'], ['vehicle', 'Vehicle details'],
-    ...app.documents.map((d) => [d.kind, d.kind === 'selfie' ? 'Driver photo' : title(d.kind)] as [string, string]),
+    ...app.documents.map((d) => [d.kind, documentLabel(d.kind)] as [string, string]),
   ];
   const toggle = (k: string) => setItems((x) => (x.includes(k) ? x.filter((i) => i !== k) : [...x, k]));
   return (

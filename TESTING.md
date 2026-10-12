@@ -184,8 +184,30 @@ The driver app uses the same flow from Earnings, Fund wallet. Withdrawals (payou
 1. On the server set `OTP_MODE=live`, `TERMII_API_KEY=...`, and `TERMII_SENDER_ID` (a sender name approved on your Termii account; until then Termii's shared `N-Alert` works). Keep the key out of git.
 2. Request a code in either app. A text arrives with a 6-digit code valid for 5 minutes. "Call me instead" makes Termii phone the number and read the code out.
 3. Limits: 3 requests per number per 10 minutes, 10 per day, 20 per source address per hour; 5 wrong guesses lock a code; a new request cancels the previous code; a code works once.
-4. If Termii refuses (wrong key, no balance, sender not approved, number cannot receive texts), the person is told the code could not be sent (or that the number is not valid), and the server log names the reason without the key or the code.
-5. A network failure or Termii outage is tried once more before giving up.
+4. **Phone-call codes:** "Call me instead" makes Termii phone the number and read the code out (Termii's Voice Call API, a code we supply, 4 to 8 digits). To place the call at the same moment as the text for every request, set `OTP_ALSO_CALL=true`; either one reaching the person is enough, and the request fails only if both fail. Calls cost more than texts. Voice calls must be enabled on your Termii account: check with Termii that they are on and funded before relying on them.
+5. If Termii refuses (wrong key, no balance, sender not approved, number cannot receive texts), the person is told the code could not be sent (or that the number is not valid), and the server log names the reason without the key or the code.
+6. A network failure or Termii outage is tried once more before giving up.
+
+## Welcome messages
+Each new rider and driver gets one welcome message in their in-app Inbox (and a push notification when Firebase is on and their phone has registered). It is created once, when sign-up succeeds, and never again, however many times they sign in or retry.
+- **Where to paste the wording:** `backend/src/messages/welcome.templates.ts`, constants `DRIVER_WELCOME_MESSAGE_TEMPLATE` and `RIDER_WELCOME_MESSAGE_TEMPLATE` (titles beside them). Or set the same names as environment variables on the server, which win over the file and need only an API restart, no new app.
+- **Placeholders:** `{firstName}`, `{fullName}`.
+- Until you paste your text the messages say `[PLACEHOLDER ...]` on purpose.
+- **Channels:** in-app Inbox (always), push (best effort), text message (SMS) and email, the last two through Termii.
+  - **Text:** to every new person's phone number, once. Uses `TERMII_API_KEY` and the sender ID. Wording: the main message, or the shorter `*_WELCOME_SMS_TEMPLATE` if you set one (a text over 160 characters is billed as several).
+  - **Email:** to people who have given an address: riders in the optional "Email" box when they sign up, drivers in their application. Sent once, at the moment the address is known. Termii sends email from a **template made on its dashboard**: create one with the variables `{{name}}` and `{{message}}`, then set `TERMII_EMAIL_CONFIG_ID` (your sending address) and `TERMII_EMAIL_TEMPLATE_ID`. The message text (your wording above) is passed in as `{{message}}`.
+  - Each text and email is recorded in `message_deliveries` (sent or failed, and why). A failure is retried up to three times over the next day. A channel that is not set up is skipped and the in-app message is still there.
+
+## Dashboard
+The dashboard charts and cards read live data from `GET /admin/console/dashboard`. "Expected today" uses `DAILY_REVENUE_TARGET_KOBO` on the server; without it the progress bar is replaced by "No daily revenue target is set".
+
+## Trip audio recordings
+Android only (the apps are native Android, not React Native; there is no iOS app yet). Off until the server has `RECORDINGS_ENCRYPTION_KEY`.
+- **When it records:** only after the driver taps "I've arrived" (the server checks the ride's status history, not GPS), until the trip ends or is cancelled, in 10-minute pieces.
+- **Notices:** the driver must agree to the notice before they can go online (and again if its version changes); the rider sees "Trip audio is recorded for safety" on the ride screen; the driver sees a "Recording trip audio" mark while it runs, plus Android's own microphone indicator and a notification. A refused microphone permission never blocks the trip: the screen says it is not recording.
+- **Storage:** AES-256-GCM encrypted files in a private folder (`RECORDINGS_DIR`), never in the database and never at a public address; HTTPS in transit. Audio is deleted after `RECORDINGS_RETENTION_DAYS` unless tied to an incident.
+- **Who can hear it:** super-admins only, in the portal under Trip Recordings. Every play and download is written to the audit log (Activity Logs).
+- **The notice wording is a draft** (recordings.policy.ts). Have it reviewed under the Nigeria Data Protection Act 2023 before going live.
 
 ## Push notifications (Firebase)
 The apps register their phone with the server after sign-in. Once the server has the Firebase key:

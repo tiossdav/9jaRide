@@ -68,7 +68,7 @@ fun AccountTab(vm: RiderViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MenuRow(Ic.User, "Personal details", null, { vm.push(Dest.PersonalDetails) })
                 MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { naira(it.availableKobo) + " available" }, { vm.refreshWallet(); vm.push(Dest.Wallet) })
-                MenuRow(Ic.Bell, "Inbox", null, { vm.push(Dest.Inbox) })
+                MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else null, { vm.push(Dest.Inbox) })
                 MenuRow(Ic.Gift, "Refer a friend", null, { vm.push(Dest.Refer) })
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,8 +239,10 @@ fun DeleteAccountScreen(vm: RiderViewModel) {
 
 @Composable
 fun InboxScreen(vm: RiderViewModel) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshInbox() }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Inbox", onBack = vm::pop) }
-        EmptyState(Ic.Bell, "You are all caught up", "Messages about your rides and wallet will show here.")
+        if (vm.inbox.isEmpty()) EmptyState(Ic.Bell, "You are all caught up", "Messages from 9jaRide will show here.")
+        else com.ninejaride.core.ui.components.InboxList(vm.inbox, vm::readMessage)
     }
 }

@@ -131,6 +131,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ sign-in and sign-up
     var phoneDigits by mutableStateOf("")
     var fullName by mutableStateOf("")
+    /** Optional. When given, the welcome message is emailed too. */
+    var email by mutableStateOf("")
+    val emailOk: Boolean get() = email.isBlank() || com.ninejaride.core.format.looksLikeEmail(email)
     var voiceCode by mutableStateOf(false)
     var otp by mutableStateOf("")
     /** How many digits the code has, and whether the server is using its fixed test code. Both come from the server with each request. */
@@ -207,7 +210,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             busy = true
             try {
-                api.register(t, fullName.trim())
+                api.register(t, fullName.trim(), email.trim().lowercase().takeIf { it.isNotEmpty() && emailOk })
                 ticket = null
                 signedIn()
             } catch (e: ApiException) { message = words(e) } finally { busy = false }
@@ -244,6 +247,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { profile = runCatching { api.profile() }.getOrNull() }
         refreshWallet()
         refreshTrips()
+        refreshInbox()
         resumeRide()
     }
 
@@ -258,7 +262,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 loadCategories()
                 reset(Dest.Main)
                 location.start()
-                refreshWallet(); refreshTrips(); resumeRide()
+                refreshWallet(); refreshTrips(); refreshInbox(); resumeRide()
             } catch (e: ApiException) {
                 if (e.status == 401 || e.status == 403) reset(Dest.Welcome) else { reset(Dest.Main); location.start() } // offline: keep the session
             }
@@ -765,6 +769,21 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelSos() { sosOpen = false; sosSteps = 0 }
+
+    // ------------------------------------------------------------------ inbox
+    /** The person's messages from 9jaRide (the welcome message), newest first. */
+    val inbox = mutableStateListOf<com.ninejaride.core.data.InboxMessage>()
+    val unreadMessages: Int get() = inbox.count { !it.read }
+
+    fun refreshInbox() {
+        viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.load(client) }.getOrNull()?.let { inbox.clear(); inbox.addAll(it) } }
+    }
+
+    fun readMessage(id: String) {
+        val i = inbox.indexOfFirst { it.id == id }
+        if (i >= 0) inbox[i] = inbox[i].copy(read = true) // shown as read at once; the server is told in the background
+        viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.markRead(client, id) } }
+    }
 
     // ------------------------------------------------------------------ wallet
     var wallet by mutableStateOf<Wallet?>(null)

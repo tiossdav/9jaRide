@@ -44,6 +44,44 @@ suite('sign-up with the temporary code', () => {
     await h.http().post('/auth/otp/request').send({ phone: 'abc', purpose: 'signup' }).expect(400);
   });
 
+  it('sends each new person one welcome message of their own kind, once, whatever retries or later sign-ins follow', async () => {
+    const welcomes = async (token: string) => (await h.http().get('/me/messages').set(h.auth(token)).expect(200)).body as { unread: number; items: { id: string; kind: string; title: string; body: string; read: boolean }[] };
+    const signUp = async (role: 'rider' | 'driver', name: string) => {
+      const p = phone();
+      await h.http().post('/auth/otp/request').send({ phone: p }).expect(200);
+      const ticket = (await h.http().post('/auth/otp/verify').send({ phone: p, code: '0000' }).expect(422)).body.registrationTicket as string;
+      const done = (await h.http().post('/auth/register').send({ registrationTicket: ticket, role, fullName: name }).expect(200)).body;
+      return { p, ticket, token: done.accessToken as string, role };
+    };
+    const rider = await signUp('rider', 'ada obi');
+    const driver = await signUp('driver', 'Tunde Bello');
+
+    const r = await welcomes(rider.token);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ kind: 'welcome', title: 'Welcome to 9jaRide', read: false });
+    expect(r.items[0].body).toContain('Ada'); // the first name is filled in
+    const d = await welcomes(driver.token);
+    expect(d.items).toHaveLength(1);
+    expect(d.items[0].title).toBe('Welcome to 9jaRide Pro');
+    expect(d.items[0].body).toContain('Tunde');
+    expect(d.items[0].body).not.toBe(r.items[0].body); // separate wording
+
+    // a double tap on sign-up (the same ticket again) and signing in again create nothing new
+    await h.http().post('/auth/register').send({ registrationTicket: rider.ticket, role: 'rider', fullName: 'ada obi' }).expect(200);
+    await h.http().post('/auth/otp/request').send({ phone: rider.p }).expect(200);
+    const again = (await h.http().post('/auth/otp/verify').send({ phone: rider.p, code: '0000' }).expect(200)).body.accessToken as string;
+    expect((await welcomes(again)).items).toHaveLength(1);
+    const count = await h.pool.query(`SELECT count(*)::int AS n FROM user_messages m JOIN users u ON u.id = m.user_id WHERE u.phone = $1`, [rider.p]);
+    expect(count.rows[0].n).toBe(1);
+
+    // reading it, and only the owner can
+    await h.http().post(`/me/messages/${r.items[0].id}/read`).set(h.auth(driver.token)).expect(204); // someone else's: changes nothing
+    expect((await welcomes(rider.token)).unread).toBe(1);
+    await h.http().post(`/me/messages/${r.items[0].id}/read`).set(h.auth(rider.token)).expect(204);
+    expect((await welcomes(rider.token)).unread).toBe(0);
+    await h.http().get('/me/messages').expect(401);
+  });
+
   it('does not limit how often testers ask for a code, but still limits wrong guesses', async () => {
     const p = phone();
     for (let i = 0; i < 6; i++) await h.http().post('/auth/otp/request').send({ phone: p }).expect(200);

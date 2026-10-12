@@ -1,4 +1,4 @@
-import { bootApp, uniqueLassdri, uniqueLicence, uniqueNin, uniquePlate } from './testing/harness.testing';
+import { bootApp, uniqueLasdri, uniqueLicence, uniqueNin, uniquePlate } from './testing/harness.testing';
 
 // One driver per NIN, LASDRI number and licence number (however it is typed), a strict number plate format, and an error that names only the
 // kind of number, never who holds it. Real HTTP, Postgres and Valkey.
@@ -53,7 +53,7 @@ suite('driver identifiers and number plates', () => {
   it('treats spaces, hyphens, slashes and capitals as the same number', async () => {
     const first = await h.login('driver');
     const second = await h.login('driver');
-    const lassdri = uniqueLassdri();      // LAS-12345678
+    const lassdri = uniqueLasdri();      // LAS-12345678
     const licence = uniqueLicence();      // LIC12345678
     await send(first.token, await application(first.token, { lassdri, licence })).then((r) => expect(r.status).toBe(200));
 
@@ -66,7 +66,7 @@ suite('driver identifiers and number plates', () => {
   it('lets a driver keep their own numbers when they send the application again, and change them', async () => {
     const driver = await h.login('driver');
     const admin = await h.staff('admin');
-    const nin = uniqueNin(), lassdri = uniqueLassdri(), licence = uniqueLicence();
+    const nin = uniqueNin(), lassdri = uniqueLasdri(), licence = uniqueLicence();
     const first = await send(driver.token, await application(driver.token, { nin, lassdri, licence })).then((r) => (expect(r.status).toBe(200), r.body));
     await h.http().post(`/admin/driver-applications/${first.id}/request-changes`).set(h.auth(admin.token)).send({ note: 'photo is blurry', items: ['selfie'] }).expect(204);
     // the same numbers again are fine: they are this driver's own

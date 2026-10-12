@@ -61,7 +61,7 @@ export class OtpService {
       [phone, this.hash(phone, code), channel, ip, OTP_TTL_SECONDS],
     );
     try {
-      await this.sender.send(phone, code, channel);
+      await this.deliver(phone, code, channel);
     } catch (e) {
       await this.pool.query(`UPDATE otp_challenges SET consumed_at = now() WHERE id = $1`, [rows[0].id]);
       this.log.error(`sending code failed: ${e instanceof TermiiError ? e.message : String(e).slice(0, 200)}`);
@@ -70,6 +70,22 @@ export class OtpService {
       throw new ServiceUnavailableException('could not send the code, try again');
     }
     return { phone, expiresInSeconds: OTP_TTL_SECONDS, codeLength: otpCodeLength(), testMode: otpTestMode() };
+  }
+
+  /**
+   * Sends the code. Normally by the channel the person chose. With OTP_ALSO_CALL=true a text request is also read out by a phone call at the same
+   * moment, for people whose text arrives late or not at all: it works if EITHER reaches them, and fails only when both do not. (The call costs money
+   * on every request, so it is off unless set.) The code is the same in both.
+   */
+  private async deliver(phone: string, code: string, channel: 'sms' | 'voice'): Promise<void> {
+    if (channel === 'sms' && process.env.OTP_ALSO_CALL === 'true' && !otpTestMode()) {
+      const [text, call] = await Promise.allSettled([this.sender.send(phone, code, 'sms'), this.sender.send(phone, code, 'voice')]);
+      if (text.status === 'rejected') this.log.warn(`the text for a code was not sent: ${text.reason instanceof Error ? text.reason.message : 'error'}`);
+      if (call.status === 'rejected') this.log.warn(`the call for a code was not placed: ${call.reason instanceof Error ? call.reason.message : 'error'}`);
+      if (text.status === 'rejected' && call.status === 'rejected') throw text.reason;
+      return;
+    }
+    await this.sender.send(phone, code, channel);
   }
 
   /** Check a code. A code works once, and only OTP_MAX_ATTEMPTS wrong guesses are allowed per code. Returns the phone. */

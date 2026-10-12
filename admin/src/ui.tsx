@@ -5,6 +5,13 @@ import { TbRouteAltRight } from 'react-icons/tb';
 import { ApiError, blobUrl, get } from './api';
 
 // ---------------------------------------------------------------- formatting
+/** What each driver document is called on screen. The stored kind ("lassdri") is an internal name and is never shown to people. */
+const DOCUMENT_LABELS: Record<string, string> = {
+  drivers_licence: "Driver's licence", nin: 'NIN', lassdri: 'LASDRI card', vehicle_papers: 'Vehicle papers', insurance: 'Insurance policy',
+  vehicle_photo: 'Vehicle photo', road_worthiness: 'Road worthiness certificate', selfie: 'Driver photo', inspection_certificate: 'Inspection certificate', owner_consent: 'Owner consent',
+};
+export const documentLabel = (kind: string): string => DOCUMENT_LABELS[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
 export const naira = (kobo: number | null | undefined, decimals = false): string => {
   if (kobo == null) return '-';
   const v = kobo / 100;

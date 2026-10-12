@@ -1,6 +1,7 @@
 import { Link, useOutletContext } from 'react-router-dom';
 import type { Me } from '../Layout';
-import { Icon, LineChart, Loading, Pill, Stat, naira, useLoad } from '../ui';
+import { MONTHS, TrendChart, nairaAxis } from '../charts';
+import { Icon, Loading, Stat, naira, useLoad } from '../ui';
 
 interface Dash {
   users: { total: number; drivers: number; customers: number; activeDrivers: number; suspended: number };
@@ -10,22 +11,28 @@ interface Dash {
   revenueByMonth: { month: number; kobo: number }[];
   activity: { total: number; thisMonth: number; today: number; completedToday: number; cancelledToday: number; ongoing: number };
   newToday: { riders: number; drivers: number; sos: number };
-  finance: { todayKobo: number; pendingPayoutKobo: number; pendingPayouts: number; awaitingApproval: number };
+  finance: { todayKobo: number; pendingPayoutKobo: number; pendingPayouts: number; awaitingApproval: number; awaitingApprovalKobo?: number; dailyTargetKobo?: number };
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthly = <T extends { month: number }>(rows: T[], pick: (r: T) => number) => MONTHS.map((_, i) => { const r = rows.find((x) => x.month === i + 1); return r ? pick(r) : 0; });
+
+/** How far today's revenue is toward the daily target, as a whole percent. No target (or a nonsense one) means there is nothing to measure against. */
+export function targetProgress(revenueKobo: number, targetKobo: number | undefined): { percent: number; barPercent: number } | null {
+  if (!targetKobo || !Number.isFinite(targetKobo) || targetKobo <= 0) return null;
+  const percent = Math.max(0, Math.round((Math.max(0, revenueKobo) / targetKobo) * 100));
+  return { percent, barPercent: Math.min(100, percent) }; // the bar stops at full; the number keeps counting past 100%
+}
+
+const GOLD = '#e2b93b';
 
 export default function Dashboard() {
   const { data: d, error, reload } = useLoad<Dash>('/admin/console/dashboard', 30_000);
   const { me, today } = useOutletContext<{ me: Me | null; today: string }>();
   if (!d) return <Loading error={error} retry={reload} />;
-  const year = new Date().getFullYear();
-  const total = monthly(d.tripsByMonth, (r) => r.total);
-  const yearTrips = total.reduce((s, n) => s + n, 0);
-  const revenue = monthly(d.revenueByMonth, (r) => r.kobo);
-  const yearRevenue = revenue.reduce((s, n) => s + n, 0);
   const alerts = d.safety.openAlerts;
+  const progress = targetProgress(d.finance.todayKobo, d.finance.dailyTargetKobo);
+  const awaiting = d.finance.awaitingApproval;
+  const awaitingKobo = d.finance.awaitingApprovalKobo ?? d.finance.pendingPayoutKobo;
 
   return (
     <>
@@ -49,39 +56,62 @@ export default function Dashboard() {
         <Link className={'btn ' + (alerts ? 'outline-red' : 'ghost')} to="/safety">Open Safety Center</Link>
       </div>
 
-      <div className="grid g2" style={{ marginTop: 14 }}>
-        <div className="card">
-          <div className="cardhead"><div><h3>Trip volume</h3><div className="hint">Completed, cancelled and total · monthly</div></div><Pill>{year}</Pill></div>
-          <div className="total">{yearTrips}</div>
-          <LineChart labels={MONTHS} values={total} />
+      <div className="dash-grid">
+        <div className="card dash-card">
+          <div className="dash-title"><h3>Monthly Trip Statistics</h3></div>
+          <TrendChart
+            label="Monthly trip statistics"
+            series={[
+              { key: 'cancelled', label: 'Canceled', color: 'var(--red)', values: monthly(d.tripsByMonth, (r) => r.cancelled) },
+              { key: 'completed', label: 'Completed', color: GOLD, values: monthly(d.tripsByMonth, (r) => r.completed) },
+              { key: 'total', label: 'Total Trips', color: 'var(--accent)', values: monthly(d.tripsByMonth, (r) => r.total) },
+            ]}
+          />
         </div>
-        <div className="card">
-          <div className="cardhead"><div><h3>Total revenue</h3><div className="hint">From all completed trips · monthly</div></div><Pill>{year}</Pill></div>
-          <div className="total green">{naira(yearRevenue)}</div>
-          <LineChart labels={MONTHS} values={revenue} format={(n) => naira(n)} />
+        <div className="card dash-card">
+          <div className="dash-title"><h3>Monthly Revenue</h3></div>
+          <TrendChart
+            label="Monthly revenue"
+            whole={false} emptyStep={2_500_000}
+            yFormat={nairaAxis} valueFormat={(n) => naira(n)}
+            series={[{ key: 'revenue', label: 'Revenue', color: 'var(--accent)', values: monthly(d.revenueByMonth, (r) => r.kobo) }]}
+          />
         </div>
-      </div>
 
-      <div className="grid g2" style={{ marginTop: 14 }}>
-        <div className="card">
-          <h3>Trip activity</h3>
-          <div className="grid g3" style={{ marginTop: 12 }}>
-            <div><div className="note">Total requests</div><div className="big">{d.activity.total}</div></div>
-            <div><div className="note">This month</div><div className="big">{d.activity.thisMonth}</div></div>
-            <div><div className="note">Today</div><div className="big">{d.activity.today}</div></div>
+        <div className="card dash-card flush">
+          <div className="dash-head"><h3>Trip Activity</h3><Link to="/trips">View trips →</Link></div>
+          <div className="dash-row three">
+            <div><div className="note">Total Requests</div><div className="figure">{d.activity.total}</div></div>
+            <div><div className="note">This Month</div><div className="figure">{d.activity.thisMonth}</div></div>
+            <div><div className="note">Today</div><div className="figure">{d.activity.today}</div></div>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <Pill tone="green">Completed {d.activity.completedToday}</Pill><Pill tone="blue">Ongoing {d.activity.ongoing}</Pill><Pill tone="red">Cancelled {d.activity.cancelledToday}</Pill>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-            <Pill>New riders today {d.newToday.riders}</Pill><Pill>New drivers today {d.newToday.drivers}</Pill>{d.newToday.sos > 0 && <Pill tone="red">SOS today {d.newToday.sos}</Pill>}
+          <div className="dash-row today">
+            <div className="eyebrow">TODAY</div>
+            <div className="three">
+              <div><div className="note"><i className="dot green" />Completed</div><div className="figure sm">{d.activity.completedToday}</div></div>
+              <div><div className="note"><i className="dot blue" />Ongoing</div><div className="figure sm">{d.activity.ongoing}</div></div>
+              <div><div className="note"><i className="dot red" />Canceled</div><div className="figure sm">{d.activity.cancelledToday}</div></div>
+            </div>
           </div>
         </div>
-        <div className="card">
-          <div className="cardhead"><div><h3>Finance snapshot</h3></div><Pill tone="green">Live</Pill></div>
-          <div className="note" style={{ marginTop: 10 }}>Today&apos;s revenue</div>
-          <div className="total green" style={{ marginTop: 2 }}>{naira(d.finance.todayKobo)}</div>
-          <div className="note" style={{ marginTop: 8 }}>Pending payouts {naira(d.finance.pendingPayoutKobo)} · awaiting approval {d.finance.awaitingApproval}</div>
+
+        <div className="card dash-card flush">
+          <div className="dash-head"><h3>Finance Snapshot</h3></div>
+          <div className="dash-row">
+            <div className="rev-head"><Icon name="clock" size={18} /><span>Today&apos;s Revenue</span><span className="live">Live</span></div>
+            <div className="figure">{naira(d.finance.todayKobo)}</div>
+            {progress ? (
+              <>
+                <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.barPercent} aria-label="Today's revenue against the daily target"><i style={{ width: `${progress.barPercent}%` }} /></div>
+                <div className="note">{progress.percent}% of {naira(d.finance.dailyTargetKobo)} expected today</div>
+              </>
+            ) : <div className="note">No daily revenue target is set.</div>}
+          </div>
+          <div className="dash-row">
+            <div className="rev-head"><Icon name="wallet" size={18} /><span>Pending Payouts</span><Link className="push" to="/finances/payouts">Process →</Link></div>
+            <div className="figure gold">{naira(awaitingKobo)}</div>
+            <div className="note">{awaiting} driver payout{awaiting === 1 ? '' : 's'} awaiting approval</div>
+          </div>
         </div>
       </div>
     </>

@@ -143,3 +143,6 @@ fun documentLabel(kind: String): String = when (kind) {
 /** What the driver owes the platform (commission on cash trips that took the wallet below zero) and how later money has paid it back. */
 data class DebtEntry(val at: String, val reason: String, val debtChangeKobo: Long, val debtAfterKobo: Long)
 data class DebtSummary(val outstandingKobo: Long, val incurredKobo: Long, val recoveredKobo: Long, val history: List<DebtEntry>)
+
+/** The trip audio notice the driver agrees to. [enabled] is false when the server has recording switched off (then nothing is recorded and nothing is asked). */
+data class RecordingPolicy(val enabled: Boolean, val version: String, val text: String, val accepted: Boolean)

@@ -53,7 +53,8 @@ export function classifyTermii(status: number, text: string): TermiiError {
 
 /**
  * Sends one-time codes through Termii. The code itself is never logged; failures log only the status and Termii's reply.
- * A text goes out as an SMS; a voice request makes Termii phone the number and read the code out.
+ * A text goes out as an SMS; a voice request makes Termii phone the number and read the code out (Termii's Voice Call API, which speaks a 4 to 8 digit
+ * code that WE supply, so we keep checking codes ourselves; it cannot be checked with Termii's own Verify Token).
  * A network failure or a 5xx is tried once more (the same code, so a duplicate text is harmless); a refusal is not retried.
  */
 export class TermiiOtpSender implements OtpSender {
@@ -65,7 +66,7 @@ export class TermiiOtpSender implements OtpSender {
     if (otpTestMode()) return; // fixed test code: nothing to send
     const to = phone.replace(/^\+/, ''); // Termii wants 234803..., no plus sign
     const { path, body } = channel === 'voice'
-      ? { path: '/api/sms/send/voice', body: { api_key: this.config.apiKey, phone_number: to, code: Number(code) } }
+      ? { path: '/api/sms/otp/call', body: { api_key: this.config.apiKey, phone_number: to, code: Number(code) } }
       : {
           path: '/api/sms/send',
           body: {

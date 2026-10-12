@@ -37,7 +37,8 @@ Navigation is a stack of `Dest` values in `RiderViewModel`; the home screen has 
 | Wallet and activity | `Wallet` | Complete | `GET /wallet`, `/wallet/transactions` |
 | Top up (any amount from ₦1,000) | `TopUp` | Complete. Needs a Paystack test run on a device. | `POST /wallet/topups` |
 | Pay with Paystack (inside the app) | `Checkout` | Needs a real-device check | `GET /wallet/topups/:reference`, webhook |
-| Personal details, Refer a friend, Help, Inbox, Delete account | `PersonalDetails`, `Refer`, `Help`, `Inbox`, `DeleteAccount` | Working (Inbox is a plain empty state: no inbox messages are built yet) | `/me`, `/support/*` |
+| Inbox (the welcome message) | `Inbox` | Complete | `GET /me/messages` |
+| Personal details, Refer a friend, Help, Delete account | `PersonalDetails`, `Refer`, `Help`, `DeleteAccount` | Working | `/me`, `/support/*` |
 
 ## Driver app (`android/driver`)
 
@@ -70,7 +71,7 @@ Routes from `admin/src/App.tsx`; side menu in `Layout.tsx`. All are wired to the
 
 | Screen | Route | Status |
 |---|---|---|
-| Overview | `/` | Working |
+| Dashboard (monthly trip and revenue charts, Trip Activity, Finance Snapshot) | `/` | Complete. Real data. |
 | Live operations (Mapbox / OpenStreetMap map) | `/live` | Working; needs a map token for the Mapbox style |
 | Safety centre, SOS detail | `/safety`, `/safety/:id` | Working |
 | Customers (riders), people profile | `/customers`, `/people/:id` | Working |
@@ -82,12 +83,13 @@ Routes from `admin/src/App.tsx`; side menu in `Layout.tsx`. All are wired to the
 | **Driver debts and recovery history** | `/finances/debts` | New. Read from the wallet ledger. |
 | Vehicle plans, stakeholder payouts | `/finances/vehicle-plans*`, `/finances/stakeholders` | Complete |
 | Pricing, asset types, revenue rules, cancellation, operating area, home cards | `/pricing`, `/setup/*` | Complete |
+| **Trip Recordings** (search, play, download, link to an incident; super-admin only) | `/recordings` | New. Needs `RECORDINGS_ENCRYPTION_KEY` on the server to have anything in it. |
 | Promos, support desk, activity log, team and roles | `/promo`, `/support*`, `/activity`, `/team*` | Complete |
 
 ## Missing or incomplete
 
 - **iOS apps:** there is no iOS project in the repository. Nothing here has been built or tested for iOS.
-- **Rider inbox messages**, **referral rewards**: empty states only.
+- **Referral rewards**: empty state only. The Inbox shows the welcome message; no other kind of message is sent yet.
 - **Spoken turn-by-turn directions**: the driver's navigation banner is visual only.
 - **A native card form:** payment is Paystack's own page, shown inside the app. The app never sees card details. A custom-styled card form would need Paystack's mobile SDK (a separate piece of work).
 - **A "Send Text" button on the rider home screen:** none exists in the code. The closest thing is the "Send" ride option in the Ride options row. See the report.

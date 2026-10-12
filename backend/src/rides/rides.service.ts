@@ -19,6 +19,7 @@ const TRAIL_FLAG_MIN_EXCESS_M = Number(process.env.TRAIL_FLAG_MIN_EXCESS_M ?? 10
 import { FareService } from '../fare/fare.service';
 import { Measured } from '../fare/fare.calc';
 import { SettlementService } from '../fare/settlement.service';
+import { recordingNoticeForRider } from '../recordings/recordings.policy';
 import { LedgerService } from '../ledger/ledger.service';
 import { Principal } from '../auth/auth.types';
 
@@ -130,6 +131,8 @@ export class RidesService {
       shortCode: r.short_code,
       status: r.status,
       paymentStatus: r.payment_status,
+      // told to the rider from the moment the driver can start recording; null when trip audio recording is not switched on
+      audioRecordingNotice: ['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT'].includes(r.status) ? recordingNoticeForRider() : null,
       category: r.category,
       paymentMethod: r.payment_method,
       pickup: { lat: r.pickup_lat, lng: r.pickup_lng },

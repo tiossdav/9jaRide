@@ -57,8 +57,8 @@ suite('admin essentials', () => {
       const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token, { documents: docs })).expect(200);
       const res = await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(support.token)).expect(409);
       expect(res.body.code).toBe('documents_not_ready');
-      expect(res.body.message).toContain('insurance is missing');
-      expect(res.body.message).toContain('drivers_licence has expired');
+      expect(res.body.message).toContain('Insurance policy is missing');
+      expect(res.body.message).toContain("Driver's licence has expired");
       const { rows } = await h.pool.query(`SELECT 1 FROM vehicles WHERE driver_id = $1`, [driver.id]);
       expect(rows).toHaveLength(0); // nothing half-created
     });

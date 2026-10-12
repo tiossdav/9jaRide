@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser, Principal, Public, Roles } from './auth.types';
@@ -14,6 +14,8 @@ class RequestOtpDto {
 class RegistrationDto {
   @IsIn(['rider', 'driver']) role!: 'rider' | 'driver';
   @IsString() @MinLength(2) @MaxLength(100) fullName!: string;
+  /** Optional. When given, the welcome message is emailed too. */
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
 }
 
 class VerifyOtpDto {
@@ -57,7 +59,7 @@ export class AuthController {
 
   @Public() @Post('auth/register') @HttpCode(200)
   async register(@Body() dto: RegisterDto) {
-    const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName });
+    const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName, email: dto.email });
     return { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
   }
 

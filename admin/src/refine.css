@@ -186,3 +186,47 @@ td { font-size: 12.5px; }
 /* "Please wait" ring */
 .spinner { width: 38px; height: 38px; border-radius: 50%; border: 4px solid var(--border); border-top-color: var(--accent); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- dashboard: the two charts and the two cards under them */
+.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+@media (max-width: 1000px) { .dash-grid { grid-template-columns: minmax(0, 1fr); } }
+.dash-card { border-color: color-mix(in srgb, var(--accent) 22%, var(--border)); border-radius: 16px; min-width: 0; }
+.dash-card .dash-title { padding: 2px 4px 4px; }
+.dash-card h3 { font-size: 15px; font-weight: 700; }
+.dash-card.flush { padding: 0; display: flex; flex-direction: column; }
+.dash-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px 16px; border-bottom: 1px solid var(--border); }
+.dash-head h3 { font-size: 17px; }
+.dash-head a, .rev-head a { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.dash-row { padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.dash-row:last-child { border-bottom: 0; flex: 1; }
+.dash-row.three, .dash-row .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dash-row .note, .dash-card .note { color: var(--muted); font-size: 12.5px; display: flex; align-items: center; gap: 7px; }
+.figure { font-size: 28px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.figure.sm { font-size: 22px; }
+.figure.gold { color: var(--gold, #e2b93b); }
+.eyebrow { color: var(--accent); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 12px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.dot.green { background: var(--accent); } .dot.blue { background: var(--blue); } .dot.red { background: var(--red); }
+.rev-head { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+.rev-head svg { stroke: var(--accent); }
+.rev-head .live { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-tint); padding: 3px 11px; border-radius: 999px; }
+.rev-head .push { margin-left: auto; }
+.progress { height: 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); margin: 12px 0 8px; overflow: hidden; }
+.progress i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.4s ease; }
+
+/* the monthly charts */
+.trend { position: relative; width: 100%; margin-top: 6px; }
+.trend svg { display: block; overflow: visible; stroke: none; fill: none; } /* the site-wide icon style outlines every shape; a chart draws its own */
+.trend text { stroke: none; font-weight: 400; }
+.trend rect { stroke: none; }
+.trend .axis { fill: var(--muted); font-size: 12px; }
+.trend .tip { text-align: left; }
+.trend .axis.on { fill: var(--text); }
+.trend .baseline { stroke: var(--border); stroke-width: 1; }
+.trend .hover-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.55; }
+.trend .tip { top: 0; line-height: 1.55; }
+.trend .tip div { display: flex; align-items: center; }
+.legend.centred { justify-content: center; gap: 18px; margin-top: 14px; font-size: 13px; color: var(--text); }
+.legend.centred span { display: inline-flex; align-items: center; gap: 7px; }
+.legend.centred em { position: relative; display: inline-block; width: 18px; height: 2px; border-radius: 2px; }
+.legend.centred em i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; }

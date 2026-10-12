@@ -1,5 +1,6 @@
 import { Logger, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { MessagesModule } from '../messages/messages.module';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -24,6 +25,7 @@ const otpSender: OtpSender = termii
     };
 
 @Module({
+  imports: [MessagesModule],
   controllers: [AuthController],
   providers: [
     AuthService,

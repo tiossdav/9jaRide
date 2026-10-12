@@ -3,6 +3,7 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
+import { MessagesService } from '../messages/messages.service';
 import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
 import { Principal, Role, TokenPair } from './auth.types';
@@ -30,6 +31,7 @@ const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
 export interface Registration {
   role: 'rider' | 'driver';
   fullName: string;
+  email?: string;
 }
 
 @Injectable()
@@ -40,6 +42,7 @@ export class AuthService {
     @Inject(PG_POOL) private readonly pool: Pool,
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
+    private readonly messages: MessagesService,
   ) {}
 
   private readonly signupChecks = new Map<string, number[]>();
@@ -94,10 +97,12 @@ export class AuthService {
     let user: any;
     try {
       const created = await this.pool.query(
-        `INSERT INTO users (phone, full_name, role) VALUES ($1, $2, $3) RETURNING id, role, status`,
-        [phone, registration.fullName.trim(), registration.role],
+        `INSERT INTO users (phone, full_name, role, email) VALUES ($1, $2, $3, $4) RETURNING id, role, status`,
+        [phone, registration.fullName.trim(), registration.role, registration.email?.trim().toLowerCase() || null],
       );
       user = created.rows[0];
+      // The sign-up worked: send the welcome message (once, for ever: a retry that reaches the catch below sends nothing).
+      await this.messages.welcome({ id: user.id, role: registration.role, fullName: registration.fullName });
     } catch (e: any) {
       if (e?.code !== '23505') throw e;
       // Registered a moment ago (a double tap, or two devices): sign in to the existing account, never change its role.

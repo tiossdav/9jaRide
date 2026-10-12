@@ -197,6 +197,14 @@ class Api(context: Context) {
         return com.ninejaride.driver.state.DebtSummary(o.lng("outstandingKobo") ?: 0, o.lng("incurredKobo") ?: 0, o.lng("recoveredKobo") ?: 0, history)
     }
 
+    /** Whether trip audio is switched on, the notice wording, and whether this driver has agreed to it. */
+    suspend fun recordingPolicy(): com.ninejaride.driver.state.RecordingPolicy {
+        val o = client.call("GET", "/driver/recording/policy", auth = true)
+        return com.ninejaride.driver.state.RecordingPolicy((o["enabled"] as? JsonPrimitive)?.booleanOrNull == true, o.str("version") ?: "", o.str("text") ?: "", (o["accepted"] as? JsonPrimitive)?.booleanOrNull == true)
+    }
+
+    suspend fun acceptRecordingPolicy(version: String) { client.call("POST", "/driver/recording/consent", buildJsonObject { put("version", version) }.toString(), auth = true) }
+
     suspend fun walletBalance(): Long = client.call("GET", "/wallet", auth = true).lng("balanceKobo") ?: 0
 
     suspend fun walletTransactions(): List<com.ninejaride.driver.state.WalletTx> = client.call("GET", "/wallet/transactions", auth = true)["items"]?.jsonArray?.map {

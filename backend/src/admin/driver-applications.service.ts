@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PushService } from '../push/push.service';
+import { MessagesService } from '../messages/messages.service';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { suspendedKey } from '../auth/auth.guard';
@@ -18,6 +19,16 @@ import { PlanTerms, VehiclePlansService } from '../vehicle-plans/vehicle-plans.s
 export const DOCUMENT_KINDS = ['drivers_licence', 'nin', 'lassdri', 'vehicle_papers', 'insurance', 'vehicle_photo', 'road_worthiness', 'selfie'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 /** What staff can ask a driver to fix: a part of the form, or one document (selfie is the driver photo). */
+/**
+ * What each document is called to people. The stored kind names ("lassdri", "drivers_licence") are persisted identifiers that the apps and the
+ * database already use, so they stay as they are; anything a person reads goes through this.
+ */
+export const DOCUMENT_LABELS: Record<string, string> = {
+  drivers_licence: "Driver's licence", nin: 'NIN', lassdri: 'LASDRI card', vehicle_papers: 'Vehicle papers', insurance: 'Insurance policy',
+  vehicle_photo: 'Vehicle photo', road_worthiness: 'Road worthiness certificate', selfie: 'Driver photo',
+};
+export const documentLabel = (kind: string) => DOCUMENT_LABELS[kind] ?? kind.replace(/_/g, ' ');
+
 export const CHANGE_ITEMS: string[] = ['about_you', 'next_of_kin', 'vehicle', ...DOCUMENT_KINDS];
 /** A driver can ask for these two. Staff may confirm a different one after seeing the vehicle. */
 export const REQUESTABLE_CATEGORIES = ['regular', 'comfort'];
@@ -78,6 +89,7 @@ export class DriverApplicationsService {
     private readonly nin: NinService,
     private readonly fleet: FleetService,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly messages?: MessagesService,
   ) {}
 
   /** The ways a driver can come by a car, for the sign-up screen. */
@@ -201,7 +213,10 @@ export class DriverApplicationsService {
           [id, d.kind, `file:${d.fileId}`, d.number?.trim() || null, d.fileId, d.expiresOn ?? null],
         );
       }
+      // the email the driver gave is kept on their account, and their welcome email goes out now if it has not already (once only)
+      await client.query(`UPDATE users SET email = $2 WHERE id = $1 AND email IS NULL`, [driverId, email]);
       await client.query('COMMIT');
+      void this.messages?.emailKnown(driverId);
       return { id };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -307,8 +322,8 @@ export class DriverApplicationsService {
         await client.query(`SELECT kind, expires_on < current_date AS expired FROM application_documents WHERE application_id = $1`, [id])
       ).rows;
       const problems = [
-        ...requiredDocuments(app.arrangement).filter((k) => !docs.some((d) => d.kind === k)).map((k) => `${k} is missing`),
-        ...docs.filter((d) => d.expired).map((d) => `${d.kind} has expired`),
+        ...requiredDocuments(app.arrangement).filter((k) => !docs.some((d) => d.kind === k)).map((k) => `${documentLabel(k)} is missing`),
+        ...docs.filter((d) => d.expired).map((d) => `${documentLabel(d.kind)} has expired`),
       ];
       if (problems.length) throw new ConflictException({ code: 'documents_not_ready', message: problems.join('; ') });
 

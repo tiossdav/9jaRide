@@ -74,7 +74,7 @@ sealed interface Dest {
     data class TripDetails(val code: String) : Dest
 }
 
-enum class Dialog { Verifying, Approved, OtpMethod, SignedIn, GoOnline, GoOffline, Sos, Logout, DateFilter, NotRegistered, LocationDenied, Battery }
+enum class Dialog { RecordingPolicy, Verifying, Approved, OtpMethod, SignedIn, GoOnline, GoOffline, Sos, Logout, DateFilter, NotRegistered, LocationDenied, Battery }
 
 /** The sheet that asks "are you sure?" before an action runs. */
 enum class Phase { None, Offer, ToPickup, Waiting, InTrip, Collect, Rate, SosSent }
@@ -765,6 +765,10 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }
             runCatching { api.walletTransactions() }.getOrNull()?.let { transactions.clear(); transactions.addAll(it) }
             debt = runCatching { api.debt() }.getOrNull()
+            refreshInbox()
+            loadRecordingPolicy()
+            // audio from an earlier trip that could not be sent (no network) goes now
+            launch { com.ninejaride.driver.recording.RecordingUploader.cleanOrphans(getApplication()); com.ninejaride.driver.recording.RecordingUploader.drain(getApplication(), api.client) }
         }
     }
 
@@ -803,6 +807,48 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (demo) add(TripRecord("7K3M-92QD", "Today, 10:18 AM", DEMO_RECEIPT, "CXX4+65G, Akobo, Ibadan", "Iwo Road, Ibadan", 0.65, 555, "Cash", Rider("Olaoluwa", 5)))
     }
     val transactions = mutableStateListOf<WalletTx>()
+    // ------------------------------------------------------------------ trip audio
+    /** The trip audio notice and whether the driver has agreed to it; null until the server has answered (until then nothing is recorded). */
+    var recordingPolicy by mutableStateOf<RecordingPolicy?>(null)
+
+    fun loadRecordingPolicy() {
+        if (demo) return
+        viewModelScope.launch {
+            runCatching { api.recordingPolicy() }.getOrNull()?.let {
+                recordingPolicy = it
+                com.ninejaride.driver.recording.TripRecorder.setAllowed(getApplication(), com.ninejaride.core.data.RecordingRules.allowed(it.enabled, it.accepted))
+            }
+        }
+    }
+
+    fun acceptRecordingPolicy() {
+        val p = recordingPolicy ?: return
+        server("Could not save your answer", "Please wait...") {
+            api.acceptRecordingPolicy(p.version)
+            recordingPolicy = p.copy(accepted = true)
+            com.ninejaride.driver.recording.TripRecorder.setAllowed(getApplication(), com.ninejaride.core.data.RecordingRules.allowed(p.enabled, true))
+            dialog = null
+        }
+    }
+
+    /** True when tapping "I've arrived" should first ask for the microphone. */
+    fun needsMicrophoneAtArrival(): Boolean = !demo && com.ninejaride.driver.recording.TripRecorder.needsMicrophonePermission(getApplication())
+
+    /** The driver's messages from 9jaRide (the welcome message), newest first. */
+    val inbox = mutableStateListOf<com.ninejaride.core.data.InboxMessage>()
+    val unreadMessages: Int get() = inbox.count { !it.read }
+
+    fun refreshInbox() {
+        if (demo) return
+        viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.load(api.client) }.getOrNull()?.let { inbox.clear(); inbox.addAll(it) } }
+    }
+
+    fun readMessage(id: String) {
+        val i = inbox.indexOfFirst { it.id == id }
+        if (i >= 0) inbox[i] = inbox[i].copy(read = true)
+        if (!demo) viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.markRead(api.client, id) } }
+    }
+
     /** What the driver owes and how it has been paid back; null until the server has answered. */
     var debt by mutableStateOf<DebtSummary?>(null)
     val payouts = mutableStateListOf<PayoutRecord>()
@@ -894,6 +940,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             out += if (walletKobo >= 0) Check(true, "Wallet is clear", "Balance ${naira(walletKobo)}")
             else Check(false, "Wallet balance is ${naira(walletKobo)}", "Top up at least ${naira(-walletKobo)} to continue", "Top up")
             if (demo && walletKobo < 0 && !profile.emailVerified) out += Check(false, "Email not verified", "Needed to fund your wallet", "Verify")
+            if (!demo && recordingPolicy?.let { it.enabled && !it.accepted } == true) out += Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when you confirm arrival. Read it and agree to go online.", "Review", fix = "recording")
             if (vehicleTerms?.accepted == false) out += Check(false, "Agree to your vehicle arrangement", "You pay a share of your earnings toward this vehicle", "Review", fix = "agreement")
             // Booking alerts. These do not stop you going online, but without them a booking can be missed.
             checksTick
@@ -982,6 +1029,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the phone setting that fixes a booking-alert check. */
     fun openAlertSetting(kind: String) {
         if (kind == "agreement") { openAgreement(); return }
+        if (kind == "recording") { dialog = Dialog.RecordingPolicy; return }
         val app = getApplication<Application>()
         if (kind == "xiaomi") {
             dndPrefs().edit().putBoolean("xiaomi_asked", true).apply()
@@ -1088,7 +1136,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    private fun clearRide() { carPoint = null; routeToPickup = emptyList(); routeTrip = emptyList(); stopChat(); destination.clear() }
+    private fun clearRide() { com.ninejaride.driver.recording.TripRecorder.stop(getApplication()); carPoint = null; routeToPickup = emptyList(); routeTrip = emptyList(); stopChat(); destination.clear() }
 
     // ---- the rider changing the drop-off during the trip
     /** Slow work (a request to the server) shows "Please wait..." over the whole screen while it runs. */
@@ -1222,8 +1270,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { routeTrip = Routing.route(r.pickup, r.dropoff) }
         when (r.status) {
             "DRIVER_ASSIGNED" -> beginPickupLeg()
-            "DRIVER_ARRIVED" -> beginWaiting()
-            else -> beginTripLeg()
+            "DRIVER_ARRIVED" -> { beginWaiting(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), r.rideId) }
+            else -> { beginTripLeg(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), r.rideId) }
         }
     }
 
@@ -1412,7 +1460,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun arrived() {
-        if (!demo) { val id = realRideId ?: return; server("Could not update", "Please wait...") { api.arrive(id); beginWaiting() }; return }
+        if (!demo) { val id = realRideId ?: return; server("Could not update", "Please wait...") { api.arrive(id); beginWaiting(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), id) }; return }
         waitingSeconds = 0
         carPoint = demoPickup
         phase = Phase.Waiting
@@ -1456,6 +1504,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         server("Could not end the trip", "Please wait while the trip is being completed...") {
             val fare = api.completeTrip(id, (tripKm * 1000).toInt(), tripSeconds, waitingSeconds)
             rideJob?.cancel()
+            com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here
             receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
                 fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0)
             paidByWallet = fare.paymentMethod == "wallet"

@@ -96,7 +96,8 @@ export class ConsoleService {
     const [payouts] = await this.q(
       `SELECT COALESCE(sum(amount_kobo), 0)::bigint AS kobo, count(*)::int AS n FROM payout_requests WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'PROCESSING')`,
     );
-    const [awaiting] = await this.q(`SELECT count(*)::int AS n FROM payout_requests WHERE status = 'PENDING_APPROVAL'`);
+    // The payouts a person has to approve: the count and the money are about the same requests, so the card never shows one without the other.
+    const [awaiting] = await this.q(`SELECT count(*)::int AS n, COALESCE(sum(amount_kobo), 0)::bigint AS kobo FROM payout_requests WHERE status = 'PENDING_APPROVAL'`);
 
     return {
       users: { total: people.total, drivers: people.drivers, customers: people.riders, activeDrivers: people.active_drivers, suspended: people.suspended },
@@ -109,7 +110,11 @@ export class ConsoleService {
         completedToday: today.completed, cancelledToday: activity.today_cancelled, ongoing: activity.ongoing,
       },
       newToday: { riders: fresh.riders, drivers: fresh.drivers, sos: fresh.sos },
-      finance: { todayKobo: Number(today.kobo), pendingPayoutKobo: Number(payouts.kobo), pendingPayouts: payouts.n, awaitingApproval: awaiting.n },
+      finance: {
+        todayKobo: Number(today.kobo), pendingPayoutKobo: Number(payouts.kobo), pendingPayouts: payouts.n, awaitingApproval: awaiting.n, awaitingApprovalKobo: Number(awaiting.kobo),
+        // The revenue the business expects in a day (DAILY_REVENUE_TARGET_KOBO, set by the operator). Zero means no target is set.
+        dailyTargetKobo: Math.max(0, Math.floor(Number(process.env.DAILY_REVENUE_TARGET_KOBO ?? 0)) || 0),
+      },
     };
   }
 

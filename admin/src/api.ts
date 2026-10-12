@@ -115,11 +115,11 @@ export async function uploadFile(file: File): Promise<string> {
 }
 
 /** A private picture as something an <img> can show: fetched with the sign-in token, then turned into a local address. */
-export async function blobUrl(path: string): Promise<string> {
+export async function blobUrl(path: string, what = 'picture'): Promise<string> {
   const send = (t?: string) => fetch(BASE + path, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
   let res = await send(read()?.accessToken);
   if (res.status === 401 && (await refresh())) res = await send(read()?.accessToken);
-  if (!res.ok) throw new ApiError(res.status, 'The picture could not be loaded.');
+  if (!res.ok) throw new ApiError(res.status, res.status === 403 ? `You are not allowed to open this ${what}.` : `The ${what} could not be loaded.`);
   return URL.createObjectURL(await res.blob());
 }
 

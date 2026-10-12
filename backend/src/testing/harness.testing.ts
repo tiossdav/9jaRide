@@ -13,14 +13,26 @@ import { PaystackClient } from '../payments/paystack.client';
 import { FakeProvider } from '../payments/testing/fake-provider.testing';
 
 /** The real app on a real port, with only SMS and Paystack faked. Shared by the HTTP integration specs. */
+import { EMAIL_SENDER, SMS_SENDER } from '../messages/channels';
+
 export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
   process.env.JWT_SECRET = 'test-secret-' + 'x'.repeat(40);
   process.env.OTP_MODE = opts.otpMode ?? 'live'; // real random codes and limits, unless a spec asks for the fixed test code
   const provider = new FakeProvider();
   const codes = new Map<string, string>();
+  /** Every code the server tried to send, with the channel (text or phone call). */
+  const sent: { phone: string; code: string; channel: string }[] = [];
+  /** Texts and emails the server tried to send for in-app messages. Set `up.sms` / `up.email` false to pretend the channel is not set up, and `fail` to make it refuse. */
+  const texts: { phone: string; text: string }[] = [];
+  const emails: { to: string; subject: string; name: string; message: string }[] = [];
+  const channels = { sms: true, email: true, failSms: false, failEmail: false };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(OTP_SENDER)
-    .useValue({ send: async (phone: string, code: string) => void codes.set(phone, code) })
+    .useValue({ send: async (phone: string, code: string, channel: string) => { sent.push({ phone, code, channel }); codes.set(phone, code); } })
+    .overrideProvider(SMS_SENDER)
+    .useValue({ get configured() { return channels.sms; }, send: async (phone: string, text: string) => { if (channels.failSms) throw new Error('Termii: unavailable'); texts.push({ phone, text }); } })
+    .overrideProvider(EMAIL_SENDER)
+    .useValue({ get configured() { return channels.email; }, send: async (m: { to: string; subject: string; name: string; message: string }) => { if (channels.failEmail) throw new Error('Termii: unavailable'); emails.push(m); } })
     .overrideProvider(PaystackClient)
     .useValue(provider)
     .compile();
@@ -113,11 +125,11 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
   }
 
   const personal = () => ({
-    email: 'driver@example.com', contactPreference: 'whatsapp', nin: uniqueNin(), lassdri: uniqueLassdri(), address: '12 Marina Road, Lagos',
+    email: 'driver@example.com', contactPreference: 'whatsapp', nin: uniqueNin(), lassdri: uniqueLasdri(), address: '12 Marina Road, Lagos',
     nextOfKin: { name: 'Ngozi Test', phone: '08031230000', relationship: 'Sister', address: '4 Allen Avenue, Ikeja' },
   });
 
-  return { upload, ownerDocs, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: () => app.close() };
+  return { sent, texts, emails, channels, upload, ownerDocs, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: () => app.close() };
 }
 
 const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -126,5 +138,5 @@ const letters = (n: number) => Array.from({ length: n }, () => String.fromCharCo
 export const uniquePlate = () => `${letters(3)}${digits(3)}${letters(2)}`;
 /** Eleven digits, never ending in 000 or 999, which the stand-in NIN check treats as "pending" and "not found". */
 export const uniqueNin = (ending = '12') => `${digits(11 - ending.length)}${ending}`;
-export const uniqueLassdri = () => `LAS-${digits(8)}`;
+export const uniqueLasdri = () => `LAS-${digits(8)}`;
 export const uniqueLicence = () => `LIC${digits(8)}`;

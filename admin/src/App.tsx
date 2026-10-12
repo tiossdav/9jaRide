@@ -6,6 +6,7 @@ import Customers from './pages/Customers';
 import Activity from './pages/Activity';
 import Dashboard from './pages/Dashboard';
 import Drivers from './pages/Drivers';
+import Recordings from './pages/Recordings';
 import { Adjustments, Debts, Payouts, Reconciliation, Wallet } from './pages/Finance';
 import OnboardingDetail from './pages/OnboardingDetail';
 import Person from './pages/Person';
@@ -77,6 +78,7 @@ export default function App() {
         <Route path="promo" element={<Promos />} />
         <Route path="support" element={<SupportQueue />} />
         <Route path="support/:id" element={<TicketDetail />} />
+        <Route path="recordings" element={<Recordings />} />
         <Route path="activity" element={<Activity />} />
         <Route path="team" element={<Members />} />
         <Route path="team/:id" element={<MemberDetail />} />

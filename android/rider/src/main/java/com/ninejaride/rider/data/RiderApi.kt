@@ -64,6 +64,8 @@ data class RideView(
     val destinationVersion: String = "",
     /** True once the driver has arrived and until the trip ends: the rider may edit the drop-off. */
     val canEditDestination: Boolean = false,
+    /** Said to the rider while a driver is on the way and during the trip when trip audio recording is switched on; null when it is not. */
+    val audioRecordingNotice: String? = null,
 )
 
 /** One card of the "For you" strip. */
@@ -138,6 +140,7 @@ private fun ride(o: JsonObject): RideView {
         pickupTravelledM = o.obj("tracking")?.int("pickupTravelledM") ?: 0, tripTravelledM = o.obj("tracking")?.int("tripTravelledM") ?: 0,
         destinationChanges = com.ninejaride.core.data.parseDestinationChanges(o["destinationChanges"] as? kotlinx.serialization.json.JsonArray), destinationVersion = o.str("destinationVersion") ?: "",
         canEditDestination = (o["canEditDestination"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
+        audioRecordingNotice = o.str("audioRecordingNotice"),
         driver = d?.let { DriverView(it.str("name") ?: "Driver", it.dbl("rating"), it.str("phone"), v?.str("make") ?: "", v?.str("colour") ?: "", com.ninejaride.core.format.formatPlate(v?.str("plate") ?: "")) },
     )
 }
@@ -278,7 +281,7 @@ class RiderApi(private val client: ApiClient) {
     // ---- sign-in is shared with the driver app (ApiClient); the rider adds a role check
     suspend fun requestOtp(phone: String, voice: Boolean, signUp: Boolean = false) = client.requestOtp(phone, voice, signUp)
     suspend fun verifyOtp(phone: String, code: String) = client.verifyOtp(phone, code)
-    suspend fun register(ticket: String, name: String) = client.register(ticket, "rider", name)
+    suspend fun register(ticket: String, name: String, email: String? = null) = client.register(ticket, "rider", name, email)
     suspend fun logout() = client.logout()
     fun dropSession() { client.session = null }
 

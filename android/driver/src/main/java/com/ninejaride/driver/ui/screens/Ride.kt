@@ -82,7 +82,15 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(content:
 private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, onBannerClick: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (banner != null) Box(Modifier.let { if (onBannerClick != null) it.tap(onBannerClick, "Open navigation") else it }) { banner() }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // said openly: the driver can always see whether this trip's audio is being recorded, and why not when it is not
+            val note = com.ninejaride.driver.recording.RecordingStatus.note
+            if (com.ninejaride.driver.recording.RecordingStatus.active) {
+                Row(Modifier.clip(RoundedCornerShape(999.dp)).background(C.RedCard).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(C.RedText)); Txt("Recording trip audio", 12.5f, 700, C.RedText)
+                }
+            } else if (note != null) Txt(note, 12f, 500, C.Muted, modifier = Modifier.weight(1f), maxLines = 2)
+            Box(Modifier.weight(1f))
             Btn("SOS", vm::askSos, Modifier.width(64.dp), kind = BtnKind.Danger, height = 46.dp, size = 14f)
         }
     }
@@ -205,7 +213,9 @@ fun ToPickupScreen(vm: DriverViewModel) {
             }
             ContactRow(vm, noShow = false)
             RouteBlock(o.pickup, o.dropoff)
-            Btn("I've arrived", vm::arrived, Modifier.fillMaxWidth())
+            // The first time, Android asks for the microphone; whatever the answer, arrival is confirmed and the trip carries on.
+            val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.arrived() }
+            Btn("I've arrived", { if (vm.needsMicrophoneAtArrival()) mic.launch(android.Manifest.permission.RECORD_AUDIO) else vm.arrived() }, Modifier.fillMaxWidth())
             Btn("Cancel trip", { vm.confirm("Cancel this trip?", "Cancelling often lowers how many rides you are offered.", "Yes, cancel trip", true, vm::cancelTrip) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
         }
     }

@@ -216,6 +216,7 @@ fun HomeDialogs(vm: DriverViewModel) {
         Dialog.GoOnline -> GoOnlineSheet(vm)
         Dialog.LocationDenied -> LocationDeniedSheet(vm)
         Dialog.Battery -> BatterySheet(vm)
+        Dialog.RecordingPolicy -> RecordingPolicySheet(vm)
         Dialog.GoOffline -> SheetOverlay(onDismiss = { vm.dialog = null }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RoundIconTile(Ic.Help, C.OrangeIcon, C.OrangeTint, 46.dp)
@@ -283,14 +284,17 @@ fun GoOnlineChecksScreen(vm: DriverViewModel) {
 
 @Composable
 fun InboxScreen(vm: DriverViewModel) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshInbox() }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
-        ScreenHeader("Inbox", "You're all caught up", vm::pop)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Gap(110.dp)
-            Box(Modifier.size(96.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.Faint, 40.dp) }
-            Txt("No notifications yet", 17f, 700, align = TextAlign.Center)
-            Txt("Trip requests and updates will land here.", 13.5f, 500, C.Muted, align = TextAlign.Center)
-        }
+        ScreenHeader("Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "You're all caught up", vm::pop)
+        if (vm.inbox.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Gap(110.dp)
+                Box(Modifier.size(96.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.Muted, 40.dp) }
+                Txt("No messages yet", 17f, 700, align = TextAlign.Center)
+                Txt("Messages from 9jaRide will show here.", 13.5f, 500, C.Muted, align = TextAlign.Center)
+            }
+        } else com.ninejaride.core.ui.components.InboxList(vm.inbox, vm::readMessage)
     }
 }
 
@@ -340,6 +344,25 @@ private fun LocationDeniedSheet(vm: DriverViewModel) {
 }
 
 /** Shown once, the first time the driver goes online. Android phones close background apps; these steps stop that. */
+/** The trip audio notice, in plain words, with a clear Agree and a Not now. Agreeing is a step on its own; nothing is recorded because of a tap anywhere else. */
+@Composable
+private fun RecordingPolicySheet(vm: DriverViewModel) {
+    val policy = vm.recordingPolicy
+    SheetOverlay(onDismiss = { vm.dialog = null }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoundIconTile(Ic.Help, C.GreenAccent, C.GreenTint, 46.dp)
+            Txt("Trip audio recording", 18f, 800, modifier = Modifier.weight(1f))
+        }
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            (policy?.text ?: "").split("\n\n").filter { it.isNotBlank() }.forEach { Txt(it, 13.5f, 500, C.Muted) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("Not now", { vm.dialog = null }, Modifier.weight(1f), kind = BtnKind.Outline)
+            Btn("I agree", vm::acceptRecordingPolicy, Modifier.weight(1f))
+        }
+    }
+}
+
 @Composable
 private fun BatterySheet(vm: DriverViewModel) {
     val ctx = LocalContext.current

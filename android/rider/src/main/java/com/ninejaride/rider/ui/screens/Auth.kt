@@ -64,11 +64,12 @@ import com.ninejaride.rider.state.RiderViewModel
 
 @Composable
 fun SplashScreen() {
-    // white with the green 9, the same artwork as the launcher icon
+    // the complete official logo on white (dark lettering, green mark)
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.rider.R.drawable.brand_nine), contentDescription = "9jaRide Pro",
-            Modifier.height(132.dp),
+            androidx.compose.ui.res.painterResource(com.ninejaride.rider.R.drawable.brand_logo), contentDescription = "9jaRide Pro",
+            Modifier.fillMaxWidth(0.72f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
     }
 }
@@ -141,8 +142,9 @@ fun SignUpScreen(vm: RiderViewModel) {
     AuthFrame("Create account.", "Tell us who you are, then confirm your number.") {
         Field("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "Olaoluwa Taiwo")
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
-        Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.RedText else C.Muted)
-        Btn("Continue", { vm.sendCode(needName = true) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && !vm.busy)
+        Field("Email (optional)", vm.email, { vm.email = it; vm.message = null }, "you@example.com", KeyboardType.Email)
+        Txt(vm.message ?: if (!vm.emailOk) "That email address does not look right." else "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null || !vm.emailOk) C.RedText else C.Muted)
+        Btn("Continue", { vm.sendCode(needName = true) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && vm.emailOk && !vm.busy)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("Already have an account?  ", 13f, 500, C.Muted)

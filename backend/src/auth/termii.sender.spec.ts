@@ -21,7 +21,7 @@ describe('TermiiOtpSender', () => {
     const http = reply(true);
     await new TermiiOtpSender(config, http).send('+2348031234567', '123456', 'voice');
     const [url, init] = http.mock.calls[0] as unknown as [string, { body: string }];
-    expect(url).toBe('https://t.example/api/sms/send/voice');
+    expect(url).toBe('https://t.example/api/sms/otp/call');
     expect(JSON.parse(init.body)).toMatchObject({ phone_number: '2348031234567', code: 123456 });
   });
 

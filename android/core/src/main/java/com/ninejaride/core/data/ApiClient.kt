@@ -98,8 +98,9 @@ class ApiClient(context: Context, private val baseUrl: String, private val appVe
     }
 
     /** Sends one file (a photo or PDF) as the form field "file". Signed in, with the same one retry after a token refresh. */
-    suspend fun upload(path: String, bytes: ByteArray, filename: String, mime: String): JsonObject = withContext(Dispatchers.IO) {
+    suspend fun upload(path: String, bytes: ByteArray, filename: String, mime: String, fields: Map<String, String> = emptyMap()): JsonObject = withContext(Dispatchers.IO) {
         fun form() = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .apply { fields.forEach { (k, v) -> addFormDataPart(k, v) } }
             .addFormDataPart("file", filename, bytes.toRequestBody(mime.toMediaType())).build()
         val before = session
         var (status, obj) = rawCall("POST", path, null, before?.accessToken, emptyMap(), form())
@@ -188,8 +189,9 @@ class ApiClient(context: Context, private val baseUrl: String, private val appVe
         return saveLogin(o)
     }
 
-    suspend fun register(ticket: String, role: String, fullName: String): Session {
-        val o = call("POST", "/auth/register", buildJsonObject { put("registrationTicket", ticket); put("role", role); put("fullName", fullName) }.toString())
+    /** [email] is optional; when given, the welcome message is emailed as well as texted. */
+    suspend fun register(ticket: String, role: String, fullName: String, email: String? = null): Session {
+        val o = call("POST", "/auth/register", buildJsonObject { put("registrationTicket", ticket); put("role", role); put("fullName", fullName); if (!email.isNullOrBlank()) put("email", email) }.toString())
         return saveLogin(o)
     }
 

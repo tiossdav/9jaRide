@@ -29,12 +29,14 @@ import com.ninejaride.driver.R
  */
 object BookingAlert {
     /**
-     * The booking sound and vibration. Off for now: a booking still shows (notification, full-screen screen, Accept and Decline)
-     * but makes no noise. Set to true to bring the alarm back.
+     * The booking sound and vibration: the preferred ringtone (res/raw/booking_ring.mp3), looping on the alarm volume until the driver answers
+     * or the offer runs out. Set to false to make bookings silent (the notification and Accept / Decline screen still show).
      */
-    const val ALARM_ON = false
+    const val ALARM_ON = true
 
-    private const val CHANNEL = "booking_alerts_v1"
+    // A notification channel keeps the sound it was first created with, so the new ringtone needs a new channel; the old ones are removed.
+    private const val CHANNEL = "booking_alerts_v2"
+    private const val OLD_CHANNEL = "booking_alerts_v1"
     private const val QUIET_CHANNEL = "booking_quiet_v1"
     private const val NOTIFICATION_ID = 9001
 
@@ -44,6 +46,7 @@ object BookingAlert {
 
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) } // it still carries the old ringtone
         if (!ALARM_ON) {
             if (manager.getNotificationChannel(QUIET_CHANNEL) == null) {
                 manager.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, "New bookings (silent)", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -130,7 +133,14 @@ object BookingAlert {
     }
 
     private fun ring(context: Context) {
-        runCatching {
+        runCatching { ringOrThrow(context) }.onFailure {
+            android.util.Log.w("BookingAlert", "the booking ringtone could not be played: $it")
+            player?.let { p -> runCatching { p.release() } }; player = null
+        }
+    }
+
+    private fun ringOrThrow(context: Context) {
+        run {
             val audio = context.getSystemService(AudioManager::class.java)
             // The alarm volume is raised for the length of the alert, then put back as the driver had it.
             savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)

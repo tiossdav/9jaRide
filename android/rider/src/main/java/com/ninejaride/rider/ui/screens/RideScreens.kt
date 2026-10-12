@@ -91,6 +91,15 @@ fun RideOverlay(vm: RiderViewModel) {
         if (r.status == "IN_TRANSIT" || r.status == "DRIVER_ASSIGNED" || r.status == "DRIVER_ARRIVED") {
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)) { SosButton(vm) }
         }
+        // The rider is told, in the open, that the trip's audio is recorded for safety (only shown when the server has recording switched on).
+        r.audioRecordingNotice?.let { notice ->
+            Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 16.dp, end = 96.dp)) {
+                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt("Trip audio is recorded for safety", 12.5f, 800)
+                    Txt(notice, 11f, 500, C.Muted, maxLines = 4)
+                }
+            }
+        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp).navigationBarsPadding()) {
             when (r.status) {
                 "REQUESTED", "SEARCHING_DRIVER" -> SearchingCard(vm, r)
