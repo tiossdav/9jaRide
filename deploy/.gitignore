@@ -1,0 +1,8 @@
+# secrets and server leftovers must never be committed
+.env
+.env.*
+!.env.example
+*.bak*
+*.save
+migrator.env
+image.env

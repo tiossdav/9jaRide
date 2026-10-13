@@ -1,0 +1,83 @@
+# 9jaRide (the new NestJS platform) beside the sites already on the server. It does NOT touch ports 80/443/3000/5432/3306:
+# nginx (already there) stays the front door, and everything here listens only on this machine, on its own ports.
+#   API          127.0.0.1:3101
+#   database and cache: reachable only by the API, inside Docker (no ports published at all)
+# Run from this folder:  docker compose --env-file .env up -d --build
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jaride
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: jaride
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jaride -d jaride"]
+      interval: 10s
+      retries: 6
+
+  valkey:
+    image: valkey/valkey:7.2
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - cache:/data
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/hostinger/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_started }
+    ports:
+      - "127.0.0.1:3101:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://jaride:${POSTGRES_PASSWORD}@postgres:5432/jaride
+      REDIS_URL: redis://valkey:6379/0
+      JWT_SECRET: ${JWT_SECRET}
+      TRUST_PROXY: "1"
+      UPLOAD_DIR: /uploads
+      ADMIN_ORIGIN: https://${ADMIN_DOMAIN}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD}
+      OTP_MODE: ${OTP_MODE:-test}
+      OTP_ALLOW_TEST_IN_PRODUCTION: ${OTP_ALLOW_TEST_IN_PRODUCTION:-true}
+      TERMII_API_KEY: ${TERMII_API_KEY:-}
+      TERMII_SENDER_ID: ${TERMII_SENDER_ID:-}
+      TERMII_CHANNEL: ${TERMII_CHANNEL:-generic}
+      TERMII_EMAIL_CONFIG_ID: ${TERMII_EMAIL_CONFIG_ID:-}
+      TERMII_EMAIL_TEMPLATE_ID: ${TERMII_EMAIL_TEMPLATE_ID:-}
+      OTP_ALSO_CALL: ${OTP_ALSO_CALL:-}
+      DAILY_REVENUE_TARGET_KOBO: ${DAILY_REVENUE_TARGET_KOBO:-}
+      DRIVER_WELCOME_MESSAGE_TEMPLATE: ${DRIVER_WELCOME_MESSAGE_TEMPLATE:-}
+      RIDER_WELCOME_MESSAGE_TEMPLATE: ${RIDER_WELCOME_MESSAGE_TEMPLATE:-}
+      DRIVER_WELCOME_MESSAGE_TITLE: ${DRIVER_WELCOME_MESSAGE_TITLE:-}
+      RIDER_WELCOME_MESSAGE_TITLE: ${RIDER_WELCOME_MESSAGE_TITLE:-}
+      DRIVER_WELCOME_SMS_TEMPLATE: ${DRIVER_WELCOME_SMS_TEMPLATE:-}
+      RIDER_WELCOME_SMS_TEMPLATE: ${RIDER_WELCOME_SMS_TEMPLATE:-}
+      RECORDINGS_ENCRYPTION_KEY: ${RECORDINGS_ENCRYPTION_KEY:-}
+      RECORDINGS_RETENTION_DAYS: ${RECORDINGS_RETENTION_DAYS:-}
+      RECORDINGS_DIR: /recordings
+      SEARCH_RADII_KM: ${SEARCH_RADII_KM:-3}
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      MAPBOX_ACCESS_TOKEN: ${MAPBOX_ACCESS_TOKEN:-}
+      MAPS_PROVIDER: ${MAPS_PROVIDER:-}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-https://${API_DOMAIN}}
+      PAYMENT_EMAIL_DOMAIN: ${PAYMENT_EMAIL_DOMAIN:-pay.9jaridepro.com}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+    volumes:
+      - uploads:/uploads
+      - recordings:/recordings
+
+volumes:
+  pgdata:
+  cache:
+  uploads:
+  recordings:

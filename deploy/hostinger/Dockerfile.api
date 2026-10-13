@@ -1,0 +1,11 @@
+# The API. Built from the backend folder. The migrations run with ts-node, so the build keeps the dev packages.
+FROM node:20-alpine
+WORKDIR /app
+COPY backend/package*.json ./
+RUN npm ci --include=dev
+COPY backend/ ./
+RUN npm run build
+ENV NODE_ENV=production
+EXPOSE 3000
+# runs the migrations, creates the first admin and the starting fares if missing, then starts the server
+CMD ["npm", "run", "start:hosted"]
