@@ -26,8 +26,11 @@ class ApiException(val status: Int, val code: String?, override val message: Str
     val isNetwork get() = status == 0
 }
 
-/** How long the code the server just sent is. [testMode] is true while the server uses its fixed test code instead of a real SMS. */
-class OtpInfo(val codeLength: Int, val testMode: Boolean)
+/**
+ * How long the code the server just sent is. [testMode] is true while the server uses its fixed test code instead of a real SMS. [resendAfterSeconds] is how long
+ * the server makes the person wait before another code. [sentTo] is "sms" or "email"; for email, [maskedEmail] is the address as a***@example.com.
+ */
+class OtpInfo(val codeLength: Int, val testMode: Boolean, val resendAfterSeconds: Int = 60, val sentTo: String = "sms", val maskedEmail: String? = null)
 
 class Session(val accessToken: String, val refreshToken: String, val role: String)
 
@@ -178,9 +181,12 @@ class ApiClient(context: Context, private val baseUrl: String, private val appVe
 
     // ---- sign-in, shared by both apps
     /** [signUp] asks the server to refuse a number that already has an account BEFORE sending a code. */
-    suspend fun requestOtp(phone: String, voice: Boolean, signUp: Boolean = false): OtpInfo {
-        val o = call("POST", "/auth/otp/request", buildJsonObject { put("phone", phone); put("channel", if (voice) "voice" else "sms"); put("purpose", if (signUp) "signup" else "signin") }.toString())
-        return OtpInfo(o["codeLength"]?.jsonPrimitive?.intOrNull ?: 6, o["testMode"]?.jsonPrimitive?.booleanOrNull == true)
+    suspend fun requestOtp(phone: String, byEmail: Boolean, signUp: Boolean = false): OtpInfo {
+        val o = call("POST", "/auth/otp/request", buildJsonObject { put("phone", phone); put("channel", if (byEmail) "email" else "sms"); put("purpose", if (signUp) "signup" else "signin") }.toString())
+        return OtpInfo(
+            o["codeLength"]?.jsonPrimitive?.intOrNull ?: 6, o["testMode"]?.jsonPrimitive?.booleanOrNull == true,
+            o["resendAfterSeconds"]?.jsonPrimitive?.intOrNull ?: 60, o["sentTo"]?.jsonPrimitive?.contentOrNull ?: "sms", o["maskedEmail"]?.jsonPrimitive?.contentOrNull,
+        )
     }
 
     /** Signs in with the code. For a number with no account the server answers 422 with a registration ticket. */

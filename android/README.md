@@ -28,7 +28,7 @@ Real: sign-in, forced-update check, and **background location** (foreground serv
 
 ## Rider app: what it does (all against the real backend)
 
-Sign up and sign in with an SMS or voice code, location permission, a live map, search or pin a pickup and drop-off, fares by category with the range and payment choice (cash or wallet with the hold), requesting a ride, searching with a timer and cancel reasons, the driver's position, name, rating, vehicle and call button as they approach, in-trip view, SOS, trip complete with receipt and rating, scheduled and weekly rides (list, cancel next or whole series), trip history and details, wallet with activity and Paystack top-up (opens in the browser), appearance (system, light, dark), help, delete-account guidance.
+Sign up and sign in with an SMS or email code, location permission, a live map, search or pin a pickup and drop-off, fares by category with the range and payment choice (cash or wallet with the hold), requesting a ride, searching with a timer and cancel reasons, the driver's position, name, rating, vehicle and call button as they approach, in-trip view, SOS, trip complete with receipt and rating, scheduled and weekly rides (list, cancel next or whole series), trip history and details, wallet with activity and Paystack top-up (opens in the browser), appearance (system, light, dark), help, delete-account guidance.
 
 Deliberate gaps: referral rewards, inbox messages, in-app problem reports (the Help screen points to email), editing name or number, and push notifications. The "report a problem" button goes to Help.
 

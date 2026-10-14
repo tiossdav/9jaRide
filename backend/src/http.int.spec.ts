@@ -30,6 +30,7 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
 
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRET;
+    process.env.OTP_COOLDOWN_SECONDS = '0'; // the gap between codes has its own spec
     process.env.OTP_MODE = 'live'; // real random codes and request limits
     const mod = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(OTP_SENDER)

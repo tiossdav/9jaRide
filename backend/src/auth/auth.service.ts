@@ -6,7 +6,7 @@ import { PG_POOL } from '../common/infra.module';
 import { MessagesService } from '../messages/messages.service';
 import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
-import { Principal, Role, TokenPair } from './auth.types';
+import { OtpChannel, Principal, Role, TokenPair } from './auth.types';
 import { TokensService } from './tokens.service';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -52,9 +52,9 @@ export class AuthService {
    * text is sent (so nobody is charged for, or confused by, a code they cannot use). The check is limited per source address so it
    * cannot be used to list who is registered.
    */
-  async requestOtp(phone: string, channel: 'sms' | 'voice', ip: string | null, purpose: 'signin' | 'signup' = 'signin') {
+  async requestOtp(phone: string, channel: OtpChannel, ip: string | null, purpose: 'signin' | 'signup' = 'signin') {
+    const normal = normalisePhone(phone);
     if (purpose === 'signup') {
-      const normal = normalisePhone(phone);
       if (!normal) throw new BadRequestException('enter a valid Nigerian mobile number');
       this.limitSignupChecks(ip ?? 'unknown');
       const taken = await this.pool.query(`SELECT 1 FROM users WHERE phone = $1`, [normal]);
@@ -62,7 +62,19 @@ export class AuthService {
         throw new ConflictException({ message: 'This number already has an account. Please sign in instead.', code: 'phone_registered' });
       }
     }
-    return this.otp.request(phone, channel, ip);
+    if (channel !== 'email') return { ...(await this.otp.request(phone, channel, ip)), sentTo: 'sms' as const, maskedEmail: null };
+
+    // A code by email goes ONLY to the address already saved on that number's account, never to one typed into this request: otherwise anyone could
+    // "confirm" a phone number they do not own by giving their own email. So it is for signing in, and a new number has to use a text.
+    if (purpose === 'signup') {
+      throw new BadRequestException({ message: 'To create an account, the code must be sent to your phone by text.', code: 'email_code_signup' });
+    }
+    if (!normal) throw new BadRequestException('enter a valid Nigerian mobile number');
+    this.limitSignupChecks(ip ?? 'unknown'); // this lookup is limited per source address too, so it cannot list who has an email
+    const email = (await this.pool.query(`SELECT email FROM users WHERE phone = $1`, [normal])).rows[0]?.email as string | null | undefined;
+    // The same answer whether the number has no account or just no email, so this does not reveal which numbers are registered.
+    if (!email) throw new BadRequestException({ message: 'No email address is saved for this number. Ask for a text message instead.', code: 'email_code_unavailable' });
+    return { ...(await this.otp.request(phone, 'email', ip, email)), sentTo: 'email' as const, maskedEmail: maskEmail(email) };
   }
 
   private limitSignupChecks(who: string): void {
@@ -202,4 +214,10 @@ export class AuthService {
       throw e;
     }
   }
+}
+
+/** ada.obi@example.com -> a***@example.com (what the app shows, so the person knows which inbox to open). */
+export function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 1)}***@${domain ?? ''}`;
 }

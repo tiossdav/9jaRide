@@ -17,12 +17,28 @@ describe('TermiiOtpSender', () => {
     expect(body.sms).toContain('123456');
   });
 
-  it('asks Termii to phone the number for a voice code', async () => {
-    const http = reply(true);
-    await new TermiiOtpSender(config, http).send('+2348031234567', '123456', 'voice');
+  it('sends an email code through the email token API with only the email configuration id (no template id)', async () => {
+    const http = reply(true, 200, '{"code":"ok","message_id":"m"}');
+    await new TermiiOtpSender({ ...config, emailConfigurationId: 'CFG1' }, http).send('+2348031234567', '123456', 'email', 'ada@example.com');
     const [url, init] = http.mock.calls[0] as unknown as [string, { body: string }];
-    expect(url).toBe('https://t.example/api/sms/otp/call');
-    expect(JSON.parse(init.body)).toMatchObject({ phone_number: '2348031234567', code: 123456 });
+    expect(url).toBe('https://t.example/api/email/otp/send');
+    const body = JSON.parse(init.body);
+    expect(body).toEqual({ api_key: 'KEY', email_address: 'ada@example.com', code: '123456', email_configuration_id: 'CFG1' });
+  });
+
+  it('never silently texts when email was chosen: with no email configuration it refuses and sends nothing', async () => {
+    const http = reply(true);
+    const sender = new TermiiOtpSender(config, http);
+    expect(sender.emailAvailable()).toBe(false);
+    await expect(sender.send('+2348031234567', '123456', 'email', 'ada@example.com')).rejects.toBeInstanceOf(TermiiError);
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it('has no voice-call path at all', async () => {
+    const http = reply(true);
+    await new TermiiOtpSender(config, http).send('+2348031234567', '123456', 'sms');
+    await new TermiiOtpSender({ ...config, emailConfigurationId: 'C' }, http).send('+2348031234567', '123456', 'email', 'a@b.co');
+    for (const [url] of http.mock.calls as unknown as [string][]) expect(url).not.toMatch(/call|voice/);
   });
 
   it('fails when Termii refuses, without putting the code in the error', async () => {
@@ -57,19 +73,16 @@ describe('TermiiOtpSender', () => {
     expect(http).toHaveBeenCalledTimes(1); // a clear refusal is not retried
   });
 
-  it('tries once more after a server error or a network failure, then gives up', async () => {
+  it('sends once only: a server error or a timeout is not retried, so a paid message is never sent twice', async () => {
     const down = reply(false, 503, 'busy');
     const err = await new TermiiOtpSender(config, down).send('+2348031234567', '123456', 'sms').catch((e) => e);
-    expect(down).toHaveBeenCalledTimes(2);
+    expect(down).toHaveBeenCalledTimes(1);
     expect(err.failure).toBe('unavailable');
 
-    let n = 0;
-    const flaky = jest.fn(async () => {
-      if (n++ === 0) throw new Error('socket hang up');
-      return { ok: true, status: 200, text: async () => '{"code":"ok"}' };
-    });
-    await new TermiiOtpSender(config, flaky as any).send('+2348031234567', '123456', 'sms');
-    expect(flaky).toHaveBeenCalledTimes(2);
+    const hang = jest.fn(async () => { throw new Error('socket hang up'); });
+    const e2 = await new TermiiOtpSender(config, hang as any).send('+2348031234567', '123456', 'sms').catch((e) => e);
+    expect(hang).toHaveBeenCalledTimes(1);
+    expect(e2.failure).toBe('unavailable');
   });
 
   it.each([

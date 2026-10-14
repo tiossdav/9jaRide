@@ -134,7 +134,10 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** Optional. When given, the welcome message is emailed too. */
     var email by mutableStateOf("")
     val emailOk: Boolean get() = email.isBlank() || com.ninejaride.core.format.looksLikeEmail(email)
-    var voiceCode by mutableStateOf(false)
+    /** True when the code was asked for by email (sign-in only): the server sends it to the address saved on the account. */
+    var emailCode by mutableStateOf(false)
+    /** Where the last code went, for the words on the code screen: a masked email address, or null for a text. */
+    var codeSentToEmail by mutableStateOf<String?>(null)
     var otp by mutableStateOf("")
     /** How many digits the code has, and whether the server is using its fixed test code. Both come from the server with each request. */
     var otpLength by mutableIntStateOf(6)
@@ -167,16 +170,20 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** True while the rider is creating an account: the server then checks the number is free before it sends any code. */
     private var signingUp = false
 
-    fun requestCode(voice: Boolean = voiceCode) {
-        voiceCode = voice
+    /** Asking again while one request is in flight does nothing, so a double tap cannot send two codes. Email is for signing in only. */
+    fun requestCode(byEmail: Boolean = emailCode) {
+        if (busy) return
+        val email = byEmail && !signingUp
+        emailCode = email
         message = null
         viewModelScope.launch {
             busy = true
             try {
-                val info = api.requestOtp(intlPhone(), voice, signUp = signingUp)
+                val info = api.requestOtp(intlPhone(), email, signUp = signingUp)
                 otpLength = info.codeLength; otpTestMode = info.testMode
+                codeSentToEmail = if (info.sentTo == "email") info.maskedEmail else null
                 otp = ""
-                resendSeconds = 170
+                resendSeconds = info.resendAfterSeconds
                 if (current != Dest.Otp) push(Dest.Otp)
                 resendJob?.cancel()
                 resendJob = launch { while (resendSeconds > 0) { delay(1000); resendSeconds-- } }
@@ -218,6 +225,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val needsNameToFinish get() = ticket != null
+
+    /** Signing in can choose a code by email; creating an account cannot (the phone has to be confirmed by text). */
+    val canChooseEmailCode get() = !signingUp
 
     /** Shown at the top of whatever comes next, with no button to press. */
     var toast by mutableStateOf<Pair<String, String>?>(null)

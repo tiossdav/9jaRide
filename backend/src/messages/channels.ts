@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { classifyTermii, termiiConfigFromEnv, TermiiError } from '../auth/termii.sender';
 
 /** What goes into the Termii email template: its subject, the person's first name, and the message text. */
-export interface Email { to: string; subject: string; name: string; message: string }
+export interface Email { to: string; subject: string; name: string; message: string; role: 'rider' | 'driver' }
 
 /** Sends one email. Throws when it could not be handed over. `configured` is false when it is not set up (then nothing is attempted). */
 export interface EmailSender { readonly configured: boolean; send(mail: Email): Promise<void> }
@@ -12,11 +12,17 @@ export interface SmsSender { readonly configured: boolean; send(phone: string, t
 export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 export const SMS_SENDER = Symbol('SMS_SENDER');
 
-/** What Termii needs to send an email: the key, plus the two ids you create on the Termii dashboard (the sending address, and the email template). */
-export function termiiEmailConfig(env: NodeJS.ProcessEnv = process.env) {
+/**
+ * What Termii needs to send a WELCOME email: the key, the id of your email configuration (the sending address), and a template id. Welcome emails
+ * use Termii's "email product notification" API, which (unlike the sign-in code email) requires a template made on the dashboard. A rider and a
+ * driver can each have their own template (TERMII_EMAIL_TEMPLATE_ID_RIDER / _DRIVER); TERMII_EMAIL_TEMPLATE_ID is used for a role with none of its own.
+ */
+export function termiiEmailConfig(env: NodeJS.ProcessEnv = process.env, role?: 'rider' | 'driver') {
   const base = termiiConfigFromEnv(env);
   const configurationId = env.TERMII_EMAIL_CONFIG_ID?.trim();
-  const templateId = env.TERMII_EMAIL_TEMPLATE_ID?.trim();
+  const shared = env.TERMII_EMAIL_TEMPLATE_ID?.trim();
+  const own = (r: 'rider' | 'driver') => (r === 'rider' ? env.TERMII_EMAIL_TEMPLATE_ID_RIDER : env.TERMII_EMAIL_TEMPLATE_ID_DRIVER)?.trim() || shared;
+  const templateId = role ? own(role) : (own('rider') || own('driver'));
   return base && configurationId && templateId ? { ...base, configurationId, templateId } : null;
 }
 
@@ -51,11 +57,11 @@ export class TermiiEmailSender implements EmailSender {
   private readonly log = new Logger('TermiiEmailSender');
   constructor(private readonly env: NodeJS.ProcessEnv = process.env, private readonly http: typeof fetch = fetch) {}
 
-  get configured() { return termiiEmailConfig(this.env) !== null; }
+  get configured() { return termiiEmailConfig(this.env) !== null; } // true when at least one role has a template
 
   async send(mail: Email): Promise<void> {
-    const c = termiiEmailConfig(this.env);
-    if (!c) throw new Error('email is not set up');
+    const c = termiiEmailConfig(this.env, mail.role);
+    if (!c) throw new Error('email is not set up for this kind of account');
     try {
       await termiiCall(this.http, `${c.baseUrl}/api/templates/send-email`, {
         api_key: c.apiKey, email: mail.to, subject: mail.subject, email_configuration_id: c.configurationId, template_id: c.templateId,

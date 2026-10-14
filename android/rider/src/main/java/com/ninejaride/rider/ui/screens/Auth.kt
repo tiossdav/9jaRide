@@ -178,11 +178,11 @@ fun OtpScreen(vm: RiderViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)) { CircleIconButton(Ic.Back, "Back", vm::pop) }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(if (vm.voiceCode) Ic.Phone else Ic.Mail, C.GreenAccent, 30.dp) }
+            Box(Modifier.size(72.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(if (vm.codeSentToEmail != null) Ic.Mail else Ic.Phone, C.GreenAccent, 30.dp) }
             Txt("Verify your number", 24f, 800, align = TextAlign.Center)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Txt("Enter the $n-digit code we sent to", 14f, 500, C.Muted, align = TextAlign.Center)
-                Row { Txt(vm.maskedPhone, 14f, 700); Txt("   ", 14f); Txt("Change", 14f, 700, C.GreenAccent, Modifier.tap(vm::pop, "Change number")) }
+                Row { Txt(vm.codeSentToEmail ?: vm.maskedPhone, 14f, 700); Txt("   ", 14f); Txt("Change", 14f, 700, C.GreenAccent, Modifier.tap(vm::pop, "Change number")) }
             }
             BasicTextField(value = vm.otp, onValueChange = vm::onOtpChange, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus))
             Row(Modifier.padding(vertical = 10.dp).tap({ focus.requestFocus(); keyboard?.show() }, "Code entry"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,8 +195,11 @@ fun OtpScreen(vm: RiderViewModel) {
             }
             if (vm.resendSeconds > 0) Txt("Resend code in ${clock(vm.resendSeconds)}", 13f, 500, C.Muted)
             else Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Txt("Resend code", 13f, 700, C.GreenAccent, Modifier.tap({ vm.requestCode(false) }, "Resend code"))
-                Txt("Call me instead", 13f, 700, C.GreenAccent, Modifier.tap({ vm.requestCode(true) }, "Call me"))
+                Txt("Resend code", 13f, 700, C.GreenAccent, Modifier.tap({ vm.requestCode(vm.emailCode) }, "Resend code"))
+                if (vm.canChooseEmailCode) {
+                    if (vm.emailCode) Txt("Text me the code", 13f, 700, C.GreenAccent, Modifier.tap({ vm.requestCode(false) }, "Text me the code"))
+                    else Txt("Email me the code", 13f, 700, C.GreenAccent, Modifier.tap({ vm.requestCode(true) }, "Email me the code"))
+                }
             }
             if (vm.otpTestMode) Txt("Testing mode: enter 0000", 13f, 700, C.GreenAccent, align = TextAlign.Center)
             if (vm.message != null) Txt(vm.message!!, 13f, 600, C.RedText, align = TextAlign.Center)

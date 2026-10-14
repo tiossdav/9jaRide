@@ -20,7 +20,7 @@ Navigation is a stack of `Dest` values in `RiderViewModel`; the home screen has 
 | Welcome | `Welcome` | Working | none |
 | Sign up (name + number) | `SignUp` | Complete. Refuses a number that already has an account before sending any code. | `POST /auth/otp/request` (`purpose: signup`) |
 | Sign in | `SignIn` | Complete | `POST /auth/otp/request` |
-| Code entry | `Otp` | Complete. Resend after a countdown; voice call option. | `POST /auth/otp/verify`, `/auth/register` |
+| Code entry | `Otp` | Complete. Resend after the server's cooldown; "Email me the code" on sign-in. | `POST /auth/otp/verify`, `/auth/register` |
 | Location permission | `LocationPermission` | Needs a real-device check | none |
 | Home (map, where to, ride options) | `Main`, tab 0 | Working. Map is Mapbox; before the first GPS fix it shows all of Nigeria, never a city. | `GET /maps/*`, `GET /app/home-content` |
 | Where to / pickup | `WhereTo` | Working. Search is Nigeria-wide, nearest first. | `GET /maps/places`, `/maps/reverse` |

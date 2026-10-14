@@ -104,7 +104,11 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ sign-in
     var phoneDigits by mutableStateOf("")
-    var voiceCode by mutableStateOf(false)
+    /** True when the code is to go by email (sign-in only): the server sends it to the address saved on the account. */
+    var emailCode by mutableStateOf(false)
+    /** Where the last code went, for the words on the code screen: a masked email address, or null for a text. */
+    var codeSentToEmail by mutableStateOf<String?>(null)
+    private var signingUp = false
     var otp by mutableStateOf("")
     /** How many digits the code has, and whether the server is using its fixed test code. Both come from the server with each request. */
     var otpLength by mutableIntStateOf(6)
@@ -125,26 +129,32 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startSignIn() {
         if (!phoneValid) { message = "Enter your 11-digit mobile number."; return }
-        dialog = Dialog.OtpMethod
+        signingUp = false
+        dialog = Dialog.OtpMethod // text or email
     }
 
     /** Sign-up asks for a name first; the code and the rest follow the same path as signing in. */
     fun startSignUp() {
         if (fullName.trim().length < 2) { message = "Enter your full name."; return }
-        startSignIn()
+        if (!phoneValid) { message = "Enter your 11-digit mobile number."; return }
+        signingUp = true // a new number is confirmed by text only, so there is nothing to choose
+        emailCode = false
+        sendCode()
     }
 
     private var resendJob: Job? = null
 
     fun sendCode() {
+        if (busy) return // a second tap while one request is in flight must not send a second code
         dialog = null
         message = null
         viewModelScope.launch {
             busy = true
             try {
-                if (!demo) api.requestOtp(intlPhone(), voiceCode).let { otpLength = it.codeLength; otpTestMode = it.testMode }
+                var wait = 60
+                if (!demo) api.requestOtp(intlPhone(), emailCode && !signingUp, signUp = signingUp).let { otpLength = it.codeLength; otpTestMode = it.testMode; codeSentToEmail = if (it.sentTo == "email") it.maskedEmail else null; wait = it.resendAfterSeconds }
                 otp = ""
-                resendSeconds = 170
+                resendSeconds = wait
                 push(Dest.Otp)
                 resendJob?.cancel()
                 resendJob = launch { while (resendSeconds > 0) { delay(1000); resendSeconds-- } }

@@ -152,8 +152,8 @@ fun OtpMethodSheet(vm: DriverViewModel) {
             CircleIconButton(Ic.Close, "Close", { vm.dialog = null }, 38.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MethodRow(Ic.Mail, "SMS", !vm.voiceCode) { vm.voiceCode = false }
-            MethodRow(Ic.Phone, "Phone call", vm.voiceCode) { vm.voiceCode = true }
+            MethodRow(Ic.Phone, "Text message (SMS)", !vm.emailCode) { vm.emailCode = false }
+            MethodRow(Ic.Mail, "Email (the address on your account)", vm.emailCode) { vm.emailCode = true }
         }
         Btn("Send code", vm::sendCode, Modifier.fillMaxWidth())
     }
@@ -193,13 +193,13 @@ fun OtpScreen(vm: DriverViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(72.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) {
-                Icon24(if (vm.voiceCode) Ic.Phone else Ic.Mail, C.GreenAccent, 30.dp)
+                Icon24(if (vm.codeSentToEmail != null) Ic.Mail else Ic.Phone, C.GreenAccent, 30.dp)
             }
             Txt("Verify your number", 24f, 800, align = TextAlign.Center)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Txt("Enter the $n-digit code we sent to", 14f, 500, C.Muted, align = TextAlign.Center)
                 Row {
-                    Txt(vm.maskedPhone, 14f, 700)
+                    Txt(vm.codeSentToEmail ?: vm.maskedPhone, 14f, 700)
                     Txt("   ", 14f)
                     Txt("Change", 14f, 700, C.Green, Modifier.tap(vm::pop, "Change number"))
                 }

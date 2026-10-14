@@ -6,7 +6,8 @@ import { CurrentUser, Principal, Public, Roles } from './auth.types';
 
 class RequestOtpDto {
   @IsString() @MaxLength(20) phone!: string;
-  @IsOptional() @IsIn(['sms', 'voice']) channel?: 'sms' | 'voice';
+  /** "email" sends the code to the address saved on the account (signing in only). Never falls back to a text. */
+  @IsOptional() @IsIn(['sms', 'email']) channel?: 'sms' | 'email';
   /** "signup" refuses, before any text is sent, a number that already has an account. Left out, a code is sent for signing in. */
   @IsOptional() @IsIn(['signin', 'signup']) purpose?: 'signin' | 'signup';
 }
@@ -48,7 +49,7 @@ export class AuthController {
   @Public() @Post('auth/otp/request') @HttpCode(200)
   async requestOtp(@Body() dto: RequestOtpDto, @Req() req: Request) {
     const r = await this.auth.requestOtp(dto.phone, dto.channel ?? 'sms', req.ip ?? null, dto.purpose ?? 'signin');
-    return { sent: true, expiresInSeconds: r.expiresInSeconds, codeLength: r.codeLength, testMode: r.testMode };
+    return { sent: true, sentTo: r.sentTo, maskedEmail: r.maskedEmail, expiresInSeconds: r.expiresInSeconds, resendAfterSeconds: r.resendAfterSeconds, codeLength: r.codeLength, testMode: r.testMode };
   }
 
   @Public() @Post('auth/otp/verify') @HttpCode(200)

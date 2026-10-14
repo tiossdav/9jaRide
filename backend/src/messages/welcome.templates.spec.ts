@@ -20,4 +20,8 @@ describe('the welcome templates', () => {
     expect(welcomeTemplate('driver', { DRIVER_WELCOME_MESSAGE_TEMPLATE: 'Final driver text, {firstName}', DRIVER_WELCOME_MESSAGE_TITLE: 'Hello' })).toEqual({ title: 'Hello', body: 'Final driver text, {firstName}' });
     expect(welcomeTemplate('rider', { DRIVER_WELCOME_MESSAGE_TEMPLATE: 'x' }).body).toBe(r.body); // a driver setting never leaks into the rider message
   });
+
+  it('does not let the default driver wording claim an approval that the backend has not given', () => {
+    expect(welcomeTemplate('driver', {}).body.toLowerCase()).not.toMatch(/approved|you are now (a )?verified|start earning now/);
+  });
 });

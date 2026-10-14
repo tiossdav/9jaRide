@@ -17,21 +17,33 @@ describe('email through Termii', () => {
 
   it('sends through the template with the name and the message as its variables', async () => {
     const http = answer(200, '{"code":"ok","message_id":"1","message":"Successfully Sent"}');
-    await new TermiiEmailSender(full, http).send({ to: 'ada@example.com', subject: 'Welcome to 9jaRide', name: 'Ada', message: 'Hello Ada' });
+    await new TermiiEmailSender(full, http).send({ to: 'ada@example.com', subject: 'Welcome to 9jaRide', name: 'Ada', message: 'Hello Ada', role: 'rider' });
     expect((http.mock.calls[0] as unknown as [string])[0]).toBe('https://t.example/api/templates/send-email');
     expect(sentBody(http)).toEqual({
       api_key: 'SECRETKEY', email: 'ada@example.com', subject: 'Welcome to 9jaRide', email_configuration_id: 'cfg-1', template_id: 'tpl-1', variables: { name: 'Ada', message: 'Hello Ada' },
     });
   });
 
+  it('uses a separate Termii template for a rider and a driver, falling back to the shared one', async () => {
+    const split = { ...full, TERMII_EMAIL_TEMPLATE_ID: '', TERMII_EMAIL_TEMPLATE_ID_RIDER: 'tpl-r', TERMII_EMAIL_TEMPLATE_ID_DRIVER: 'tpl-d' };
+    expect(termiiEmailConfig(split, 'rider')?.templateId).toBe('tpl-r');
+    expect(termiiEmailConfig(split, 'driver')?.templateId).toBe('tpl-d');
+    expect(termiiEmailConfig(full, 'driver')?.templateId).toBe('tpl-1');
+    const onlyRider = { ...full, TERMII_EMAIL_TEMPLATE_ID: '', TERMII_EMAIL_TEMPLATE_ID_RIDER: 'tpl-r' };
+    expect(termiiEmailConfig(onlyRider, 'driver')).toBeNull(); // no invented fallback: a driver with no template gets no email
+    const http = answer(200, '{"code":"ok"}');
+    await new TermiiEmailSender(split, http).send({ to: 'd@x.co', subject: 's', name: 'n', message: 'm', role: 'driver' });
+    expect(sentBody(http)).toMatchObject({ template_id: 'tpl-d' });
+  });
+
   it('turns a refusal into a short reason that does not contain the key, and treats a 200 carrying an error as a failure', async () => {
-    const refused = await new TermiiEmailSender(full, answer(401, '{"message":"Invalid API key SECRETKEY"}')).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm' }).catch((e) => e as Error) as Error;
+    const refused = await new TermiiEmailSender(full, answer(401, '{"message":"Invalid API key SECRETKEY"}')).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm', role: 'rider' }).catch((e) => e as Error) as Error;
     expect(refused.message).toBe('Termii: bad_key');
-    const hidden = await new TermiiEmailSender(full, answer(200, '{"code":"401","message":"Insufficient balance"}')).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm' }).catch((e) => e as Error) as Error;
+    const hidden = await new TermiiEmailSender(full, answer(200, '{"code":"401","message":"Insufficient balance"}')).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm', role: 'rider' }).catch((e) => e as Error) as Error;
     expect(hidden.message).toBe('Termii: no_balance');
-    const down = await new TermiiEmailSender(full, jest.fn(async () => { throw new Error('socket'); }) as never).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm' }).catch((e) => e as Error) as Error;
+    const down = await new TermiiEmailSender(full, jest.fn(async () => { throw new Error('socket'); }) as never).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm', role: 'rider' }).catch((e) => e as Error) as Error;
     expect(down.message).toBe('Termii could not be reached');
-    await expect(new TermiiEmailSender(base).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm' })).rejects.toThrow(/not set up/);
+    await expect(new TermiiEmailSender(base).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm', role: 'rider' })).rejects.toThrow(/not set up/);
   });
 });
 

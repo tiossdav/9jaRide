@@ -17,6 +17,7 @@ const termii = termiiConfigFromEnv();
 const otpSender: OtpSender = termii
   ? new TermiiOtpSender(termii)
   : {
+      emailAvailable: () => false,
       send: async (phone, code, channel) => {
         if (otpTestMode()) return; // nothing to send: the code is the fixed test code
         if (process.env.NODE_ENV === 'production') throw new Error('no SMS provider is configured: set TERMII_API_KEY');

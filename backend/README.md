@@ -123,11 +123,11 @@ A driver on a trip who kept sending location pings was put back in matching as `
 - Native Kotlin and Swift location modules, a pruning job for `driver_location_points` (it grows while drivers are on trips), push notifications for offers and cancellations, and enforcing `forceUpdate` in the API.
 - Driver cancellation and no-show, a cancellation fee, telling the driver when a rider cancels, ride history lists, driver earnings screens, document file upload and expiry reminders, staff-managed pricing versions (the second-approver rule is in the database; there is no screen or route), and a staff list/role management screen.
 - Rate limiting beyond sign-in (a general per-user/IP limiter backed by Valkey), request logging, and metrics.
-- A real SMS/voice provider for codes. Outside production the code is written to the log; in production sending fails until a provider is wired in.
+- A real SMS provider for codes (Termii is wired in). Outside production the code is written to the log; in production sending fails until a provider is wired in.
 
 - Paystack client (`paystack.client.ts`) is written from the public docs. Its requests and answers are tested against a stand-in for Paystack, but it has **not been called against Paystack itself**, not even with test keys; do that with `sk_test_` keys (TESTING.md, "Paystack") before going live. With no `PAYSTACK_SECRET_KEY` it refuses every call and every webhook, so an unconfigured environment cannot move money.
 - Bank account name verification, bank list, and payout destination management.
 
-- Real channels: Socket.IO gateway and FCM (offers), SMS and voice providers (SOS), Paystack webhooks. These are stubs behind interfaces that log a warning.
+- Real channels: Socket.IO gateway and FCM (offers), SMS providers (SOS), Paystack webhooks. These are stubs behind interfaces that log a warning.
 - Fare quotes, so the wallet hold amount is passed in by the caller for now.
 - A dispatch/ledger integration test against real Postgres and Valkey. Payments has one (`payments.int.spec.ts`: `INTEGRATION=1 DATABASE_URL=... npm test -- payments.int`, writes to that database); the rest still mock both.

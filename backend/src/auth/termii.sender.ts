@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { OtpSender, otpTestMode } from './auth.types';
+import { OtpChannel, OtpSender, otpTestMode } from './auth.types';
+import { otpSettings } from './otp.config';
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
@@ -12,6 +13,8 @@ export interface TermiiConfig {
   /** "generic" works for every network; "dnd" reaches numbers that block promotions but costs more. */
   channel: string;
   timeoutMs: number;
+  /** The sending address made on the Termii dashboard (the one used for email codes and for welcome emails). Without it, email codes are off. */
+  emailConfigurationId?: string;
 }
 
 /** Reads the settings from the environment. Returns null when the key is missing. */
@@ -24,6 +27,7 @@ export function termiiConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Termi
     senderId: env.TERMII_SENDER_ID?.trim() || 'N-Alert',
     channel: env.TERMII_CHANNEL?.trim() || 'generic',
     timeoutMs: Number(env.TERMII_TIMEOUT_MS ?? 8000),
+    emailConfigurationId: env.TERMII_EMAIL_CONFIG_ID?.trim() || undefined,
   };
 }
 
@@ -53,40 +57,41 @@ export function classifyTermii(status: number, text: string): TermiiError {
 
 /**
  * Sends one-time codes through Termii. The code itself is never logged; failures log only the status and Termii's reply.
- * A text goes out as an SMS; a voice request makes Termii phone the number and read the code out (Termii's Voice Call API, which speaks a 4 to 8 digit
- * code that WE supply, so we keep checking codes ourselves; it cannot be checked with Termii's own Verify Token).
- * A network failure or a 5xx is tried once more (the same code, so a duplicate text is harmless); a refusal is not retried.
+ *  - text:  POST /api/sms/send (the plain SMS API; we make the code and check it ourselves).
+ *  - email: POST /api/email/otp/send with api_key, email_address, code and email_configuration_id (Termii's Email Token API). It needs only the email
+ *    configuration made on the dashboard, NOT a template id. Termii cannot verify these codes for us either, so we check them ourselves.
+ * A request is sent ONCE. A timeout or a 5xx may still have delivered (and billed) the message, so retrying could charge twice; the person asks
+ * again after the cooldown instead.
  */
 export class TermiiOtpSender implements OtpSender {
   private readonly log = new Logger('TermiiOtpSender');
 
   constructor(private readonly config: TermiiConfig, private readonly http: Fetch = fetch as unknown as Fetch) {}
 
-  async send(phone: string, code: string, channel: 'sms' | 'voice'): Promise<void> {
+  emailAvailable(): boolean { return !!this.config.emailConfigurationId; }
+
+  async send(phone: string, code: string, channel: OtpChannel, email?: string): Promise<void> {
     if (otpTestMode()) return; // fixed test code: nothing to send
-    const to = phone.replace(/^\+/, ''); // Termii wants 234803..., no plus sign
-    const { path, body } = channel === 'voice'
-      ? { path: '/api/sms/otp/call', body: { api_key: this.config.apiKey, phone_number: to, code: Number(code) } }
-      : {
-          path: '/api/sms/send',
-          body: {
-            api_key: this.config.apiKey, to, from: this.config.senderId, channel: this.config.channel, type: 'plain',
-            sms: `Your 9jaRide Pro code is ${code}. It expires in 5 minutes. Do not share it with anyone.`,
-          },
-        };
-    let last: unknown;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const id = await this.once(path, body);
-        this.log.debug(`${channel} code accepted for ${phone.slice(0, 7)}*** (message ${id ?? 'unknown'})`);
-        return;
-      } catch (e) {
-        last = e;
-        if (e instanceof TermiiError && e.failure !== 'unavailable') break; // a clear refusal will not change on a second try
-      }
+    let path: string;
+    let body: Record<string, string>;
+    if (channel === 'email') {
+      if (!email || !this.config.emailConfigurationId) throw new TermiiError('refused', 'email codes are not set up (TERMII_EMAIL_CONFIG_ID)');
+      path = '/api/email/otp/send';
+      body = { api_key: this.config.apiKey, email_address: email, code, email_configuration_id: this.config.emailConfigurationId };
+    } else {
+      path = '/api/sms/send';
+      body = {
+        api_key: this.config.apiKey, to: phone.replace(/^\+/, ''), from: this.config.senderId, channel: this.config.channel, type: 'plain', // Termii wants 234803..., no plus sign
+        sms: `Your 9jaRide Pro code is ${code}. It expires in ${Math.round(otpSettings().ttlSeconds / 60)} minutes. Do not share it with anyone.`,
+      };
     }
-    if (last instanceof TermiiError) this.log.error(`${channel} code not sent: ${last.message}`);
-    throw last;
+    try {
+      const id = await this.once(path, body);
+      this.log.debug(`${channel} code accepted (message ${id ?? 'unknown'})`);
+    } catch (e) {
+      if (e instanceof TermiiError) this.log.error(`${channel} code not sent: ${e.message}`);
+      throw e;
+    }
   }
 
   /** One call to Termii. Termii can answer 200 with an error in the body, so the body is read too. Returns Termii's message id. */

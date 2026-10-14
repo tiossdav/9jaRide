@@ -5,11 +5,11 @@ import { MessagesService } from './messages.service';
 const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
 const phone = () => `+23480${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 
-suite('welcome messages by text and email, and codes by phone call', () => {
+suite('welcome messages by text and email', () => {
   let h: Awaited<ReturnType<typeof bootApp>>;
   beforeAll(async () => { h = await bootApp({ otpMode: 'live' }); }, 60_000);
   afterAll(() => h.close());
-  beforeEach(() => { h.texts.length = 0; h.emails.length = 0; h.sent.length = 0; Object.assign(h.channels, { sms: true, email: true, failSms: false, failEmail: false }); delete process.env.OTP_ALSO_CALL; });
+  beforeEach(() => { h.texts.length = 0; h.emails.length = 0; h.sent.length = 0; Object.assign(h.channels, { sms: true, email: true, failSms: false, failEmail: false }) });
 
   async function signUp(role: 'rider' | 'driver', fullName: string, email?: string) {
     const p = phone();
@@ -102,16 +102,23 @@ suite('welcome messages by text and email, and codes by phone call', () => {
     expect(h.emails.filter((m) => m.to === 'femi@example.com')).toHaveLength(1);
   });
 
-  it('places a phone call at the same moment as the text when OTP_ALSO_CALL is on, and works if either reaches the person', async () => {
-    const p = phone();
-    await h.http().post('/auth/otp/request').set('X-Forwarded-For', h.freshIp()).send({ phone: p }).expect(200);
-    expect(h.sent.filter((s) => s.phone === p).map((s) => s.channel)).toEqual(['sms']); // off by default
+  it('sends the rider email to a rider and the driver email to a driver, each after registration only, and nothing at sign-in or when a code is asked for again', async () => {
+    const rider = await signUp('rider', 'ada obi', 'ada.rider@example.com');
+    const driver = await signUp('driver', 'femi bello', 'femi.driver@example.com');
+    const toRider = h.emails.filter((m) => m.to === 'ada.rider@example.com');
+    const toDriver = h.emails.filter((m) => m.to === 'femi.driver@example.com');
+    expect(toRider).toHaveLength(1);
+    expect(toDriver).toHaveLength(1);
+    expect(toRider[0]).toMatchObject({ role: 'rider', subject: 'Welcome to 9jaRide', name: 'ada' });
+    expect(toDriver[0]).toMatchObject({ role: 'driver', subject: 'Welcome to 9jaRide Pro', name: 'femi' });
+    expect(toRider[0].message).not.toBe(toDriver[0].message);
 
-    process.env.OTP_ALSO_CALL = 'true';
-    const q = phone();
-    await h.http().post('/auth/otp/request').set('X-Forwarded-For', h.freshIp()).send({ phone: q }).expect(200);
-    const both = h.sent.filter((s) => s.phone === q);
-    expect(both.map((s) => s.channel).sort()).toEqual(['sms', 'voice']);
-    expect(new Set(both.map((s) => s.code)).size).toBe(1); // the same code, by text and by voice
+    // signing in again, asking for another code, and registering again with the same ticket send nothing more
+    const before = h.emails.length;
+    await h.http().post('/auth/otp/request').set('X-Forwarded-For', h.freshIp()).send({ phone: rider.p }).expect(200);
+    await h.http().post('/auth/otp/verify').send({ phone: rider.p, code: h.sent.filter((s) => s.phone === rider.p).at(-1)!.code }).expect(200);
+    await h.http().post('/auth/register').send({ registrationTicket: rider.ticket, role: 'rider', fullName: 'ada obi', email: 'ada.rider@example.com' }).expect(200);
+    expect(h.emails).toHaveLength(before);
+    expect(h.emails.some((m) => /d{6}/.test(m.message))).toBe(false); // no sign-in code is ever in a welcome email
   });
 });

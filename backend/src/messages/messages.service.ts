@@ -88,7 +88,7 @@ export class MessagesService {
   private async attempt(messageId: string, channel: 'sms' | 'email', m: { title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
     try {
       if (channel === 'sms') await this.sms.send(to, fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
-      else await this.email.send({ to, subject: m.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.body });
+      else await this.email.send({ to, subject: m.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.body, role: m.role });
       await this.pool.query(`UPDATE message_deliveries SET status = 'SENT', attempts = attempts + 1, detail = NULL, attempted_at = now() WHERE message_id = $1 AND channel = $2`, [messageId, channel]);
     } catch (e) {
       await this.pool.query(

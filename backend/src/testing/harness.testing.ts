@@ -17,18 +17,19 @@ import { EMAIL_SENDER, SMS_SENDER } from '../messages/channels';
 
 export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
   process.env.JWT_SECRET = 'test-secret-' + 'x'.repeat(40);
+  process.env.OTP_COOLDOWN_SECONDS = '0'; // specs ask for many codes in a row; the cooldown has its own spec
   process.env.OTP_MODE = opts.otpMode ?? 'live'; // real random codes and limits, unless a spec asks for the fixed test code
   const provider = new FakeProvider();
   const codes = new Map<string, string>();
-  /** Every code the server tried to send, with the channel (text or phone call). */
-  const sent: { phone: string; code: string; channel: string }[] = [];
+  /** Every code the server tried to send, with the channel (text or email). */
+  const sent: { phone: string; code: string; channel: string; email?: string }[] = [];
   /** Texts and emails the server tried to send for in-app messages. Set `up.sms` / `up.email` false to pretend the channel is not set up, and `fail` to make it refuse. */
   const texts: { phone: string; text: string }[] = [];
   const emails: { to: string; subject: string; name: string; message: string }[] = [];
-  const channels = { sms: true, email: true, failSms: false, failEmail: false };
+  const channels = { sms: true, email: true, failSms: false, failEmail: false, otpEmail: true, failOtp: false };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(OTP_SENDER)
-    .useValue({ send: async (phone: string, code: string, channel: string) => { sent.push({ phone, code, channel }); codes.set(phone, code); } })
+    .useValue({ emailAvailable: () => channels.otpEmail, send: async (phone: string, code: string, channel: string, email?: string) => { if (channels.failOtp) throw new Error('provider down'); sent.push({ phone, code, channel, email }); codes.set(phone, code); } })
     .overrideProvider(SMS_SENDER)
     .useValue({ get configured() { return channels.sms; }, send: async (phone: string, text: string) => { if (channels.failSms) throw new Error('Termii: unavailable'); texts.push({ phone, text }); } })
     .overrideProvider(EMAIL_SENDER)
@@ -44,7 +45,10 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
 
   // Each spec starts with an empty cache, so drivers left online by an earlier spec cannot be matched to this spec's rides.
   await app.get<import('ioredis').default>(REDIS).flushdb();
-  const pool: Pool = app.get(PG_POOL);
+  // Set TEST_OWNER_DATABASE_URL to run the application as a restricted database role (see docs/DB_ROLES.md): the app keeps its own
+  // pool, while the specs' direct set-up SQL uses this owner pool, as a test would on a database it created.
+  const ownerPool = process.env.TEST_OWNER_DATABASE_URL ? new Pool({ connectionString: process.env.TEST_OWNER_DATABASE_URL, max: 5 }) : null;
+  const pool: Pool = ownerPool ?? app.get(PG_POOL);
   const ledger = app.get(LedgerService);
   const authService = app.get(AuthService);
   const http = () => request(baseUrl);
@@ -129,7 +133,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
     nextOfKin: { name: 'Ngozi Test', phone: '08031230000', relationship: 'Sister', address: '4 Allen Avenue, Ikeja' },
   });
 
-  return { sent, texts, emails, channels, upload, ownerDocs, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: () => app.close() };
+  return { sent, texts, emails, channels, upload, ownerDocs, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: async () => { await app.close(); await ownerPool?.end(); } };
 }
 
 const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');

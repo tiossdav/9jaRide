@@ -80,7 +80,7 @@ class Api(context: Context) {
 
     val session: Session? get() = client.session
 
-    suspend fun requestOtp(phone: String, voice: Boolean) = client.requestOtp(phone, voice)
+    suspend fun requestOtp(phone: String, byEmail: Boolean, signUp: Boolean = false) = client.requestOtp(phone, byEmail, signUp)
 
     /** A number with no account throws ApiException(422, "registration_required"); a rider account is turned away. */
     suspend fun verifyOtp(phone: String, code: String): Session {

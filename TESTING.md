@@ -180,13 +180,15 @@ The map provider is a server setting, not a code change. Place search, addresses
 5. The wallet is credited only by the server, only after it has asked Paystack and the amount and currency match. Paying twice for the same top-up, or the webhook arriving five times, credits once.
 The driver app uses the same flow from Earnings, Fund wallet. Withdrawals (payouts) need a second person to approve them in the admin portal.
 
-## Sign-in codes (Termii)
+## Sign-in codes (Termii): text and email
+Codes go by **text** (Termii SMS API) or **email** (Termii Email Token API). There are no phone-call codes.
 1. On the server set `OTP_MODE=live`, `TERMII_API_KEY=...`, and `TERMII_SENDER_ID` (a sender name approved on your Termii account; until then Termii's shared `N-Alert` works). Keep the key out of git.
-2. Request a code in either app. A text arrives with a 6-digit code valid for 5 minutes. "Call me instead" makes Termii phone the number and read the code out.
-3. Limits: 3 requests per number per 10 minutes, 10 per day, 20 per source address per hour; 5 wrong guesses lock a code; a new request cancels the previous code; a code works once.
-4. **Phone-call codes:** "Call me instead" makes Termii phone the number and read the code out (Termii's Voice Call API, a code we supply, 4 to 8 digits). To place the call at the same moment as the text for every request, set `OTP_ALSO_CALL=true`; either one reaching the person is enough, and the request fails only if both fail. Calls cost more than texts. Voice calls must be enabled on your Termii account: check with Termii that they are on and funded before relying on them.
+2. **Text:** request a code in either app. A text arrives with a 6-digit code valid for 5 minutes.
+3. **Email:** needs only `TERMII_EMAIL_CONFIG_ID` (the sending address made on the Termii dashboard, "Email OTP configuration"). It does not need a template id. In the apps, choose "Email me the code" on sign-in. The code goes only to the address already saved on that account (a rider's optional email from sign-up, a driver's email from their application), never to an address typed into the request. A number with no saved email is told so and nothing is sent; it never falls back to a text on its own. Sign-up is text only, because a code sent to an address typed during sign-up cannot show that the person owns the phone number.
+4. **Limits** (all in the environment, see `.env.example`): a minimum of 60 seconds between requests for a number; 3 per 15 minutes, 5 per hour, 10 per day per number, counting text and email together; 20 per source address per hour; 5 wrong guesses lock a code; a new request cancels the previous code; a code works once. Requests at the same moment (a double tap) let only one through.
 5. If Termii refuses (wrong key, no balance, sender not approved, number cannot receive texts), the person is told the code could not be sent (or that the number is not valid), and the server log names the reason without the key or the code.
-6. A network failure or Termii outage is tried once more before giving up.
+6. A request to Termii is sent **once**: a timeout or server error is not retried, because the message may already have been delivered and billed. The person asks again after the 60 seconds.
+7. To test without spending anything, run `npm run test:int -- src/auth/otp` (the sender is replaced by a stand-in). To test for real, set the variables on the server, request one text and one email code for your own number and address, and check both arrive and sign you in.
 
 ## Welcome messages
 Each new rider and driver gets one welcome message in their in-app Inbox (and a push notification when Firebase is on and their phone has registered). It is created once, when sign-up succeeds, and never again, however many times they sign in or retry.
@@ -195,7 +197,7 @@ Each new rider and driver gets one welcome message in their in-app Inbox (and a 
 - Until you paste your text the messages say `[PLACEHOLDER ...]` on purpose.
 - **Channels:** in-app Inbox (always), push (best effort), text message (SMS) and email, the last two through Termii.
   - **Text:** to every new person's phone number, once. Uses `TERMII_API_KEY` and the sender ID. Wording: the main message, or the shorter `*_WELCOME_SMS_TEMPLATE` if you set one (a text over 160 characters is billed as several).
-  - **Email:** to people who have given an address: riders in the optional "Email" box when they sign up, drivers in their application. Sent once, at the moment the address is known. Termii sends email from a **template made on its dashboard**: create one with the variables `{{name}}` and `{{message}}`, then set `TERMII_EMAIL_CONFIG_ID` (your sending address) and `TERMII_EMAIL_TEMPLATE_ID`. The message text (your wording above) is passed in as `{{message}}`.
+  - **Email:** to people who have given an address: riders in the optional "Email" box when they sign up, drivers in their application. Sent once, at the moment the address is known. A welcome email is a different Termii feature from a sign-in code email: Termii's "email product notification" API (`/api/templates/send-email`) requires a **template made on its dashboard** (variables `{{name}}` and `{{message}}`) as well as `TERMII_EMAIL_CONFIG_ID`. Set `TERMII_EMAIL_TEMPLATE_ID` (or a separate `TERMII_EMAIL_TEMPLATE_ID_RIDER` and `TERMII_EMAIL_TEMPLATE_ID_DRIVER`). Without a template id, welcome emails are skipped (sign-in codes by email still work) and the in-app message is still there.
   - Each text and email is recorded in `message_deliveries` (sent or failed, and why). A failure is retried up to three times over the next day. A channel that is not set up is skipped and the in-app message is still there.
 
 ## Dashboard

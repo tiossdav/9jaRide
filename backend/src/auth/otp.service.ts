@@ -1,15 +1,13 @@
 import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
-import { OTP_MAX_ATTEMPTS, OTP_SENDER, OTP_TTL_SECONDS, OtpSender, TEST_OTP_CODE, otpCodeLength, otpTestMode } from './auth.types';
+import { OTP_SENDER, OtpChannel, OtpSender, TEST_OTP_CODE, otpCodeLength, otpTestMode } from './auth.types';
+import { otpSettings } from './otp.config';
 import { normalisePhone } from './phone';
 import { TermiiError } from './termii.sender';
 
-// Limits (placeholders until agreed): per phone 3 codes / 10 min and 10 / day; per IP 20 / hour.
-const PHONE_BURST = { max: 3, seconds: 600 };
-const PHONE_DAILY = { max: 10, seconds: 86400 };
-const IP_HOURLY = { max: 20, seconds: 3600 };
+export interface OtpRequested { phone: string; expiresInSeconds: number; codeLength: number; testMode: boolean; resendAfterSeconds: number }
 
 @Injectable()
 export class OtpService {
@@ -29,63 +27,87 @@ export class OtpService {
     return createHmac('sha256', process.env.JWT_SECRET ?? '').update(`${phone}:${code}`).digest('hex');
   }
 
-  private async count(column: 'phone' | 'ip', value: string, seconds: number): Promise<number> {
-    const { rows } = await this.pool.query(
+  private async count(db: PoolClient, column: 'phone' | 'ip', value: string, seconds: number): Promise<number> {
+    const { rows } = await db.query(
       `SELECT count(*)::int AS n FROM otp_challenges WHERE ${column} = $1 AND created_at > now() - make_interval(secs => $2)`,
       [value, seconds],
     );
     return rows[0].n;
   }
 
-  /**
-   * Send a code. The answer is identical whether or not the number has an account, so this cannot be used to
-   * discover who is registered. Returns the normalised phone for the follow-up verify call.
-   */
-  async request(rawPhone: string, channel: 'sms' | 'voice', ip: string | null): Promise<{ phone: string; expiresInSeconds: number; codeLength: number; testMode: boolean }> {
-    const phone = normalisePhone(rawPhone);
-    if (!phone) throw new BadRequestException('enter a valid Nigerian mobile number');
-
-    // Testers ask for codes constantly, so the request limits only apply to real codes. Wrong guesses stay limited.
-    const tooMany = !otpTestMode() && (
-      (await this.count('phone', phone, PHONE_BURST.seconds)) >= PHONE_BURST.max ||
-      (await this.count('phone', phone, PHONE_DAILY.seconds)) >= PHONE_DAILY.max ||
-      (ip !== null && (await this.count('ip', ip, IP_HOURLY.seconds)) >= IP_HOURLY.max));
-    if (tooMany) throw new HttpException('too many code requests, try again later', HttpStatus.TOO_MANY_REQUESTS);
-
-    const code = otpTestMode() ? TEST_OTP_CODE : String(randomInt(0, 1_000_000)).padStart(6, '0');
-    // Only the newest code is valid.
-    await this.pool.query(`UPDATE otp_challenges SET consumed_at = now() WHERE phone = $1 AND consumed_at IS NULL`, [phone]);
-    const { rows } = await this.pool.query(
-      `INSERT INTO otp_challenges (phone, code_hash, channel, ip, expires_at)
-       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5)) RETURNING id`,
-      [phone, this.hash(phone, code), channel, ip, OTP_TTL_SECONDS],
-    );
-    try {
-      await this.deliver(phone, code, channel);
-    } catch (e) {
-      await this.pool.query(`UPDATE otp_challenges SET consumed_at = now() WHERE id = $1`, [rows[0].id]);
-      this.log.error(`sending code failed: ${e instanceof TermiiError ? e.message : String(e).slice(0, 200)}`);
-      // Termii says the number itself is wrong: tell the person, so they fix it instead of waiting for a text that will not come.
-      if (e instanceof TermiiError && e.failure === 'invalid_number') throw new BadRequestException('that phone number cannot receive a code, check it and try again');
-      throw new ServiceUnavailableException('could not send the code, try again');
-    }
-    return { phone, expiresInSeconds: OTP_TTL_SECONDS, codeLength: otpCodeLength(), testMode: otpTestMode() };
+  private tooMany(message: string, code: string, retryAfterSeconds?: number): HttpException {
+    return new HttpException({ message, code, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) }, HttpStatus.TOO_MANY_REQUESTS);
   }
 
   /**
-   * Sends the code. Normally by the channel the person chose. With OTP_ALSO_CALL=true a text request is also read out by a phone call at the same
-   * moment, for people whose text arrives late or not at all: it works if EITHER reaches them, and fails only when both do not. (The call costs money
-   * on every request, so it is off unless set.) The code is the same in both.
+   * Checks the limits and records the new code in ONE step, with the number locked, so two requests at the same moment (a double tap, two devices)
+   * cannot both pass: the second one finds the first and is told to wait. Only after this commits is anything sent, so a refused request costs nothing.
+   * Every code counts for the number whatever it goes by (text or email), so changing channel does not get round a limit.
    */
-  private async deliver(phone: string, code: string, channel: 'sms' | 'voice'): Promise<void> {
-    if (channel === 'sms' && process.env.OTP_ALSO_CALL === 'true' && !otpTestMode()) {
-      const [text, call] = await Promise.allSettled([this.sender.send(phone, code, 'sms'), this.sender.send(phone, code, 'voice')]);
-      if (text.status === 'rejected') this.log.warn(`the text for a code was not sent: ${text.reason instanceof Error ? text.reason.message : 'error'}`);
-      if (call.status === 'rejected') this.log.warn(`the call for a code was not placed: ${call.reason instanceof Error ? call.reason.message : 'error'}`);
-      if (text.status === 'rejected' && call.status === 'rejected') throw text.reason;
-      return;
+  private async reserve(phone: string, hash: string, channel: OtpChannel, ip: string | null, limited: boolean): Promise<string> {
+    const s = otpSettings();
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`otp:${phone}`]);
+      if (limited) {
+        if (s.cooldownSeconds > 0) {
+          const last = (await db.query(`SELECT extract(epoch FROM now() - max(created_at))::float AS ago FROM otp_challenges WHERE phone = $1`, [phone])).rows[0].ago as number | null;
+          if (last !== null && last < s.cooldownSeconds) {
+            const wait = Math.ceil(s.cooldownSeconds - last);
+            throw this.tooMany(`wait ${wait} seconds before asking for another code`, 'otp_cooldown', wait);
+          }
+        }
+        if ((await this.count(db, 'phone', phone, 900)) >= s.per15Min || (await this.count(db, 'phone', phone, 3600)) >= s.perHour || (await this.count(db, 'phone', phone, 86400)) >= s.perDay
+          || (ip !== null && (await this.count(db, 'ip', ip, 3600)) >= s.ipPerHour)) {
+          throw this.tooMany('too many code requests, try again later', 'otp_limit');
+        }
+      }
+      // Only the newest code is valid.
+      await db.query(`UPDATE otp_challenges SET consumed_at = now() WHERE phone = $1 AND consumed_at IS NULL`, [phone]);
+      const { rows } = await db.query(
+        `INSERT INTO otp_challenges (phone, code_hash, channel, ip, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5)) RETURNING id`,
+        [phone, hash, channel, ip, s.ttlSeconds],
+      );
+      await db.query('COMMIT');
+      return rows[0].id as string;
+    } catch (e) {
+      await db.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      db.release();
     }
-    await this.sender.send(phone, code, channel);
+  }
+
+  /**
+   * Send a code, by text, or by email to `email` (the address already on the account: the caller looks it up, this never takes an address from the
+   * request). The answer to a text request is identical whether or not the number has an account, so it cannot be used to discover who is registered.
+   * Returns the normalised phone for the follow-up verify call.
+   */
+  async request(rawPhone: string, channel: OtpChannel, ip: string | null, email?: string): Promise<OtpRequested> {
+    const phone = normalisePhone(rawPhone);
+    if (!phone) throw new BadRequestException('enter a valid Nigerian mobile number');
+    const s = otpSettings();
+    // Never fall back to text when email was chosen: say plainly that email is not available.
+    if (channel === 'email' && (!email || (!otpTestMode() && this.sender.emailAvailable?.() === false))) {
+      throw new ServiceUnavailableException({ message: 'codes by email are not available right now, ask for a text message instead', code: 'email_code_unavailable' });
+    }
+
+    const code = otpTestMode() ? TEST_OTP_CODE : String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Testers ask for codes constantly, so the request limits only apply to real codes. Wrong guesses stay limited.
+    const id = await this.reserve(phone, this.hash(phone, code), channel, ip, !otpTestMode());
+    try {
+      await this.sender.send(phone, code, channel, email);
+    } catch (e) {
+      // Not retried here: a timeout may still have delivered (and billed) the message, so a second send could pay twice. The person can ask again
+      // after the cooldown. The failed code is dead, and it still counts toward the limits.
+      await this.pool.query(`UPDATE otp_challenges SET consumed_at = now() WHERE id = $1`, [id]);
+      this.log.error(`sending code failed: ${e instanceof TermiiError ? e.message : String(e).slice(0, 200)}`);
+      // Termii says the number itself is wrong: tell the person, so they fix it instead of waiting for a text that will not come.
+      if (e instanceof TermiiError && e.failure === 'invalid_number' && channel === 'sms') throw new BadRequestException('that phone number cannot receive a code, check it and try again');
+      throw new ServiceUnavailableException('could not send the code, try again');
+    }
+    return { phone, expiresInSeconds: s.ttlSeconds, codeLength: otpCodeLength(), testMode: otpTestMode(), resendAfterSeconds: otpTestMode() ? 0 : s.cooldownSeconds };
   }
 
   /** Check a code. A code works once, and only OTP_MAX_ATTEMPTS wrong guesses are allowed per code. Returns the phone. */
@@ -105,7 +127,7 @@ export class OtpService {
     const attempt = await this.pool.query(
       `UPDATE otp_challenges SET attempts = attempts + 1
         WHERE id = $1 AND consumed_at IS NULL AND attempts < $2 AND expires_at > now() RETURNING code_hash`,
-      [id, OTP_MAX_ATTEMPTS],
+      [id, otpSettings().maxAttempts],
     );
     if (!attempt.rows[0]) throw fail();
 

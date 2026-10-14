@@ -279,7 +279,7 @@ class RiderApi(private val client: ApiClient) {
     )
 
     // ---- sign-in is shared with the driver app (ApiClient); the rider adds a role check
-    suspend fun requestOtp(phone: String, voice: Boolean, signUp: Boolean = false) = client.requestOtp(phone, voice, signUp)
+    suspend fun requestOtp(phone: String, byEmail: Boolean, signUp: Boolean = false) = client.requestOtp(phone, byEmail, signUp)
     suspend fun verifyOtp(phone: String, code: String) = client.verifyOtp(phone, code)
     suspend fun register(ticket: String, name: String, email: String? = null) = client.register(ticket, "rider", name, email)
     suspend fun logout() = client.logout()
