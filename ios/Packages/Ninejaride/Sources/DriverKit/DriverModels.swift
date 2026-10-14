@@ -1,0 +1,286 @@
+import Foundation
+import NinejaCore
+
+public struct Vehicle: Equatable, Sendable {
+    public var make: String
+    public var model: String
+    public var year: Int
+    public var plate: String
+    public var colour: String
+    public var category = ""
+    public var arrangement = ""
+    public var ownerName = ""
+    public var ownerPhone = ""
+}
+
+/// The share of earnings that goes toward the vehicle, who chose it, and whether the driver may change it.
+public struct VehicleTerms: Equatable, Sendable {
+    public var percent: Double
+    public var setByOwner: Bool
+    public var canChange: Bool
+    public var ownerName: String
+    public var targetKobo: Kobo?
+    public var paidKobo: Kobo
+    public var remainingKobo: Kobo?
+    public var accepted = true
+}
+
+/// Where a driver stands on a vehicle payment plan.
+public struct PlanSummary: Equatable, Sendable { public var status: String; public var totalKobo: Kobo; public var paidKobo: Kobo; public var outstandingKobo: Kobo; public var overdueKobo: Kobo; public var nextDueOn: String? }
+
+public struct BankAccount: Equatable, Sendable { public var bank: String; public var number: String; public var holder: String }
+
+public struct DriverProfile: Equatable, Sendable {
+    public var name = ""
+    public var phone = ""
+    public var email = ""
+    public var emailVerified = true
+    public var gender = ""
+    public var nin: String?
+    public var rating = 0
+    public var active = true
+    public var vehicle: Vehicle?
+    public var bank: BankAccount?
+    // everything the driver gave at sign-up and onboarding
+    public var photoId: String?
+    public var dateOfBirth = ""
+    public var lassdri = ""
+    public var address = ""
+    public var kinName = ""
+    public var kinPhone = ""
+    public var kinRelationship = ""
+    public var kinAddress = ""
+    public var contactPreference = ""
+    public var ratingAverage: Double?
+    public var plan: PlanSummary?
+    public var arrangement = ""
+
+    public var ratingText: String {
+        if let a = ratingAverage { return String(format: "%.1f", a) }
+        return rating > 0 ? "\(rating)" : "New"
+    }
+
+    /// Shown until the real details arrive from the server.
+    public static let empty = DriverProfile()
+}
+
+public struct Rider: Equatable, Sendable { public var name: String; public var rating: Int }
+
+public struct RideOffer: Equatable, Sendable {
+    public var code: String
+    public var category: String
+    public var payment: String
+    public var pickupKm: Double
+    public var pickupMin: Int
+    public var fare: Kobo
+    public var pickup: String
+    public var dropoff: String
+    public var rider: Rider
+    /// The server's id for the ride.
+    public var rideId = ""
+
+    public static let none = RideOffer(code: "", category: "", payment: "Cash", pickupKm: 0, pickupMin: 0, fare: 0, pickup: "", dropoff: "", rider: Rider(name: "Rider", rating: 5))
+}
+
+/// The receipt lines as the server prices them. The fare is the sum of the lines; rounding is its own line.
+public struct FareLine: Equatable, Sendable { public var label: String; public var amount: Kobo; public var signed = false }
+
+public struct FareReceipt: Equatable, Sendable {
+    public var lines: [FareLine]
+    public var total: Kobo
+    public var serviceCharge: Kobo
+    public var earn: Kobo
+    public var serviceRatePercent = 12
+    public var vehicleDeduction: Kobo = 0
+    public var vehicleSharePercent = 0
+    public static let empty = FareReceipt(lines: [], total: 0, serviceCharge: 0, earn: 0)
+}
+
+public struct TripRecord: Equatable, Identifiable, Sendable {
+    public var code: String
+    public var whenText: String
+    public var receipt: FareReceipt
+    public var pickup: String
+    public var dropoff: String
+    public var distanceKm: Double
+    public var durationSeconds: Int
+    public var payment: String
+    public var rider: Rider
+    public var id: String { code }
+}
+
+public enum TxDirection: Sendable { case `in`, out }
+
+public struct WalletTx: Equatable, Identifiable, Sendable {
+    public var title: String; public var whenText: String; public var amount: Kobo; public var direction: TxDirection
+    public var id: String { "\(whenText)|\(title)|\(amount)" }
+}
+
+public struct PayoutRecord: Equatable, Sendable { public var whenText: String; public var amount: Kobo; public var status: String }
+
+/// One row of "Before you go online". `soft` checks are advice: they do not stop the driver going online. `fix` names the phone setting the button opens.
+public struct Check: Equatable, Identifiable, Sendable {
+    public var ok: Bool
+    public var title: String
+    public var detail: String
+    public var action: String?
+    public var soft = false
+    public var fix: String?
+    public var id: String { title }
+    public init(_ ok: Bool, _ title: String, _ detail: String, action: String? = nil, soft: Bool = false, fix: String? = nil) {
+        self.ok = ok; self.title = title; self.detail = detail; self.action = action; self.soft = soft; self.fix = fix
+    }
+}
+
+/// What each document is called on screen.
+public func documentLabel(_ kind: String) -> String {
+    switch kind {
+    case "drivers_licence": return "Driver's licence"
+    case "nin": return "NIN slip or card"
+    case "lassdri": return "LASDRI card"
+    case "vehicle_photo": return "Vehicle photo"
+    case "insurance": return "Insurance policy"
+    case "selfie": return "Your photo"
+    default:
+        let t = kind.replacingOccurrences(of: "_", with: " ")
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+}
+
+/// What the driver owes the platform (commission on cash trips that took the wallet below zero) and how later money has paid it back.
+public struct DebtEntry: Equatable, Sendable { public var at: String; public var reason: String; public var debtChangeKobo: Kobo; public var debtAfterKobo: Kobo }
+public struct DebtSummary: Equatable, Sendable { public var outstandingKobo: Kobo; public var incurredKobo: Kobo; public var recoveredKobo: Kobo; public var history: [DebtEntry] }
+
+/// The trip audio notice the driver agrees to. `enabled` is false when the server has recording switched off (then nothing is recorded and nothing is asked).
+public struct RecordingPolicy: Equatable, Sendable { public var enabled: Bool; public var version: String; public var text: String; public var accepted: Bool }
+
+// MARK: - what the server sends
+
+/// An offer from the server: a rider wants a trip and this driver is first in line.
+public struct ServerOffer: Equatable, Sendable {
+    public var rideId: String
+    public var code: String
+    public var secondsLeft: Int
+    public var category: String
+    public var paymentMethod: String
+    public var pickup: MapPoint
+    public var pickupAddress: String?
+    public var dropoff: MapPoint
+    public var dropoffAddress: String?
+    public var pickupKm: Double?
+    public var expectedKobo: Kobo?
+    public var riderName: String
+    public var riderRating: Double?
+}
+
+/// The ride the driver is on, so the app can pick up where it left off.
+public struct ServerRide: Equatable, Sendable {
+    public var rideId: String
+    public var code: String
+    public var status: String
+    public var category: String
+    public var paymentMethod: String
+    public var pickup: MapPoint
+    public var pickupAddress: String?
+    public var dropoff: MapPoint
+    public var dropoffAddress: String?
+    public var expectedKobo: Kobo?
+    public var riderName: String
+    /// Metres the server has counted from this phone's GPS: on the way to the pickup, and with the rider.
+    public var pickupTravelledM = 0
+    public var tripTravelledM = 0
+    /// The rider's number, given to the assigned driver for the length of the trip so the phone's dialler can call it. Never shown on screen.
+    public var riderPhone: String?
+    /// Changes whenever the rider changes the drop-off, and the newest change, so the app can follow the new route.
+    public var destinationVersion = ""
+    public var destinationChange: DestinationChange?
+}
+
+public struct ServerFare: Equatable, Sendable {
+    public var lines: [(label: String, amount: Kobo)]
+    public var totalKobo: Kobo
+    public var commissionKobo: Kobo
+    public var driverEarnKobo: Kobo
+    public var taxKobo: Kobo
+    public var vehicleDeductionKobo: Kobo = 0
+    /// How the rider paid: "wallet" or "cash".
+    public var paymentMethod = "cash"
+    /// What the server says about the money: "PAID" only once it has really moved.
+    public var paymentStatus = ""
+
+    public static func == (a: ServerFare, b: ServerFare) -> Bool {
+        a.totalKobo == b.totalKobo && a.commissionKobo == b.commissionKobo && a.driverEarnKobo == b.driverEarnKobo && a.taxKobo == b.taxKobo
+            && a.vehicleDeductionKobo == b.vehicleDeductionKobo && a.paymentMethod == b.paymentMethod && a.paymentStatus == b.paymentStatus
+            && a.lines.map { "\($0.label)=\($0.amount)" } == b.lines.map { "\($0.label)=\($0.amount)" }
+    }
+}
+
+/// One way of getting a vehicle, as the sign-up screen offers it.
+public struct Arrangement: Equatable, Identifiable, Sendable {
+    public var code: String; public var name: String; public var description: String
+    public var asksForVehicle: Bool; public var asksForOwner: Bool; public var hasPaymentPlan: Bool
+    public var id: String { code }
+}
+
+public struct ServerDoc: Equatable, Sendable { public var kind: String; public var number: String?; public var fileId: String?; public var expiresOn: String? }
+
+/// The driver's application as staff see it: where it stands, anything they asked to change, and what was entered (so it can be corrected).
+public struct ServerApplication: Equatable, Sendable {
+    public var status: String
+    public var arrangement: String
+    public var reviewNote: String?
+    public var email: String
+    public var contactPreference: String
+    public var dateOfBirth: String
+    public var nin: String
+    public var lassdri: String
+    public var address: String
+    public var kinName: String
+    public var kinPhone: String
+    public var kinRelationship: String
+    public var kinAddress: String
+    public var category: String
+    public var plate: String
+    public var make: String
+    public var colour: String
+    public var ownerName: String
+    public var ownerPhone: String
+    public var documents: [ServerDoc]
+    public var deductionBps = 0
+    /// What staff asked to be fixed: about_you, next_of_kin, vehicle, or a document kind (selfie is the driver photo). Empty when nothing specific was named.
+    public var changeItems: [String] = []
+}
+
+/// Everything the application form collects, ready to send.
+public struct ApplicationForm: Sendable {
+    public var arrangement: String
+    public var category: String
+    public var plate: String
+    public var make: String
+    public var colour: String
+    public var ownerName: String
+    public var ownerPhone: String
+    public var email: String
+    public var contactPreference: String
+    public var dateOfBirth: String
+    public var nin: String
+    public var lassdri: String
+    public var address: String
+    public var kinName: String
+    public var kinPhone: String
+    public var kinRelationship: String
+    public var kinAddress: String
+    public var documents: [ServerDoc]
+    public var deductionBps = 0
+}
+
+/// The settlement page: where the driver is paid, and how the vehicle is paid for.
+public struct ServerSettlement: Equatable, Sendable {
+    public var done: Bool; public var needsAgreement: Bool; public var kind: String; public var vehicle: String
+    public var ownerName: String; public var ownerPhone: String; public var percent: Double
+    public var canChange: Bool; public var waiting: Bool; public var targetKobo: Kobo?
+}
+
+public struct AppConfig: Equatable, Sendable { public var forceUpdate: Bool; public var updateUrl: String? }
+
+public struct TodayTotals: Equatable, Sendable { public var trips: Int; public var earnedKobo: Kobo; public var distanceM: Int64; public var durationS: Int64; public var keptKobo: Kobo = 0; public var vehicleKobo: Kobo = 0 }

@@ -30,6 +30,22 @@ export const RIDER_WELCOME_SMS_TEMPLATE = '';
 export const DRIVER_WELCOME_MESSAGE_TITLE = 'Welcome to 9jaRide Pro';
 export const RIDER_WELCOME_MESSAGE_TITLE = 'Welcome to 9jaRide';
 
+/**
+ * The email a driver gets when their application has been sent (from the app or from the website), once per application. It says the application
+ * was RECEIVED and will be reviewed: it never says approved. Same placeholders as above; environment variables of the same names override.
+ *   DRIVER_APPLICATION_RECEIVED_TEMPLATE      DRIVER_APPLICATION_RECEIVED_TITLE
+ */
+export const DRIVER_APPLICATION_RECEIVED_TEMPLATE =
+  'Hi {firstName}, we have received your application to drive with 9jaRide Pro. Our agents will review it and email you as soon as there is a decision.';
+export const DRIVER_APPLICATION_RECEIVED_TITLE = 'We received your application';
+
+export function applicationReceivedTemplate(env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
+  return {
+    title: env.DRIVER_APPLICATION_RECEIVED_TITLE?.trim() || DRIVER_APPLICATION_RECEIVED_TITLE,
+    body: env.DRIVER_APPLICATION_RECEIVED_TEMPLATE?.trim() || DRIVER_APPLICATION_RECEIVED_TEMPLATE,
+  };
+}
+
 /** The template for a role, with the environment overriding the file. */
 export function welcomeTemplate(role: 'rider' | 'driver', env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
   if (role === 'driver') {

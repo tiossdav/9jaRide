@@ -1,0 +1,188 @@
+import SwiftUI
+import NinejaCore
+import NinejaUI
+import RiderKit
+
+
+private func statusLabel(_ s: String) -> String {
+    switch s {
+    case "TRIP_COMPLETED": return "Completed"
+    case "CANCELLED_BY_RIDER", "CANCELLED_BY_DRIVER", "CANCELLED_BY_SYSTEM": return "Cancelled"
+    case "NO_DRIVER_FOUND": return "No driver found"
+    case "SCHEDULED": return "Scheduled"
+    default: return "In progress"
+    }
+}
+
+struct StatusChip: View {
+    let status: String
+    var body: some View {
+        switch status {
+        case "TRIP_COMPLETED", "SCHEDULED": Chip(statusLabel(status))
+        default: Chip(statusLabel(status), fg: C.redText, bg: C.redCard)
+        }
+    }
+}
+
+
+struct TripsTab: View {
+    @Bindable var vm: RiderViewModel
+    var body: some View {
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Trips", trailing: AnyView(Txt("\(vm.tripCount) completed", 12.5, 600, color: C.muted)))
+                HStack(spacing: 0) {
+                    ForEach(0..<2, id: \.self) { i in
+                        let on = vm.tripsTab == i
+                        let upcoming = vm.schedules.reduce(0) { $0 + $1.rides.filter { $0.status == "SCHEDULED" }.count }
+                        let label = ["History", "Scheduled"][i] + (i == 1 && !vm.schedules.isEmpty ? " (\(upcoming))" : "")
+                        Button { vm.tripsTab = i } label: { Txt(label, 13.5, 700, color: on ? .white : C.muted, align: .center).frame(maxWidth: .infinity).padding(.vertical, 10).background(on ? C.green : .clear, in: Capsule()) }.buttonStyle(.plain)
+                    }
+                }.padding(4).background(C.raised, in: Capsule()).padding(.horizontal, 20)
+                ScrollView {
+                    VStack(spacing: 10) {
+                        if vm.tripsTab == 0 {
+                            if vm.history.isEmpty { EmptyState(icon: Ic.car, title: vm.historyLoaded ? "No trips yet" : "Loading...", sub: "Your completed rides will show up here.") }
+                            ForEach(vm.history) { t in TripRow(t: t) { vm.openTrip(t.id) } }
+                        } else {
+                            if vm.schedules.isEmpty { EmptyState(icon: Ic.calendar, title: "Nothing scheduled", sub: "Book a ride for later from the Home tab.") }
+                            ForEach(vm.schedules) { s in ScheduleCard(vm: vm, s: s) }
+                        }
+                    }.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 40)
+                }
+                .refreshable { vm.refreshTrips() }
+            }
+        }
+    }
+}
+
+struct TripRow: View {
+    let t: RideListItem
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            CardBox(padding: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) { Txt(whenText(t.createdAt), 12.5, 600, color: C.muted); Txt(t.dropoffAddress ?? "Drop-off", 15, 800, maxLines: 1) }
+                    Spacer()
+                    Txt(t.fareKobo.map { naira($0) } ?? "", 15.5, 800)
+                }
+                HStack(spacing: 8) {
+                    StatusChip(status: t.status)
+                    Txt(t.paymentMethod == "wallet" ? "Wallet" : "Cash", 12, 500, color: C.muted)
+                }.padding(.top, 8)
+            }
+        }.buttonStyle(.plain).accessibilityLabel("Trip \(t.shortCode)")
+    }
+}
+
+struct ScheduleCard: View {
+    @Bindable var vm: RiderViewModel
+    let s: ScheduleView
+    var body: some View {
+        let upcoming = s.rides.filter { $0.status == "SCHEDULED" }
+        CardBox(padding: 14) {
+            HStack(spacing: 8) {
+                Chip(s.repeatKind == "weekly" ? "Weekly" : "One time")
+                Txt(vm.categoryLabel(s.category), 12, 600, color: C.muted); Spacer()
+                Txt("\(upcoming.count) upcoming", 12, 600, color: C.muted)
+            }
+            RouteBlock(from: s.pickupAddress ?? "Pickup", to: s.dropoffAddress ?? "Drop-off").padding(.top, 10)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(upcoming.prefix(3).enumerated()), id: \.offset) { _, r in Txt(whenText(r.scheduledFor), 13.5, 700) }
+                if upcoming.count > 3 { Txt("+ \(upcoming.count - 3) more", 12.5, 500, color: C.muted) }
+            }.padding(.top, 10)
+            Btn("Cancel", kind: .outline, height: 44, size: 14) { vm.askCancelSchedule(s) }.padding(.top, 10)
+        }
+    }
+}
+
+struct CancelScheduledSheet: View {
+    @Bindable var vm: RiderViewModel
+    var body: some View {
+        let many = (vm.cancelTarget?.rides.filter { $0.status == "SCHEDULED" }.count ?? 0) > 1
+        SheetOverlay(onDismiss: { vm.dialog = nil }) {
+            VStack(spacing: 12) {
+                Txt("Cancel scheduled ride", 18, 800)
+                Txt(many ? "Cancel only the next ride, or the whole series?" : "This ride will be cancelled. You will not be charged.", 13.5, 500, color: C.muted, align: .center)
+                if many { Btn("Only the next ride", kind: .outline) { vm.cancelScheduled(onlyNext: true) } }
+                Btn(many ? "Cancel the whole series" : "Cancel ride", kind: .danger) { vm.cancelScheduled(onlyNext: false) }
+                Btn("Keep it", kind: .outline) { vm.dialog = nil }
+            }.padding(20).background(C.surface)
+        }
+    }
+}
+
+struct TripDetailsScreen: View {
+    @Bindable var vm: RiderViewModel
+    let id: String
+    var body: some View {
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Trip details", onBack: { vm.pop() }, trailing: vm.detailRide.map { AnyView(Txt($0.shortCode, 12.5, 600, color: C.muted)) })
+                if let r = vm.detailRide {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            CardBox {
+                                HStack { Txt(whenText(r.createdAt), 13, 600, color: C.muted); Spacer(); StatusChip(status: r.status) }
+                                RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off").padding(.top, 10)
+                            }
+                            CardBox {
+                                VStack(spacing: 10) {
+                                    MoneyLine("Category", vm.categoryLabel(r.category))
+                                    MoneyLine("Paid with", r.paymentMethod == "wallet" ? "Wallet" : "Cash")
+                                    if let d = r.distanceM { MoneyLine("Distance", String(format: "%.1f km", Double(d) / 1000)) }
+                                    if let fare = r.fareKobo {
+                                        DividerLine(); MoneyLine("Fare", naira(fare), bold: r.discountKobo == 0)
+                                        if r.discountKobo > 0 { MoneyLine("Promo \(r.promoCode ?? "")", "-" + naira(r.discountKobo)); DividerLine(); MoneyLine("You paid", naira(r.payableKobo ?? fare), bold: true) }
+                                    } else if let e = r.estimate { DividerLine(); MoneyLine("Estimate", fareRange(e.low, e.high)) }
+                                }
+                            }
+                            if let d = r.driver {
+                                CardBox {
+                                    HStack(spacing: 12) {
+                                        Avatar(String(d.name.prefix(1)).uppercased(), size: 44, fontSize: 17)
+                                        VStack(alignment: .leading, spacing: 1) { Txt(d.name, 15, 800); Txt([d.colour, d.make, d.plate].filter { !$0.isEmpty }.joined(separator: "  -  "), 12.5, 500, color: C.muted) }
+                                        Spacer()
+                                        if let s = r.myRating { HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt("\(s)", 13, 700) } }
+                                    }
+                                }
+                            }
+                        }.padding(.horizontal, 20).padding(.bottom, 36)
+                    }
+                    VStack(spacing: 8) {
+                        if r.status == "TRIP_COMPLETED" { Btn("View receipt") { vm.push(.receipt(id)) } }
+                        Btn("Report a problem", kind: .outline) { vm.push(.help) }
+                    }.padding(20)
+                } else { Txt("Loading...", 14, 500, color: C.muted).padding(20); Spacer() }
+            }
+        }
+    }
+}
+
+struct ReceiptScreen: View {
+    @Bindable var vm: RiderViewModel
+    let id: String
+    var body: some View {
+        if let rc = vm.receipt, let r = vm.receiptRide {
+            let wallet = r.paymentMethod == "wallet"
+            let lines = rc.lines.map { ReceiptView.Line($0.label.isEmpty ? $0.kind : $0.label, naira($0.amountKobo)) }
+            let status = ["PAID": "Paid", "REFUNDED": "Refunded", "HELD": "Payment held"][r.paymentStatus] ?? (wallet ? "Unpaid" : "Pay your driver in cash")
+            VStack(spacing: 0) {
+                ReceiptView(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off", whenText: whenText(r.statusChangedAt ?? r.createdAt),
+                            lines: lines, payable: naira(rc.payableKobo), discount: rc.discountKobo > 0 ? "-" + naira(rc.discountKobo) : nil,
+                            paidWith: "\(wallet ? "Wallet" : "Cash") · \(status)", onBack: { vm.pop() })
+                HStack(spacing: 10) {
+                    ShareLink(item: "9jaRide receipt \(r.shortCode)\n\(r.pickupAddress ?? "Pickup") to \(r.dropoffAddress ?? "Drop-off")\nTotal: \(naira(rc.payableKobo))\nPaid with: \(wallet ? "Wallet" : "Cash") · \(status)", subject: Text("9jaRide receipt \(r.shortCode)")) {
+                        Txt("Share receipt", 16, 700, align: .center).frame(maxWidth: .infinity).frame(height: 52).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border, lineWidth: 1.5))
+                    }
+                    Btn("Done") { vm.pop() }
+                }.padding(20).background(C.bg)
+            }
+            .task(id: id) { vm.loadReceipt(id) }
+        } else {
+            ScreenPage { VStack { ScreenHeader("Receipt", onBack: { vm.pop() }); Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20); Spacer() } }
+                .task(id: id) { vm.loadReceipt(id) }
+        }
+    }
+}

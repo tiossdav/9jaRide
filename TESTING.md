@@ -217,3 +217,10 @@ The apps register their phone with the server after sign-in. Once the server has
 - the **rider** is told when a driver accepts, arrives, starts and ends the trip, or cancels, or no driver is found;
 - the **driver** is told when their application is approved, needs an update, or is not approved.
 To switch it on: Firebase console, Project settings, Service accounts, **Generate new private key**. On Render, open the API service, Environment, add `FIREBASE_SERVICE_ACCOUNT` and paste the whole JSON file as the value. Locally, put `FIREBASE_SERVICE_ACCOUNT_FILE=C:\path\to\the-key.json` in `backend/.env`. Never commit the key. The server log says "push notifications are on" when it works.
+
+## Driver sign-up on the website
+The website (`website-next`, page `/drive/apply/`) has the same step form as the driver app and saves into the SAME database through the same API: account with a text code, how you'll drive, about you (with the face photo), next of kin, vehicle, documents. A driver who comes back signs in (text or email code) and sees where the application stands. Contact is by email only; when the application is sent the driver gets an "application received" email (and an Inbox message in the app), once.
+- The website calls the API from the browser, so the API must allow its address: `WEBSITE_ORIGIN` (default in the compose file: https://9jaridepro.com and https://www.9jaridepro.com). For local testing set `WEBSITE_ORIGIN=http://localhost:3001`.
+- The form finds the API at `NEXT_PUBLIC_API_BASE` (default https://api.9jaridepro.com). Locally: `NEXT_PUBLIC_API_BASE=http://127.0.0.1:3010 node node_modules/next/dist/bin/next dev -p 3001` inside `website-next`.
+- Photos are shrunk in the browser to under the server's 8 MB limit; the front and back of the LASDRI card are joined into one picture (the server keeps one file per document). Insurance may also be a PDF.
+- The "application received" wording is a placeholder in `backend/src/messages/welcome.templates.ts` (or `DRIVER_APPLICATION_RECEIVED_TEMPLATE`). It needs a Termii email template like the welcome email (`TERMII_EMAIL_TEMPLATE_ID_DRIVER`).

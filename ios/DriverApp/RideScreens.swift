@@ -1,0 +1,396 @@
+import SwiftUI
+import NinejaCore
+import NinejaUI
+import DriverKit
+
+private func carMarkers(_ vm: DriverViewModel) -> [MapMarker] { vm.carPoint.map { [MapMarker(.car, $0)] } ?? [] }
+
+/// White sheet pinned to the bottom of a map screen, as in the design.
+private struct BottomSheetCard<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack {
+            Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Capsule().fill(C.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
+                    content
+                }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: 520)
+            .background(C.surface, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+            .overlay(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26).stroke(C.border))
+        }.ignoresSafeArea(edges: .bottom)
+    }
+}
+
+/// Banner on top with the SOS button directly under it, so a long street name can never push them into each other.
+private struct TopOverlay<Banner: View>: View {
+    @Bindable var vm: DriverViewModel
+    let banner: Banner?
+    init(vm: DriverViewModel, @ViewBuilder banner: () -> Banner) { self.vm = vm; self.banner = banner() }
+    var body: some View {
+        VStack(spacing: 10) {
+            if let banner { banner }
+            HStack(spacing: 10) {
+                // said openly: the driver can always see whether this trip's audio is being recorded, and why not when it is not
+                let rec = vm.recorder.status
+                if rec.active {
+                    HStack(spacing: 7) { Circle().fill(C.redText).frame(width: 8, height: 8); Txt("Recording trip audio", 12.5, 700, color: C.redText) }
+                        .padding(.horizontal, 12).padding(.vertical, 8).background(C.redCard, in: Capsule())
+                } else if let n = rec.note { Txt(n, 12, 500, color: C.muted, maxLines: 2) }
+                Spacer()
+                Btn("SOS", kind: .danger, height: 46, size: 14, fullWidth: false) { vm.askSos() }.frame(width: 64)
+            }
+        }.padding(16).frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+private struct DirectionBanner: View {
+    let title: String
+    let detail: String
+    var body: some View {
+        HStack(spacing: 12) {
+            Icon24(Ic.navigate, .white, 24).frame(width: 46, height: 46).background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 1) { Txt(title, 16, 700, color: .white); Txt(detail, 12.5, 500, color: C.onGreenMuted) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14).background(C.green, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The next turn, read from the road the driver is on, inside the app. With no turn-by-turn from the map provider it names where the driver is heading.
+private struct NavBanner: View {
+    @Bindable var vm: DriverViewModel
+    let heading: String
+    var body: some View {
+        let left = vm.remainingM.map { distanceText($0) + " to go" }
+        if let t = vm.nextTurn { DirectionBanner(title: t.instruction, detail: [t.distanceM >= 10 ? "In " + distanceText(t.distanceM) : "Now", left].compactMap { $0 }.joined(separator: " · ")) }
+        else { DirectionBanner(title: heading, detail: left ?? "") }
+    }
+}
+
+private func firstPart(_ s: String) -> String { s.components(separatedBy: ",").first ?? s }
+
+/// A new request with a 15 second countdown.
+struct OfferScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let o = vm.offer
+        ZStack(alignment: .top) {
+            C.bg.ignoresSafeArea()
+            GeometryReader { geo in
+                MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint), MapMarker(.dropoff, vm.dropoffPoint)], lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], fit: vm.routeTrip.isEmpty ? [vm.pickupPoint, vm.dropoffPoint] : vm.routeTrip, interactive: false)
+                    .frame(height: geo.size.height * 0.42)
+            }.ignoresSafeArea()
+            BottomSheetCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Txt("New ride request", 20, 800)
+                        HStack(spacing: 8) { Chip(o.category); Chip(o.payment, fg: C.darkChipText, bg: C.darkChip) }
+                    }
+                    Spacer()
+                    VStack(spacing: 0) { Txt("\(vm.offerSeconds)", 30, 800, color: C.green); Txt("sec", 11, 500, color: C.muted) }
+                        .frame(width: 84, height: 84).background(C.surface, in: Circle()).overlay(Circle().stroke(C.green, lineWidth: 6))
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(vm.offerSeconds) seconds left")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) { Txt("Pickup", 12, 500, color: C.muted); Txt("\(String(format: "%.1f", o.pickupKm)) km · \(o.pickupMin) min away", 15, 700) }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) { Txt("Estimated fare", 12, 500, color: C.muted); Txt(naira(o.fare), 20, 800) }
+                }
+                RouteBlock(from: o.pickup, to: o.dropoff)
+                HStack(spacing: 10) {
+                    Avatar(String(o.rider.name.prefix(1)), size: 34, fontSize: 14)
+                    Txt(o.rider.name, 14.5, 700)
+                    HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt("\(o.rider.rating)", 13, 600, color: C.muted) }
+                    Spacer()
+                    Txt("Trip \(o.code)", 12, 500, color: C.muted)
+                }
+                HStack(spacing: 10) { Btn("Decline", kind: .outline) { vm.decline() }; Btn("Accept") { vm.accept() } }
+                Txt("Declining or ignoring many requests can affect how often you receive them.", 12, 500, color: C.muted, align: .center).frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+/// Heading to the pickup.
+struct ToPickupScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let o = vm.offer
+        ZStack {
+            C.bg.ignoresSafeArea()
+            GeometryReader { geo in
+                MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), lines: vm.routeToPickup.isEmpty ? [] : [MapLine(vm.routeToPickup)],
+                         follow: true, fit: vm.carPoint == nil ? (vm.routeToPickup.isEmpty ? [vm.pickupPoint] : vm.routeToPickup) : [], interactive: false)
+                    .frame(height: geo.size.height * 0.52)
+            }.ignoresSafeArea()
+            TopOverlay(vm: vm, banner: { NavBanner(vm: vm, heading: "Go to \(firstPart(o.pickup))") })
+            BottomSheetCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Txt("Pickup in \(vm.etaMin ?? o.pickupMin) min", 20, 800)
+                        Txt(vm.remainingM.map { "\(distanceText($0)) away  ·  \(distanceText(vm.pickupTravelledM)) driven" } ?? "\(String(format: "%.1f", o.pickupKm)) km away", 13, 500, color: C.muted)
+                    }
+                    Spacer()
+                    Txt("Trip \(o.code)", 14, 700, spacing: 0.5).padding(.horizontal, 12).padding(.vertical, 7).background(C.bg, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).stroke(C.border, lineWidth: 1.5))
+                }
+                HStack(spacing: 12) {
+                    Avatar(String(o.rider.name.prefix(1)), size: 46, fontSize: 19)
+                    VStack(alignment: .leading, spacing: 2) { Txt(o.rider.name, 16, 700); HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt("\(o.rider.rating)", 13, 500, color: C.muted) } }
+                }
+                ContactRow(vm: vm, noShow: false)
+                RouteBlock(from: o.pickup, to: o.dropoff)
+                Btn("I've arrived") {
+                    // The first time, iPhone asks for the microphone; whatever the answer, arrival is confirmed and the trip carries on.
+                    if vm.needsMicrophoneAtArrival { Task { _ = await vm.platform.requestMicrophone(); vm.arrived() } } else { vm.arrived() }
+                }
+                Btn("Cancel trip", kind: .outline, height: 46) { vm.confirm(title: "Cancel this trip?", text: "Cancelling often lowers how many rides you are offered.", label: "Yes, cancel trip", danger: true) { vm.cancelTrip() } }
+            }
+        }
+    }
+}
+
+/// At the pickup point, waiting.
+struct WaitingScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let o = vm.offer
+        ZStack {
+            C.bg.ignoresSafeArea()
+            GeometryReader { geo in
+                MapPanel(center: vm.pickupPoint, zoom: 17, markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), interactive: false).frame(height: geo.size.height * 0.56)
+            }.ignoresSafeArea()
+            TopOverlay(vm: vm, banner: { EmptyView() })
+            BottomSheetCard {
+                VStack(alignment: .leading, spacing: 3) {
+                    Txt("Waiting for \(o.rider.name)", 22, 800)
+                    let parts = o.pickup.components(separatedBy: ",")
+                    Txt("Pickup point · \(parts.first ?? ""), \(parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")", 13, 500, color: C.muted)
+                }
+                HStack(spacing: 14) {
+                    Icon24(Ic.clock, C.orangeIcon, 30)
+                    VStack(alignment: .leading, spacing: 1) { Txt(clock(vm.waitingSeconds), 26, 800); Txt("Waiting time. Charged only after the free window.", 12.5, 500, color: C.muted) }
+                    Spacer(minLength: 0)
+                }.padding(16).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                ContactRow(vm: vm, noShow: true)
+                Btn("Start trip") { vm.confirm(title: "Start the trip?", text: "Only start once the rider is in the car.", label: "Yes, start trip") { vm.startTrip() } }
+            }
+        }
+    }
+}
+
+/// The trip is running. Stop reasons are saved with the trip to protect the driver.
+struct InTripScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let o = vm.offer
+        ZStack {
+            C.bg.ignoresSafeArea()
+            GeometryReader { geo in
+                MapPanel(markers: [MapMarker(.dropoff, vm.dropoffPoint)] + carMarkers(vm), lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], follow: true,
+                         fit: vm.carPoint == nil ? (vm.routeTrip.isEmpty ? [vm.dropoffPoint] : vm.routeTrip) : [], interactive: false).frame(height: geo.size.height * 0.56)
+            }.ignoresSafeArea()
+            TopOverlay(vm: vm, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
+            BottomSheetCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Txt(vm.atDestination ? "You have arrived" : "\(vm.etaMin ?? max(1, 9 - vm.tripSeconds / 60)) min", 24, 800, color: vm.atDestination ? C.greenAccent : C.ink)
+                        Txt(vm.atDestination ? "Tap End trip when the rider is out" : "to \(firstPart(o.dropoff))", 13, 500, color: C.muted)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Txt("Travelled", 12, 500, color: C.muted); Txt(String(format: "%.2f km", vm.tripKm), 16, 700)
+                        if let r = vm.remainingM { Txt("\(distanceText(r)) left", 12, 600, color: C.muted) }
+                    }
+                }
+                ContactRow(vm: vm, noShow: false)
+                VStack(alignment: .leading, spacing: 8) {
+                    Txt("Stopped? Tell us why", 14, 700)
+                    HStack(spacing: 8) { ForEach(stopReasons.prefix(3), id: \.self) { r in ReasonChip(text: r, selected: vm.stopReason == r) { vm.stopReason = r } } }
+                    ReasonChip(text: stopReasons[3], selected: vm.stopReason == stopReasons[3], danger: true) { vm.stopReason = stopReasons[3] }
+                    Txt("Your reason is saved with the trip. It helps protect you if a stop is questioned.", 12, 500, color: C.muted)
+                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                Btn("End trip") { vm.confirm(title: "End the trip?", text: "Do this at the drop-off point. The fare is worked out when you end the trip.", label: "Yes, end trip") { vm.endTrip() } }
+            }
+            if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
+        }
+    }
+}
+
+/// How the driver reaches the rider: Call (the phone's own dialler, the number is never shown), Chat (with a count when messages are waiting) and, at the
+/// pickup, No-show, which is a separate action and not part of calling.
+private struct ContactRow: View {
+    @Bindable var vm: DriverViewModel
+    let noShow: Bool
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        HStack(spacing: 8) {
+            if let phone = vm.riderPhone, let url = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") { Btn("Call", kind: .outline, height: 46) { openURL(url) } }
+            Btn("Chat", kind: .outline, height: 46) { vm.chatOpen = true }.overlay(alignment: .topTrailing) { ChatBadge(vm.chat.unread).padding(.trailing, 6) }
+            if noShow { Btn("No-show", kind: .outline, height: 46) { vm.confirm(title: "Rider did not show up?", text: "The trip ends and you go back to waiting for rides.", label: "Yes, no-show", danger: true) { vm.noShow() } } }
+        }
+    }
+}
+
+private struct ReasonChip: View {
+    let text: String
+    let selected: Bool
+    var danger = false
+    let action: () -> Void
+    var body: some View {
+        let bg = danger ? C.redCard : C.greenTint, fg = danger ? C.redText : C.green
+        Button(action: action) { Txt(text, 12.5, 600, color: selected ? (danger ? C.redCard : .white) : fg).padding(.horizontal, 11).padding(.vertical, 5).background(selected ? fg : bg, in: Capsule()) }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct ReceiptCard: View {
+    let r: FareReceipt
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Txt("9ja", 13, 800, color: .white, align: .center).frame(width: 32, height: 32).background(C.green, in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 0) { Txt("9jaRide trip receipt", 14, 800); Txt("Your fare and what you earned", 11.5, 500, color: C.muted) }
+            }.padding(.bottom, 6)
+            DividerLine()
+            ForEach(Array(r.lines.enumerated()), id: \.offset) { _, l in line(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
+            DividerLine()
+            line("Fare", naira(r.total))
+            line("9jaRide service charge · \(r.serviceRatePercent)%", naira(r.serviceCharge, forceDecimals: true))
+            line("You earn", naira(r.earn, forceDecimals: true))
+            if r.vehicleDeduction > 0 {
+                line("Vehicle payment" + (r.vehicleSharePercent > 0 ? " · \(r.vehicleSharePercent)%" : ""), naira(r.vehicleDeduction, forceDecimals: true))
+                DividerLine()
+                HStack { Txt("You keep", 15, 700); Spacer(); Txt(naira(r.earn - r.vehicleDeduction, forceDecimals: true), 16, 800) }.padding(.vertical, 9)
+            }
+        }
+        .padding(16).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+    }
+    private func line(_ l: String, _ a: String) -> some View { HStack { Txt(l, 14, 500); Spacer(); Txt(a, 14, 600) }.padding(.vertical, 9) }
+}
+
+/// End of trip. A cash trip: the driver collects the fare in hand. A wallet trip: it is already paid, there is nothing to collect.
+struct CollectFareScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let r = vm.receipt
+        let wallet = vm.paidByWallet
+        ScreenPage {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) { Txt(wallet ? "Trip fare" : "Collect cash from rider", 13, 500, color: C.muted); Txt(naira(r.total), 46, 800) }.padding(.top, 24).padding(.bottom, 4)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) { Txt("Payment method", 11.5, 500, color: C.muted); Txt(wallet ? "Wallet" : "Cash", 15, 700) }
+                        Spacer()
+                        // "Paid" for a wallet trip only once the server has confirmed the money moved; a cash trip is paid when the driver is handed the cash
+                        if wallet { if vm.paymentConfirmed { Chip("Paid") } else { Chip("Confirming payment", fg: C.orange, bg: C.orangeTint) } }
+                    }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                    ReceiptCard(r: r)
+                    HStack(spacing: 10) {
+                        Icon24(Ic.wallet, C.muted, 20)
+                        Txt(wallet ? (vm.paymentConfirmed ? "The rider paid from their wallet. Your earnings are in your wallet; you have nothing to collect." : "The rider chose to pay from their wallet. The payment is being confirmed; you do not collect anything.")
+                                   : (r.vehicleDeduction > 0 ? "The \(naira(r.serviceCharge, forceDecimals: true)) service charge and \(naira(r.vehicleDeduction, forceDecimals: true)) for your vehicle are taken from your wallet for cash trips." : "The \(naira(r.serviceCharge, forceDecimals: true)) service charge is taken from your wallet for cash trips."), 12.5, 500, color: C.muted)
+                    }.padding(14).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                    Btn(wallet ? "Continue" : "Cash collected") { vm.cashCollected() }
+                    Btn("Report a problem", kind: .outline, height: 46) { vm.push(.help) }
+                }.padding(.horizontal, 20).padding(.vertical, 12)
+            }
+        }
+    }
+}
+
+/// Rate the rider.
+struct RateRiderScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let o = vm.offer
+        ScreenPage {
+            ScrollView {
+                VStack(spacing: 14) {
+                    Icon24(Ic.check, .white, 30, stroke: 2.6).frame(width: 60, height: 60).background(C.greenAccent, in: Circle()).padding(.top, 6)
+                    Txt("Trip complete", 22, 800)
+                    Txt("You earned \(naira(vm.receipt.earn - vm.receipt.vehicleDeduction, forceDecimals: true))", 14, 500, color: C.muted)
+                    VStack(spacing: 14) {
+                        if vm.feedbackThanks { Txt(QuickComments.thanks, 14, 600, color: C.greenAccent, align: .center) }
+                        else {
+                            Txt("How was \(o.rider.name)?", 16, 700)
+                            FeedbackForm(title: "Rate the rider", tags: QuickComments.forStars(vm.rating, ofRider: true), rating: Binding(get: { vm.rating }, set: { vm.setStars($0) }), picked: $vm.ratingTags, comment: $vm.ratingComment, sent: false, onSend: { vm.submitRating() })
+                        }
+                        Button { vm.push(.help) } label: { Txt("Report a problem", 14.5, 700, color: C.green) }.buttonStyle(.plain).padding(4)
+                    }.padding(18).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                    Btn("Back to home", kind: .outline, height: 46) { vm.finishRide() }
+                }.padding(.horizontal, 20).padding(.vertical, 40)
+            }.scrollDismissesKeyboard(.interactively)
+        }
+    }
+}
+
+/// The alert is saved first, then the staff are told, then someone acknowledges.
+struct SosSentScreen: View {
+    @Bindable var vm: DriverViewModel
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        ScreenPage {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) { Icon24(Ic.warning, C.redText, 26); Txt("Emergency alert sent", 20, 800, color: C.redText); Spacer() }
+                    .padding(.horizontal, 20).padding(.vertical, 22).background(C.redCard.ignoresSafeArea(edges: .top))
+                ScrollView {
+                    VStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            step(true, "Alert saved", "Your location and trip are attached")
+                            step(vm.sosSteps >= 2, "Admin team notified", "Phone alert sent to staff on duty")
+                            step(vm.sosSteps >= 3, vm.sosAdmin != nil ? "Admin has acknowledged" : "Waiting for the admin team", vm.sosAdmin ?? "Keep your phone with you. Staff will call you")
+                        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Txt("SHARED WITH ADMIN", 12, 500, color: C.muted, spacing: 1)
+                            Txt("Trip \(vm.offer.code) · \(vm.profile.vehicle?.plate ?? "")", 14, 600)
+                            Txt("Live location, updated every few seconds", 13.5, 500, color: C.muted)
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                    }.padding(20)
+                }
+                VStack(spacing: 10) {
+                    Btn("Call emergency services (112)", kind: .danger) { if let u = URL(string: "tel:112") { openURL(u) } }
+                    Btn("I am safe, cancel the alert", kind: .outline) { vm.cancelSos() }
+                }.padding(20)
+            }
+        }
+    }
+    private func step(_ done: Bool, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            if done { Icon24(Ic.check, .white, 14, stroke: 2.6).frame(width: 26, height: 26).background(C.green, in: Circle()) }
+            else { Circle().stroke(C.orange, lineWidth: 2).frame(width: 26, height: 26).overlay(Circle().fill(C.orange).frame(width: 9, height: 9)) }
+            VStack(alignment: .leading, spacing: 1) { Txt(title, 14.5, 600); Txt(detail, 12.5, 500, color: C.muted) }
+        }
+    }
+}
+
+/// Chooses the full-screen ride screen for the current phase.
+struct RideFlow: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        ZStack {
+            if vm.chatOpen && [Phase.toPickup, .waiting, .inTrip].contains(vm.phase) {
+                ChatScreen(chat: vm.chat, title: "Chat with \(vm.offer.rider.name)", quick: []) { vm.chatOpen = false }
+            } else if vm.destination.picking {
+                DestinationPicker(current: vm.offer.dropoff, near: vm.devicePoint, error: vm.destination.error, onPick: { p in Task { await vm.destination.change(p) } }, onClose: { vm.destination.picking = false })
+            } else {
+                switch vm.phase {
+                case .offer: OfferScreen(vm: vm)
+                case .toPickup: ToPickupScreen(vm: vm)
+                case .waiting: WaitingScreen(vm: vm)
+                case .inTrip: InTripScreen(vm: vm)
+                case .collect: CollectFareScreen(vm: vm)
+                case .rate: RateRiderScreen(vm: vm)
+                case .sosSent: SosSentScreen(vm: vm)
+                case .none: EmptyView()
+                }
+            }
+            HomeDialogs(vm: vm)
+        }
+    }
+}

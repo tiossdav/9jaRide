@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { fillTemplate, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { applicationReceivedTemplate, fillTemplate, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
 
 export interface InboxMessage { id: string; kind: string; title: string; body: string; createdAt: Date; read: boolean }
 
@@ -47,6 +47,30 @@ export class MessagesService {
       return true;
     } catch (e) {
       this.log.error(`welcome message failed for ${user.id}: ${e}`);
+      return false;
+    }
+  }
+
+  /**
+   * A driver's application was sent: tell them it was received, in their Inbox and by email, once per application (the unique key makes a retry,
+   * a double tap or a second device do nothing). Never throws: a notice that cannot be sent must not fail the application.
+   */
+  async applicationReceived(userId: string, applicationId: string): Promise<boolean> {
+    try {
+      const u = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1`, [userId])).rows[0];
+      if (!u) return false;
+      const t = applicationReceivedTemplate();
+      const body = fillTemplate(t.body, u.full_name as string);
+      const made = await this.pool.query(
+        `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'application', $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+        [userId, t.title, body, `application-received:${applicationId}`],
+      );
+      if (!made.rowCount) return false;
+      await this.push.toUser(userId, { type: 'message', title: t.title, body }).catch((e) => this.log.warn(`application notification not sent: ${e}`));
+      await this.deliver(made.rows[0].id as string, 'email'); // email only: no text for this one
+      return true;
+    } catch (e) {
+      this.log.error(`application-received message failed for ${userId}: ${e}`);
       return false;
     }
   }

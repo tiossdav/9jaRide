@@ -16,11 +16,12 @@ async function bootstrap() {
       Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY,
     );
   app.disable("x-powered-by");
-  if (process.env.ADMIN_ORIGIN)
-    app.enableCors({
-      origin: process.env.ADMIN_ORIGIN.split(","),
-      credentials: false,
-    });
+  // Browsers may call the API from the admin portal and from the public website (its driver sign-up form). Comma-separated lists of addresses.
+  const origins = [process.env.ADMIN_ORIGIN, process.env.WEBSITE_ORIGIN]
+    .flatMap((v) => (v ?? "").split(","))
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (origins.length) app.enableCors({ origin: origins, credentials: false });
   configureApp(app);
   app.enableShutdownHooks();
   await app.listen(process.env.PORT || 3000, "0.0.0.0");

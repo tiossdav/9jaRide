@@ -44,6 +44,7 @@ services:
       TRUST_PROXY: "1"
       UPLOAD_DIR: /uploads
       ADMIN_ORIGIN: https://${ADMIN_DOMAIN}
+      WEBSITE_ORIGIN: ${WEBSITE_ORIGIN:-https://9jaridepro.com,https://www.9jaridepro.com}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD}
       OTP_MODE: ${OTP_MODE:-test}

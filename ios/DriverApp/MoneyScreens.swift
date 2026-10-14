@@ -1,0 +1,358 @@
+import SwiftUI
+import NinejaCore
+import NinejaUI
+import DriverKit
+
+private func money(_ k: Kobo) -> String { naira(k, forceDecimals: k % 100 != 0) }
+
+private struct StatTile: View {
+    let value: String
+    let label: String
+    var valueColor: Color = C.ink
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) { Txt(label, 11, 600, color: C.muted, spacing: 0.8); Txt(value, 18, 800, color: valueColor) }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+    }
+}
+
+/// What the driver owes and how it is being paid back. The cash-trip service charge can take the wallet below zero; wallet earnings, top-ups and bonuses
+/// that arrive then pay it first, automatically, before anything is theirs to spend.
+private struct DebtCard: View {
+    let d: DebtSummary
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Txt(d.outstandingKobo > 0 ? "You owe 9jaRide" : "No debt", 12, 700, color: C.muted, spacing: 0.8)
+            Txt(money(d.outstandingKobo), 26, 800, color: d.outstandingKobo > 0 ? C.ink : C.green)
+            if d.outstandingKobo > 0 { Txt("Money that reaches your wallet, such as wallet-trip earnings, top-ups and bonuses, pays this off first, automatically.", 12.5, 500, color: C.muted) }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) { Txt("Total owed", 11, 500, color: C.muted); Txt(money(d.incurredKobo), 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { Txt("Paid back", 11, 500, color: C.muted); Txt(money(d.recoveredKobo), 14, 700, color: C.green) }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !d.history.isEmpty {
+                DividerLine()
+                ForEach(Array(d.history.prefix(6).enumerated()), id: \.offset) { _, e in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) { Txt(e.reason, 13, 600, maxLines: 1); Txt(e.at + " · still owed " + money(e.debtAfterKobo), 11.5, 500, color: C.muted, maxLines: 1) }
+                        Spacer()
+                        Txt((e.debtChangeKobo < 0 ? "- " : "+ ") + money(abs(e.debtChangeKobo)), 13, 700, color: e.debtChangeKobo < 0 ? C.green : C.ink)
+                    }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(d.outstandingKobo > 0 ? C.orangeTint : C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+    }
+}
+
+/// Wallet, overview and the way into daily earnings and payouts.
+struct EarningsScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let gross = vm.trips.reduce(Kobo(0)) { $0 + $1.receipt.total }
+        ScreenPage {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) { Txt("Earnings", 24, 800); Txt("Your wallet and earnings", 13, 500, color: C.muted) }.padding(.top, 22).padding(.bottom, 8)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) { Icon24(Ic.wallet, C.onGreenMuted, 22); Txt("Driver wallet", 13, 500, color: C.onGreenMuted) }
+                        Txt(money(vm.walletKobo), 38, 800, color: .white)
+                        HStack(spacing: 10) {
+                            Btn("+ Fund wallet", kind: .light, height: 44, size: 14) { vm.push(.fundWallet) }
+                            Btn("Transactions", kind: .light, height: 44, size: 14) { vm.push(.transactions) }
+                        }
+                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                    if let d = vm.debt, d.outstandingKobo > 0 || !d.history.isEmpty { DebtCard(d: d) }
+                    HStack {
+                        Txt("EARNINGS OVERVIEW", 12, 600, color: C.muted, spacing: 1); Spacer()
+                        Button { vm.dialog = .dateFilter } label: { Txt(vm.filterLabel ?? "Filter", 12.5, 600).padding(.horizontal, 12).padding(.vertical, 6).background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border)) }.buttonStyle(.plain).accessibilityLabel("Filter by date")
+                    }
+                    HStack(spacing: 10) { StatTile(value: naira(gross), label: "REVENUE MADE"); StatTile(value: naira(gross), label: "SUCCESSFUL") }
+                    HStack(spacing: 10) { StatTile(value: naira(vm.bonusKobo), label: "BONUS"); StatTile(value: naira(0), label: "PENDING") }
+                    MenuRow(Ic.calendar, "Daily earnings", detail: "Breakdown of successful trip settlements") { vm.push(.dailyEarnings) }
+                    MenuRow(Ic.bank, "Payout", detail: "Your payouts and next payout balance") { vm.push(.payout) }
+                }.padding(.horizontal, 20).padding(.bottom, 36)
+            }
+            .refreshable { vm.loadAccount() }
+        }
+    }
+}
+
+struct DateFilterSheet: View {
+    @Bindable var vm: DriverViewModel
+    @State private var month = nigeriaCalendar.startOfDay(for: Date())
+    @State private var start: Date?
+    @State private var end: Date?
+
+    private var cal: Calendar { nigeriaCalendar }
+    private func fmt(_ d: Date?) -> String { d.map { lagos($0, "d MMM yyyy") } ?? "Select" }
+
+    var body: some View {
+        SheetOverlay(onDismiss: { vm.dialog = nil }) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) { Txt("Filter by date", 18, 800); Txt("Pick a start and end date for the overview", 13, 500, color: C.muted) }
+                HStack(spacing: 10) { box("START DATE", fmt(start), active: start == nil || end != nil); box("END DATE", fmt(end), active: start != nil && end == nil) }
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) { Txt(lagos(month, "MMMM"), 16, 800); Txt(lagos(month, "yyyy"), 12.5, 500, color: C.muted) }
+                    Spacer()
+                    CircleIconButton(Ic.back, "Previous month", size: 38) { month = cal.date(byAdding: .month, value: -1, to: month) ?? month }
+                    CircleIconButton(Ic.chevron, "Next month", size: 38) { month = cal.date(byAdding: .month, value: 1, to: month) ?? month }
+                }
+                HStack(spacing: 0) { ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, d in Txt(d, 12, 600, color: C.muted, align: .center).frame(maxWidth: .infinity) } }
+                grid
+                HStack(spacing: 10) {
+                    Btn("Reset", kind: .outline) { start = nil; end = nil; vm.setFilter(start: nil, end: nil); vm.dialog = nil }
+                    Btn("Apply", enabled: start != nil && end != nil) { vm.setFilter(start: start, end: end); vm.dialog = nil }
+                }
+            }.padding(20).background(C.surface)
+        }
+        .onAppear { start = vm.filterStart; end = vm.filterEnd }
+    }
+
+    private var grid: some View {
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: month)) ?? month
+        let offset = cal.component(.weekday, from: first) - 1 // Sunday first
+        let days = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        let rows = (offset + days + 6) / 7
+        return VStack(spacing: 2) {
+            ForEach(0..<rows, id: \.self) { r in
+                HStack(spacing: 2) {
+                    ForEach(0..<7, id: \.self) { c in
+                        let n = r * 7 + c - offset + 1
+                        if n >= 1 && n <= days, let d = cal.date(byAdding: .day, value: n - 1, to: first) {
+                            let edge = (start.map { cal.isDate($0, inSameDayAs: d) } ?? false) || (end.map { cal.isDate($0, inSameDayAs: d) } ?? false)
+                            let inRange = start != nil && end != nil && d >= start! && d <= end!
+                            Button { pick(d) } label: { Txt("\(n)", 13.5, 600, color: edge ? .white : C.ink, align: .center).frame(maxWidth: .infinity).frame(height: 36).background(edge ? C.green : (inRange ? C.greenTint : .clear), in: Circle()) }.buttonStyle(.plain).accessibilityLabel("\(n)")
+                        } else { Color.clear.frame(maxWidth: .infinity).frame(height: 36) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pick(_ d: Date) {
+        if start == nil || end != nil { start = d; end = nil }
+        else if let s = start, d < s { start = d } else { end = d }
+    }
+
+    private func box(_ label: String, _ value: String, active: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) { Txt(label, 10.5, 600, color: C.muted, spacing: 1); Txt(value, 14.5, 700, color: value == "Select" ? C.faint : C.ink) }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(active ? C.greenAccent : C.border, lineWidth: 1.5))
+    }
+}
+
+/// How today's money adds up. Cash and wallet are kept apart.
+struct DailyEarningsScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        let trips = vm.trips
+        let gross = trips.reduce(Kobo(0)) { $0 + $1.receipt.total }
+        let cash = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.total }
+        let wallet = gross - cash
+        let tax = trips.reduce(Kobo(0)) { $0 + $1.receipt.lines.filter { $0.label == "Tax" }.reduce(Kobo(0)) { $0 + $1.amount } }
+        let service = trips.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
+        let earned = gross - service
+        let taken = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Daily earnings", onBack: { vm.pop() })
+                Txt(lagos(Date(), "EEE d MMM") + " · Nigeria time", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                ScrollView {
+                    VStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Txt("You earned", 13, 500, color: C.onGreenMuted); Txt(naira(earned), 38, 800, color: .white)
+                            Txt("\(trips.count) trip\(trips.count == 1 ? "" : "s") · Cash \(naira(cash)) · Wallet \(naira(wallet))", 12.5, 500, color: C.onGreenMuted)
+                        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                        CardBox {
+                            VStack(spacing: 18) {
+                                MoneyLine("Total gross", naira(gross, forceDecimals: true)); MoneyLine("Wallet trips", naira(wallet, forceDecimals: true)); MoneyLine("Cash trips", naira(cash, forceDecimals: true)); MoneyLine("Daily tax", naira(tax, forceDecimals: true))
+                                MoneyLine("9jaRide service charge · 12%", naira(service, forceDecimals: true)); MoneyLine("Toll fee", naira(0, forceDecimals: true)); MoneyLine("Trip bonus", naira(vm.bonusKobo, forceDecimals: true))
+                                DividerLine()
+                                MoneyLine("You earned", naira(earned, forceDecimals: true), bold: true)
+                            }
+                        }
+                        CardBox {
+                            VStack(spacing: 12) { MoneyLine("Cash in your hand", naira(cash, forceDecimals: true)); MoneyLine("Taken from wallet", nairaMinus(taken), color: C.redText) }
+                        }
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                }
+            }
+        }
+    }
+}
+
+/// Automatic payouts. Only wallet earnings count; cash stays with the driver.
+struct PayoutScreen: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Payout", onBack: { vm.pop() })
+                Txt("Paid out automatically to your bank", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                ScrollView {
+                    VStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Txt("Next payout balance", 13, 500, color: C.onGreenMuted); Txt(naira(max(0, vm.walletKobo)), 38, 800, color: .white)
+                            Txt("Paid out automatically once wallet earnings reach ₦5,000", 12.5, 500, color: C.onGreenMuted)
+                        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                        HStack(spacing: 10) { StatTile(value: naira(0), label: "IN PROGRESS"); StatTile(value: naira(vm.payouts.reduce(Kobo(0)) { $0 + $1.amount }), label: "TOTAL PAID") }
+                        HStack(spacing: 12) {
+                            RoundIconTile(Ic.bank, tint: C.greenAccent, bg: C.greenTint, size: 42, round: false, iconSize: 20)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Txt("Bank account", 15, 700)
+                                Txt(vm.profile.bank.map { "\($0.bank) · " + String(repeating: "*", count: 6) + String($0.number.suffix(4)) } ?? "Not added yet", 12.5, 500, color: C.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Btn(vm.profile.bank == nil ? "Add" : "Change", height: 38, size: 13.5, fullWidth: false) { vm.push(.bankAccountForm) }.frame(width: 78)
+                        }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                        HStack(spacing: 10) { Icon24(Ic.wallet, C.muted, 18); Txt("Cash you collect from riders stays with you. Only wallet-trip earnings are paid out.", 12.5, 500, color: C.muted) }
+                            .padding(12).background(C.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+                        if vm.payouts.isEmpty {
+                            VStack(spacing: 8) { RoundIconTile(Ic.bank, tint: C.faint, bg: C.surface, size: 72, iconSize: 30); Txt("No payouts yet", 16, 700); Txt("Your payouts will show here.", 13, 500, color: C.muted) }.padding(.top, 28)
+                        } else {
+                            ForEach(Array(vm.payouts.enumerated()), id: \.offset) { _, p in
+                                HStack { VStack(alignment: .leading, spacing: 0) { Txt(naira(p.amount), 15, 700); Txt(p.whenText, 12.5, 500, color: C.muted) }; Spacer(); Chip(p.status) }
+                                    .padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+                            }
+                        }
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                }
+            }
+        }
+    }
+}
+
+private let banks = ["Access Bank", "Fidelity Bank", "First Bank", "FCMB", "GTBank", "Kuda", "Moniepoint", "Opay", "PalmPay", "Polaris Bank", "Stanbic IBTC", "Sterling Bank", "UBA", "Union Bank", "Wema Bank", "Zenith Bank"]
+
+/// The account name comes back from the bank and is shown to the driver to confirm; they cannot type it.
+struct BankAccountScreen: View {
+    @Bindable var vm: DriverViewModel
+    @State private var bank = ""
+    @State private var number = ""
+    @State private var picking = false
+
+    var body: some View {
+        let nameShown: String? = number.count == 10 && !bank.isEmpty ? vm.profile.name.uppercased() : nil
+        ZStack {
+            ScreenPage {
+                VStack(spacing: 0) {
+                    ScreenHeader("Payout bank account", onBack: { vm.pop() })
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Txt("Where we send your earnings", 13, 500, color: C.muted)
+                            Button { picking = true } label: { labeled("Bank", bank.isEmpty ? "Select your bank" : bank, placeholder: bank.isEmpty) { Icon24(Ic.chevron, C.faint, 18) } }.buttonStyle(.plain).accessibilityLabel("Select bank")
+                            InputField("Account number", text: $number, placeholder: "0123456789", keyboard: .numberPad, maxLength: 10)
+                                .onChange(of: number) { _, v in let d = String(v.filter(\.isNumber).prefix(10)); if d != v { number = d } }
+                            labeled("Account name", nameShown ?? "Shown after we check your account", placeholder: nameShown == nil) { if nameShown != nil { Icon24(Ic.check, C.greenAccent, 20, stroke: 2.4) } }
+                            Txt("Wallet earnings of ₦5,000 or more are paid out automatically. Cash you collect stays with you.", 12.5, 500, color: C.muted)
+                        }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                    }
+                    Btn("Save bank account", enabled: nameShown != nil) {
+                        vm.confirm(title: "Save this bank account?", text: "Your payouts will go to this account. Check the name shown is yours.", label: "Yes, save") { vm.saveBank(bank: bank, number: number) }
+                    }.padding(20)
+                }
+            }
+            if picking {
+                SheetOverlay(onDismiss: { picking = false }) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Txt("Select your bank", 18, 800)
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(banks, id: \.self) { b in
+                                    Button { bank = b; picking = false } label: { HStack { Txt(b, 15, 600); Spacer(); if b == bank { Icon24(Ic.check, C.greenAccent, 20, stroke: 2.4) } }.padding(.vertical, 14).contentShape(Rectangle()) }.buttonStyle(.plain)
+                                    DividerLine()
+                                }
+                            }
+                        }.frame(height: 380)
+                    }.padding(20).background(C.surface)
+                }
+            }
+        }
+        .onAppear { bank = vm.profile.bank?.bank ?? ""; number = vm.profile.bank?.number ?? "" }
+    }
+
+    private func labeled<T: View>(_ label: String, _ value: String, placeholder: Bool, @ViewBuilder trailing: () -> T) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Txt(label, 13, 600, color: C.muted)
+            HStack { Txt(value, 15, 500, color: placeholder ? C.faint : C.ink); Spacer(); trailing() }
+                .padding(.horizontal, 14).padding(.vertical, 13).background(C.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border))
+        }
+    }
+}
+
+struct TransactionsScreen: View {
+    @Bindable var vm: DriverViewModel
+    @State private var filter = "All"
+    var body: some View {
+        let inflow = vm.transactions.filter { $0.direction == .in }.reduce(Kobo(0)) { $0 + $1.amount }
+        let outflow = vm.transactions.filter { $0.direction == .out }.reduce(Kobo(0)) { $0 + $1.amount }
+        let shown = vm.transactions.filter { filter == "All" || (filter == "Inflow") == ($0.direction == .in) }
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Transactions", onBack: { vm.pop() })
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            tile(Ic.arrowDown, C.greenAccent, "INFLOW", naira(inflow)); tile(Ic.arrowUp, C.orange, "OUTFLOW", naira(outflow))
+                        }
+                        HStack(spacing: 8) { ForEach(["All", "Inflow", "Outflow"], id: \.self) { f in PillChoice(f, selected: f == filter) { filter = f } } }
+                        Txt("HISTORY", 12, 600, color: C.muted, spacing: 1)
+                        if shown.isEmpty { VStack(spacing: 10) { RoundIconTile(Ic.wallet, tint: C.faint, bg: C.surface, size: 72, iconSize: 30); Txt("No transactions yet", 15, 700, color: C.muted) }.frame(maxWidth: .infinity).padding(.top, 30) }
+                        ForEach(shown) { t in
+                            HStack(spacing: 12) {
+                                RoundIconTile(t.direction == .in ? Ic.arrowDown : Ic.arrowUp, tint: t.direction == .in ? C.greenAccent : C.orange, bg: t.direction == .in ? C.greenTint : C.orangeTint, size: 40, iconSize: 18)
+                                VStack(alignment: .leading, spacing: 0) { Txt(t.title, 14, 700); Txt(t.whenText, 12, 500, color: C.muted) }
+                                Spacer()
+                                Txt((t.direction == .in ? "+" : "−") + naira(t.amount, forceDecimals: true), 14.5, 800, color: t.direction == .in ? C.greenAccent : C.ink)
+                            }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+                        }
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                }
+                .refreshable { vm.loadAccount() }
+            }
+        }
+    }
+    private func tile(_ icon: [String], _ tint: Color, _ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) { HStack(spacing: 6) { Icon24(icon, tint, 16); Txt(label, 11, 600, color: C.muted, spacing: 0.8) }; Txt(value, 18, 800) }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+    }
+}
+
+/// Fund the wallet: Paystack takes the payment inside the app and the server credits the wallet.
+struct FundWalletScreen: View {
+    @Bindable var vm: DriverViewModel
+    @State private var text = ""
+    var body: some View {
+        let debt: Kobo = vm.walletKobo < 0 ? -vm.walletKobo : 0
+        let typed = nairaTextToKobo(text)
+        let amount = typed ?? 0
+        let problem = text.isEmpty ? nil : topUpProblem(typed)
+        ScreenPage {
+            VStack(spacing: 0) {
+                ScreenHeader("Fund wallet", onBack: { vm.pop() })
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if debt > 0 { Txt("Your wallet is \(naira(vm.walletKobo)). Top up at least \(naira(debt)) to go online.", 13.5, 600).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.orangeTint, in: RoundedRectangle(cornerRadius: 18)) }
+                        Txt("Amount", 12.5, 600, color: C.muted)
+                        ForEach([[100_000, 200_000, 500_000], [1_000_000, 2_000_000]], id: \.self) { row in
+                            HStack(spacing: 10) {
+                                ForEach(row, id: \.self) { p in
+                                    let on = typed == Kobo(p)
+                                    Button { text = String(p / 100) } label: { Txt(naira(Kobo(p)), 15, 700, color: on ? C.green : C.ink, align: .center).frame(maxWidth: .infinity).frame(height: 52).background(on ? C.greenTint : C.surface, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? C.greenAccent : C.border, lineWidth: 1.5)) }.buttonStyle(.plain)
+                                }
+                                if row.count < 3 { Spacer().frame(maxWidth: .infinity) }
+                            }
+                        }
+                        InputField("Or enter any amount (naira)", text: $text, placeholder: "Enter an amount, at least 1,000", keyboard: .numberPad, error: problem, maxLength: 9)
+                            .onChange(of: text) { _, v in let d = String(v.filter(\.isNumber)); if d != v { text = d } }
+                        Txt("At least \(naira(minTopUpKobo)).", 12, 500, color: C.muted)
+                        Txt("You pay with your card or bank transfer on a secure Paystack page, inside this app.", 12.5, 500, color: C.muted)
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                }.scrollDismissesKeyboard(.interactively)
+                Btn("Pay \(naira(amount))", enabled: topUpAllowed(typed) && amount >= debt) {
+                    vm.confirm(title: "Pay \(naira(amount))?", text: "This amount is added to your wallet to cover what you owe.", label: "Yes, pay") { vm.topUp(amount) }
+                }.padding(20)
+            }
+        }
+        .onAppear { if text.isEmpty { text = String(max(debt > 0 ? ((debt + 9_999) / 10_000) * 10_000 : 100_000, minTopUpKobo) / 100) } }
+    }
+}

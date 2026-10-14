@@ -25,7 +25,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
   const sent: { phone: string; code: string; channel: string; email?: string }[] = [];
   /** Texts and emails the server tried to send for in-app messages. Set `up.sms` / `up.email` false to pretend the channel is not set up, and `fail` to make it refuse. */
   const texts: { phone: string; text: string }[] = [];
-  const emails: { to: string; subject: string; name: string; message: string }[] = [];
+  const emails: { to: string; subject: string; name: string; message: string; role?: string }[] = [];
   const channels = { sms: true, email: true, failSms: false, failEmail: false, otpEmail: true, failOtp: false };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(OTP_SENDER)
@@ -33,7 +33,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
     .overrideProvider(SMS_SENDER)
     .useValue({ get configured() { return channels.sms; }, send: async (phone: string, text: string) => { if (channels.failSms) throw new Error('Termii: unavailable'); texts.push({ phone, text }); } })
     .overrideProvider(EMAIL_SENDER)
-    .useValue({ get configured() { return channels.email; }, send: async (m: { to: string; subject: string; name: string; message: string }) => { if (channels.failEmail) throw new Error('Termii: unavailable'); emails.push(m); } })
+    .useValue({ get configured() { return channels.email; }, send: async (m: { to: string; subject: string; name: string; message: string; role?: string }) => { if (channels.failEmail) throw new Error('Termii: unavailable'); emails.push(m); } })
     .overrideProvider(PaystackClient)
     .useValue(provider)
     .compile();

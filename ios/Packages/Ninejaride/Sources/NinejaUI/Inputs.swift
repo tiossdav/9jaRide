@@ -1,0 +1,268 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import NinejaCore
+
+/// A labelled text box in the design's style.
+public struct InputField: View {
+    let label: String?
+    @Binding var text: String
+    let placeholder: String
+    let keyboard: UIKeyboardType
+    let capitalization: TextInputAutocapitalization
+    let secure: Bool
+    let error: String?
+    let maxLength: Int?
+    let lines: ClosedRange<Int>
+    @FocusState private var focused: Bool
+
+    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1) {
+        self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let label { Txt(label, 13, 600, color: C.muted) }
+            Group {
+                if secure { SecureField(placeholder, text: $text) }
+                else if lines.upperBound > 1 { TextField(placeholder, text: $text, axis: .vertical).lineLimit(lines) }
+                else { TextField(placeholder, text: $text) }
+            }
+            .focused($focused)
+            .font(appFont(15, 500))
+            .foregroundStyle(C.ink)
+            .keyboardType(keyboard)
+            .textInputAutocapitalization(capitalization)
+            .autocorrectionDisabled(keyboard != .default)
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : (focused ? C.green : C.border), lineWidth: focused || error != nil ? 1.5 : 1))
+            .onChange(of: text) { _, v in if let m = maxLength, v.count > m { text = String(v.prefix(m)) } }
+            if let error { Txt(error, 12.5, 500, color: C.redText) }
+        }
+    }
+}
+
+/// A phone number box: the Nigerian flag in front, the number as the person types it (11 digits starting with 0), shown in groups like 0803 000 0010.
+public struct PhoneField: View {
+    @Binding var digits: String
+    let error: String?
+    @FocusState private var focused: Bool
+    public init(digits: Binding<String>, error: String? = nil) { _digits = digits; self.error = error }
+
+    private static func grouped(_ d: String) -> String {
+        var out = ""
+        for (i, c) in d.enumerated() { if i == 4 || i == 7 { out.append(" ") }; out.append(c) }
+        return out
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Txt("Mobile number", 13, 600, color: C.muted)
+            HStack(spacing: 10) {
+                Txt("🇳🇬", 15, 500)
+                TextField("0803 000 0010", text: Binding(get: { Self.grouped(digits) }, set: { digits = onlyDigits($0, max: 11) }))
+                    .focused($focused).keyboardType(.numberPad).textContentType(.telephoneNumber)
+                    .font(appFont(15, 500)).foregroundStyle(C.ink)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : (focused ? C.green : C.border), lineWidth: focused || error != nil ? 1.5 : 1))
+            if let error { Txt(error, 12.5, 500, color: C.redText) }
+        }
+    }
+}
+
+/// A plate number box that shows the plate in capitals and as the design lays it out.
+public struct PlateField: View {
+    @Binding var text: String
+    let error: String?
+    public init(text: Binding<String>, error: String? = nil) { _text = text; self.error = error }
+    public var body: some View {
+        InputField("Plate number", text: $text, placeholder: "ABC-123XY", capitalization: .characters, error: error, maxLength: 12)
+            .onChange(of: text) { _, v in let up = v.uppercased(); if up != v { text = up } }
+    }
+}
+
+/// A date box that opens the system date wheel. Holds "yyyy-MM-dd" text, which is what the server takes.
+public struct DateField: View {
+    let label: String
+    @Binding var text: String
+    let range: ClosedRange<Date>
+    let error: String?
+    @State private var showing = false
+    @State private var picked = Date()
+
+    public init(_ label: String, text: Binding<String>, range: ClosedRange<Date>, error: String? = nil) { self.label = label; _text = text; self.range = range; self.error = error }
+
+    private static let fmt: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Africa/Lagos"); return f
+    }()
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Txt(label, 13, 600, color: C.muted)
+            Button { if let d = Self.fmt.date(from: text) { picked = min(max(d, range.lowerBound), range.upperBound) } else { picked = min(max(Date(), range.lowerBound), range.upperBound) }; showing = true } label: {
+                HStack {
+                    Txt(text.isEmpty ? "Choose a date" : text, 15, 500, color: text.isEmpty ? C.faint : C.ink)
+                    Spacer()
+                    Icon24(Ic.calendar, C.muted, 20)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 13)
+                .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : C.border, lineWidth: error != nil ? 1.5 : 1))
+            }
+            .buttonStyle(.plain)
+            if let error { Txt(error, 12.5, 500, color: C.redText) }
+        }
+        .sheet(isPresented: $showing) {
+            VStack(spacing: 12) {
+                DatePicker("", selection: $picked, in: range, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                Btn("Done") { text = Self.fmt.string(from: picked); showing = false }
+            }
+            .padding(20).presentationDetents([.medium])
+        }
+    }
+}
+
+/// Six boxes for the sign-in code, filled by one hidden text field, so the system's "code from text message" suggestion works.
+public struct OtpBoxes: View {
+    @Binding var code: String
+    let length: Int
+    let error: Bool
+    @FocusState private var focused: Bool
+    public init(code: Binding<String>, length: Int = 4, error: Bool = false) { _code = code; self.length = length; self.error = error }
+    public var body: some View {
+        ZStack {
+            TextField("", text: $code).focused($focused).keyboardType(.numberPad).textContentType(.oneTimeCode).opacity(0.01)
+                .onChange(of: code) { _, v in let d = onlyDigits(v, max: length); if d != v { code = d } }
+            HStack(spacing: 10) {
+                ForEach(0..<length, id: \.self) { i in
+                    let ch = i < code.count ? String(code[code.index(code.startIndex, offsetBy: i)]) : ""
+                    Txt(ch, 22, 700, align: .center).frame(width: 54, height: 60)
+                        .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(error ? C.red : (i == code.count && focused ? C.green : C.border), lineWidth: i == code.count && focused ? 2 : 1))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle()).onTapGesture { focused = true }
+        .onAppear { focused = true }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Sign-in code, \(code.count) of \(length) digits")
+    }
+}
+
+/// A big tappable choice with a title and a line of help, one of several.
+public struct ChoiceCard: View {
+    let title: String
+    let detail: String?
+    let selected: Bool
+    let action: () -> Void
+    public init(_ title: String, detail: String? = nil, selected: Bool, action: @escaping () -> Void) { self.title = title; self.detail = detail; self.selected = selected; self.action = action }
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) { Txt(title, 15, 700); if let detail { Txt(detail, 12.5, 500, color: C.muted) } }
+                Spacer()
+                Circle().stroke(selected ? C.green : C.border, lineWidth: 2).frame(width: 22, height: 22).overlay { if selected { Circle().fill(C.green).frame(width: 12, height: 12) } }
+            }
+            .padding(14)
+            .background(selected ? C.greenTint : C.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? C.green : C.border, lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A small rounded choice, for rows of options.
+public struct PillChoice: View {
+    let text: String
+    let selected: Bool
+    let action: () -> Void
+    public init(_ text: String, selected: Bool, action: @escaping () -> Void) { self.text = text; self.selected = selected; self.action = action }
+    public var body: some View {
+        Button(action: action) {
+            Txt(text, 13.5, 600, color: selected ? .white : C.ink, maxLines: 1).padding(.horizontal, 14).padding(.vertical, 9)
+                .background(selected ? C.green : C.surface, in: Capsule()).overlay(Capsule().stroke(selected ? C.green : C.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A row in a list: icon, title, a line below, and an arrow.
+public struct MenuRow: View {
+    let paths: [String]
+    let title: String
+    let detail: String?
+    let tint: Color
+    let danger: Bool
+    let action: () -> Void
+    public init(_ paths: [String], _ title: String, detail: String? = nil, tint: Color = C.greenAccent, danger: Bool = false, action: @escaping () -> Void) { self.paths = paths; self.title = title; self.detail = detail; self.tint = tint; self.danger = danger; self.action = action }
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                RoundIconTile(paths, tint: danger ? C.redText : tint, bg: danger ? C.redCard : C.greenTint, size: 42, round: false, iconSize: 22)
+                VStack(alignment: .leading, spacing: 2) { Txt(title, 15, 600, color: danger ? C.redText : C.ink); if let detail { Txt(detail, 12.5, 500, color: C.muted) } }
+                Spacer()
+                Icon24(Ic.chevron, C.faint, 18)
+            }
+            .padding(.vertical, 10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A line with a name on the left and an amount on the right.
+public struct MoneyLine: View {
+    let label: String
+    let amount: String
+    let bold: Bool
+    let color: Color
+    public init(_ label: String, _ amount: String, bold: Bool = false, color: Color = C.ink) { self.label = label; self.amount = amount; self.bold = bold; self.color = color }
+    public var body: some View { HStack { Txt(label, bold ? 15 : 14, bold ? 700 : 500, color: bold ? color : C.muted); Spacer(); Txt(amount, bold ? 16 : 14, bold ? 800 : 600, color: color) } }
+}
+
+/// Two places joined by a line: pick-up above, drop-off below.
+public struct RouteBlock: View {
+    let from: String
+    let to: String
+    public init(from: String, to: String) { self.from = from; self.to = to }
+    public var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Circle().fill(C.green).frame(width: 12, height: 12)
+                Rectangle().fill(C.border).frame(width: 2).frame(minHeight: 22)
+                RoundedRectangle(cornerRadius: 3).fill(C.orange).frame(width: 12, height: 12)
+            }.padding(.top, 5)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 1) { Txt("Pick-up", 11.5, 600, color: C.faint); Txt(from, 14.5, 600) }
+                VStack(alignment: .leading, spacing: 1) { Txt("Drop-off", 11.5, 600, color: C.faint); Txt(to, 14.5, 600) }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Title row at the top of a screen, with an optional back button.
+public struct ScreenHeader: View {
+    let title: String
+    let onBack: (() -> Void)?
+    let trailing: AnyView?
+    public init(_ title: String, onBack: (() -> Void)? = nil, trailing: AnyView? = nil) { self.title = title; self.onBack = onBack; self.trailing = trailing }
+    public var body: some View {
+        HStack(spacing: 12) {
+            if let onBack { CircleIconButton(Ic.back, "Back", action: onBack) }
+            Txt(title, 20, 800, maxLines: 1).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if let trailing { trailing }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+    }
+}
+
+/// The page every plain screen sits on.
+public struct ScreenPage<Content: View>: View {
+    let content: Content
+    public init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    public var body: some View { ZStack { C.bg.ignoresSafeArea(); content } }
+}
+#endif

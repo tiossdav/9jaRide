@@ -1,0 +1,7 @@
+// Settings every build shares. Secrets and per-developer values go in Local.xcconfig (never committed): copy Local.xcconfig.example to Local.xcconfig.
+//
+// In an .xcconfig file "//" starts a comment, so a web address is written with $() between the slashes: https:/$()/example.com
+API_BASE = https:/$()/api.9jaridepro.com
+MAPBOX_TOKEN =
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"
