@@ -3,3 +3,6 @@ apk/
 # Firebase server key (service account): never commit it
 *firebase-adminsdk*.json
 service-account*.json
+
+# editor settings stay on your machine (a database connection saved here once leaked a password)
+.vscode/settings.json
