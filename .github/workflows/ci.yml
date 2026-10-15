@@ -135,7 +135,12 @@ jobs:
 
   secrets-scan:
     runs-on: ubuntu-24.04
+    permissions:                                 # the scan lists the pull request's commits
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: gitleaks/gitleaks-action@v2        # pin by SHA when adopting; blocks committed keys (the Mapbox token incident)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
