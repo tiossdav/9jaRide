@@ -1,0 +1,29 @@
+# PROPOSED production image for the API. Built by CI from a tagged commit, never on the server. Build context: the repository root.
+#   docker build -f ops/deploy/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t 9jaride-api:test .
+# Reproducible: pinned base image (bump the digest deliberately), `npm ci` from the lock file, no network at run time except what the app needs.
+FROM node:20.18-alpine3.20 AS build
+WORKDIR /app
+COPY backend/package*.json ./
+RUN npm ci
+COPY backend/ ./
+RUN npm run build
+
+FROM node:20.18-alpine3.20
+RUN apk add --no-cache postgresql16-client tini
+WORKDIR /app
+ENV NODE_ENV=production
+COPY backend/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+# the compiled migration runner looks for dist/db/migrations; the role scripts are used by the deploy step
+COPY backend/db ./dist/db
+COPY backend/db/roles ./db/roles
+ARG GIT_SHA=unknown
+ENV GIT_SHA=${GIT_SHA}
+LABEL org.opencontainers.image.revision=${GIT_SHA} org.opencontainers.image.source="https://github.com/tiossdav/9jaRide"
+USER node
+EXPOSE 3000
+ENTRYPOINT ["/sbin/tini", "--"]
+# The server process only. Migrations are a separate, explicit deploy step (they run as a different database role):
+#   docker run --rm --env-file migrator.env IMAGE node dist/scripts/migrate.js
+CMD ["node", "dist/src/main.js"]
