@@ -6,7 +6,7 @@ import { Modal, formatPlate, plateInput, useAnyLoading } from './ui';
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', flexWrap: 'wrap' }}>
       <span className="note grow">Showing {total === 0 ? 0 : (page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} results</span>
       <button className="btn ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
       <span className="note">{page} / {pages}</span>

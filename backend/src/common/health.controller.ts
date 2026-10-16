@@ -8,6 +8,12 @@ import { PG_POOL, REDIS } from './infra.module';
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
 
+  /** Liveness: the process is up. Never touches a store, so a database outage does not get every instance restarted or pulled at once. */
+  @Public() @Get('live')
+  live() {
+    return { ok: true };
+  }
+
   /** For the load balancer: 200 only when both stores answer. Reveals nothing else. */
   @Public() @Get('health')
   async health() {

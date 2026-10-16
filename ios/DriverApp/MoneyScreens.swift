@@ -44,6 +44,62 @@ private struct DebtCard: View {
     }
 }
 
+/// The driver's vehicle payment savings ("My Car, Payment in Progress"): money set aside from trip earnings toward what is still owed on their car.
+/// It is shown apart from the wallet on purpose: it cannot be spent or withdrawn. Every figure comes from the server.
+private struct VehicleSavingsCard: View {
+    @Bindable var vm: DriverViewModel
+    let s: VehicleSavings
+    private var status: String {
+        switch s.status {
+        case "active": return "Saving"
+        case "awaiting_agreement": return "Needs your acceptance"
+        case "suspended": return "Suspended"
+        case "completed": return "Completed"
+        default: return "Cancelled"
+        }
+    }
+    private func pct(_ p: Double) -> String { p.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(p)) + "%" : String(p) + "%" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack { Txt("VEHICLE PAYMENT SAVINGS", 12, 700, color: C.muted, spacing: 0.8); Spacer(); Txt(status, 12, 700, color: s.status == "completed" ? C.green : C.muted) }
+            Txt(money(s.savedKobo), 26, 800, color: C.green)
+            Txt("saved toward your vehicle", 12.5, 500, color: C.muted)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(C.raised)
+                    Capsule().fill(C.green).frame(width: g.size.width * min(1.0, max(0.0, Double(s.percentPaid) / 100.0)))
+                }
+            }.frame(height: 8)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) { Txt("Owed when approved", 11, 500, color: C.muted); Txt(money(s.outstandingKobo), 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { Txt("Remaining", 11, 500, color: C.muted); Txt(money(s.remainingKobo), 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) { Txt("Share of each trip", 11, 500, color: C.muted); Txt(pct(s.percent), 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { Txt("Paid so far", 11, 500, color: C.muted); Txt("\(s.percentPaid)%", 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Txt(s.explanation.isEmpty ? "This is money set aside from your trip earnings toward your vehicle. It is kept apart from your wallet: you cannot spend or withdraw it." : s.explanation, 12.5, 500, color: C.muted)
+            if s.needsAgreement {
+                Txt("The terms of your plan were set or changed. Nothing is set aside from your trips until you accept them.", 12.5, 600)
+                Btn("Accept the terms", height: 44, size: 14) { vm.acceptSavingsTerms() }
+                if let e = vm.savingsError { Txt(e, 12.5, 600, color: C.red) }
+            }
+            if !s.contributions.isEmpty {
+                DividerLine()
+                ForEach(Array(s.contributions.prefix(10).enumerated()), id: \.offset) { _, c in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) { Txt("Trip " + c.tripCode, 13, 600, maxLines: 1); Txt(c.at + " · " + pct(c.percent) + " · still to pay " + money(c.remainingAfterKobo), 11.5, 500, color: C.muted, maxLines: 1) }
+                        Spacer()
+                        Txt("+ " + money(c.amountKobo), 13, 700, color: C.green)
+                    }
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+    }
+}
+
 /// Wallet, overview and the way into daily earnings and payouts.
 struct EarningsScreen: View {
     @Bindable var vm: DriverViewModel
@@ -61,6 +117,7 @@ struct EarningsScreen: View {
                             Btn("Transactions", kind: .light, height: 44, size: 14) { vm.push(.transactions) }
                         }
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                    if let s = vm.vehicleSavings { VehicleSavingsCard(vm: vm, s: s) }
                     if let d = vm.debt, d.outstandingKobo > 0 || !d.history.isEmpty { DebtCard(d: d) }
                     HStack {
                         Txt("EARNINGS OVERVIEW", 12, 600, color: C.muted, spacing: 1); Spacer()

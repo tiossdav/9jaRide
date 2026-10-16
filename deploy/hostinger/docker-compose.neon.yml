@@ -1,0 +1,22 @@
+# Switches the API from the Postgres container on this server to Neon. Activated by ONE line in .env (compose reads it itself):
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.neon.yml
+# so every later `docker compose up` and update.sh keeps using Neon. To go back to the local database, delete that line.
+# Needs in .env:  NEON_APP_URL  (restricted login jaride_app, DIRECT host, not -pooler)
+#                 NEON_MIGRATOR_URL (login that owns the tables; used only by start:hosted for migrations and grants)
+# The old local postgres service stays defined but is behind a profile, so `docker compose up` and update.sh never start it. To bring it back
+# deliberately (rollback only): docker compose --profile legacy-db up -d postgres
+services:
+  api:
+    # TEMPORARY: the code now on the server runs migrations with the same login as the app, which the restricted app login may not do.
+    # Start the server directly; run migrations by hand as the migrator (docs/NEON.md). Delete this line after deploying the newer code,
+    # whose `start:hosted` runs migrations with MIGRATION_DATABASE_URL and applies the grants.
+    command: ["node", "dist/src/main.js"]
+    # The API no longer waits for, or starts, the old local Postgres (it is stopped; the data lives in Neon).
+    depends_on:
+      postgres: !reset null
+    environment:
+      DATABASE_URL: ${NEON_APP_URL}
+      MIGRATION_DATABASE_URL: ${NEON_MIGRATOR_URL}
+      FILE_STORAGE: db
+  postgres:
+    profiles: ["legacy-db"]

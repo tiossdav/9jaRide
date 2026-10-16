@@ -34,6 +34,7 @@ extension DriverViewModel {
             if let w = try? await self.api.walletBalance() { self.walletKobo = w }
             if let tx = try? await self.api.walletTransactions() { self.transactions = tx }
             self.debt = try? await self.api.debt()
+            self.vehicleSavings = (try? await self.api.vehicleSavings()) ?? nil
             self.refreshInbox()
             self.loadRecordingPolicy()
             // audio from an earlier trip that could not be sent (no network) goes now

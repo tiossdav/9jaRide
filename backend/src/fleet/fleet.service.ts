@@ -4,6 +4,7 @@ import { Pool, PoolClient } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { normalisePlate, parsePlate } from '../common/plate';
 import { FilesService } from '../files/files.service';
+import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.service';
 import { FileKind, VehicleRow, fileKind, parseCsv, parseXlsx, validateTable } from './fleet-import';
 
 export const MAX_DEDUCTION_BPS = 9000;
@@ -18,7 +19,7 @@ export interface Deduction { assignmentId: string; ownerId: string; amountKobo: 
 
 @Injectable()
 export class FleetService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly files: FilesService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly files: FilesService, private readonly savings: VehicleSavingsService) {}
 
   /** What this staff member may see: a business account only its own vehicles, everyone else all of them. */
   async scopeFor(p: { id: string; role: string }): Promise<Scope> {
@@ -254,6 +255,7 @@ export class FleetService {
     const driver = (await client.query(`SELECT id, status FROM users WHERE id = $1 AND role = 'driver' FOR UPDATE`, [driverId])).rows[0];
     if (!driver) throw new NotFoundException('driver not found');
     if (driver.status !== 'active') throw new ConflictException({ code: 'driver_suspended', message: 'that driver is suspended' });
+    await this.savings.assertNoLivePlan(client, driverId); // a business vehicle never runs beside a personal vehicle payment plan
 
     // the driver's earlier vehicle stops being theirs, and its assignment ends
     await client.query(`UPDATE vehicle_assignments SET ended_at = now(), ended_reason = 'replaced by another vehicle' WHERE driver_id = $1 AND ended_at IS NULL`, [driverId]);
@@ -374,6 +376,12 @@ export class FleetService {
    * same step; when a business set it, they can only accept it as it is. Safe to repeat.
    */
   async acceptAgreement(driverId: string, bps?: number) {
+    // The apps use this one call for every agreement. A car still being paid for has its plan accepted here too (the share is set by an
+    // admin, so any share sent along is ignored), which means no app needs to change for the new arrangement.
+    if (await this.savings.agreementPending(driverId)) {
+      await this.savings.accept(driverId);
+      return this.driverTerms(driverId);
+    }
     const a = (await this.pool.query(`SELECT id, deduction_set_by, owner_id, deduction_bps, agreement_accepted_at FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL`, [driverId])).rows[0];
     if (!a) throw new NotFoundException('you do not have a vehicle assigned');
     if (!a.owner_id) return this.driverTerms(driverId); // your own vehicle: nothing to agree to

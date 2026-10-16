@@ -50,6 +50,8 @@ public struct ApplicationFields: Codable, Equatable, Sendable {
     public var ownerPhone = ""
     /// For someone else's car: the share of earnings (in percent) that goes toward it.
     public var sharePercent = "20"
+    /// "Payment in progress": what the driver still owes on the car, in naira as typed.
+    public var owedText = ""
     public var licenceNumber = ""
     public var licenceExpiry = ""
     public var insuranceNumber = ""
@@ -214,6 +216,9 @@ public final class DriverViewModel {
     public var payouts: [PayoutRecord] = []
     /// What the driver owes and how it has been paid back; nil until the server has answered.
     public var debt: DebtSummary?
+    /// Money set aside toward the car the driver is still paying for. Kept apart from `walletKobo`: it cannot be spent or withdrawn.
+    public var vehicleSavings: VehicleSavings?
+    public var savingsError: String?
     /// The driver's messages from 9jaRide (the welcome message), newest first.
     public var inbox: [InboxMessage] = []
     public var unreadMessages: Int { inbox.filter { !$0.read }.count }

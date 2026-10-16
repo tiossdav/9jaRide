@@ -1,0 +1,5 @@
+
+# shell scripts and SQL run on Linux servers: always LF
+ops/**/*.sh text eol=lf
+backend/db/**/*.sql text eol=lf
+deploy/**/*.sh text eol=lf

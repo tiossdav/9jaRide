@@ -99,25 +99,25 @@ Termii is already plugged into `OTP_SENDER` (see "Sign-in codes (Termii)" below)
 
 ## Driver sign-up and vehicle arrangements
 
-A driver chooses how they will drive when they apply:
+A driver chooses how they will drive when they apply (the wording shown to drivers lives in the table `vehicle_arrangements`, set by migration 039; the apps and the website read it from there):
 
 | Arrangement | Driver gives | Staff do on approval |
 | --- | --- | --- |
-| I own my vehicle (`own`) | plate, make, colour, licence, insurance | approve |
+| My Car — Fully Paid (`own`) | plate, make, colour, licence, insurance | approve |
 | Get a vehicle through 9jaRide (`platform_plan`) | the kind of car wanted, licence | admin picks the car and sets the payment plan (price, deposit, instalment, how often, first due date) |
-| I drive someone else's car (`third_party`) | plate, make, colour, owner name and phone, licence, insurance, the owner's agreement | approve |
+| My Car — Payment in Progress (`third_party`) | plate, make, colour, owner name and phone, licence, insurance, the owner's agreement | approve |
 
 Payment plans appear under **Finances, Vehicle plans** (and on the driver's and the vehicle's page). Finance or an admin records each payment; the paid, owed and behind figures are always worked out from that history, which cannot be edited (a mistake is taken back with a reversal). Documents are uploaded as photos in the app (stored in `backend/uploads`, private: only the owner and support/admin staff can open them; set `UPLOAD_DIR` to move them). The application collects personal details, next of kin and the vehicle; the driver asks for Regular or Comfort and the reviewer confirms the category after inspecting the vehicle. A database trigger refuses to approve an application without that confirmation. After submitting, the driver sees a thank-you page saying agents will review it and that they will be notified on WhatsApp or by email (their choice); sending those notifications is not built yet.
 
 ## Vehicles, businesses and what is taken from a driver's earnings
 
-Three ways to drive, chosen at sign-up:
+Three ways to drive, chosen at sign-up (the codes `own`, `third_party` and `business_vehicle` did not change; only their names and descriptions did):
 
 | Choice | Who is checked | Vehicle |
 | --- | --- | --- |
-| I own my vehicle | the driver and the vehicle | the driver gives plate, model, colour, documents |
-| I drive someone else's car | the driver and the vehicle | plus the owner's name and phone, and **the share of earnings the driver chooses** to go toward the car |
-| Drive a business's vehicle | the driver only | the business gives one from its list (Fleet) after approval and sets the share, which the driver cannot change |
+| My Car — Fully Paid | the driver and the vehicle | the driver gives plate, model, colour, documents |
+| My Car — Payment in Progress | the driver and the vehicle | plus the owner's name and phone, and **the share of earnings the driver chooses** to go toward the car |
+| Business Vehicle | the driver only | the business gives one from its list (Fleet) after approval and sets the vehicle repayment, which the driver cannot change |
 
 - **Fleet** (admin portal, left menu): one list of vehicles supplied by businesses, with search, filters, pictures and history. A business account sees only its own vehicles. Import many at once from **Excel (.xlsx) or CSV**: "Check the file" first shows every problem line (bad plate, duplicate, unknown category), then "Import" saves the good ones. A blank template can be downloaded from the import window.
 - **Businesses** (admin): add a business and its logins. A business login opens straight on Fleet and sees nothing else.

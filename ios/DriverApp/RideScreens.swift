@@ -261,17 +261,38 @@ struct ReceiptCard: View {
             ForEach(Array(r.lines.enumerated()), id: \.offset) { _, l in line(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
             DividerLine()
             line("Fare", naira(r.total))
-            line("9jaRide service charge · \(r.serviceRatePercent)%", naira(r.serviceCharge, forceDecimals: true))
-            line("You earn", naira(r.earn, forceDecimals: true))
-            if r.vehicleDeduction > 0 {
-                line("Vehicle payment" + (r.vehicleSharePercent > 0 ? " · \(r.vehicleSharePercent)%" : ""), naira(r.vehicleDeduction, forceDecimals: true))
-                DividerLine()
-                HStack { Txt("You keep", 15, 700); Spacer(); Txt(naira(r.earn - r.vehicleDeduction, forceDecimals: true), 16, 800) }.padding(.vertical, 9)
-            }
+            EarningsBreakdown(r: r)
         }
         .padding(16).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
     }
     private func line(_ l: String, _ a: String) -> some View { HStack { Txt(l, 14, 500); Spacer(); Txt(a, 14, 600) }.padding(.vertical, 9) }
+}
+
+/// What came off the fare, in the order it came off: the service charge and the tax first (the tax is in the fare lines above), then what the driver earned,
+/// then, if they have one, the vehicle line (a share of the earnings, never of the fare), then what they keep. The vehicle line is always shown on its own:
+/// it is not a service charge, not tax and not a business revenue share.
+struct EarningsBreakdown: View {
+    let r: FareReceipt
+    var body: some View {
+        let hasVehicle = r.vehicleDeduction > 0
+        VStack(spacing: 0) {
+            row("9jaRide service charge · \(r.serviceRatePercent)%", naira(r.serviceCharge, forceDecimals: true))
+            row(hasVehicle ? "You earn (before the vehicle payment)" : "You earn", naira(r.earn, forceDecimals: true))
+            if hasVehicle {
+                let pct: String? = r.vehicle.map { $0.percent.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0.percent)) : String($0.percent) } ?? (r.vehicleSharePercent > 0 ? String(r.vehicleSharePercent) : nil)
+                row((r.vehicle?.label ?? "Vehicle payment") + (pct.map { " · \($0)%" } ?? ""), naira(r.vehicleDeduction, forceDecimals: true))
+                if let v = r.vehicle {
+                    row(v.kind == "savings" ? "Saved so far" : "Repaid so far", naira(v.cumulativeKobo, forceDecimals: true), muted: true)
+                    if let left = v.outstandingKobo { row(v.kind == "savings" ? "Still owed on your vehicle" : "Still to repay", naira(left, forceDecimals: true), muted: true) }
+                }
+                DividerLine()
+                HStack { Txt("You keep", 15, 700); Spacer(); Txt(naira(r.earn - r.vehicleDeduction, forceDecimals: true), 16, 800) }.padding(.vertical, 9)
+            }
+        }
+    }
+    private func row(_ l: String, _ a: String, muted: Bool = false) -> some View {
+        HStack { Txt(l, muted ? 13 : 14, 500, color: muted ? C.muted : C.ink); Spacer(); Txt(a, muted ? 13 : 14, 600, color: muted ? C.muted : C.ink) }.padding(.vertical, muted ? 6 : 9)
+    }
 }
 
 /// End of trip. A cash trip: the driver collects the fare in hand. A wallet trip: it is already paid, there is nothing to collect.

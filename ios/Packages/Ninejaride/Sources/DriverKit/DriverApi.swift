@@ -48,7 +48,7 @@ public final class DriverApi: @unchecked Sendable {
     public func arrangements() async throws -> [Arrangement] {
         try await client.call("GET", "/driver/application/arrangements", auth: true).items().compactMap { a in
             guard let code = a["code"]?.string else { return nil }
-            return Arrangement(code: code, name: a["name"]?.string ?? "", description: a["description"]?.string ?? "", asksForVehicle: a["asksForVehicle"]?.bool == true, asksForOwner: a["asksForOwner"]?.bool == true, hasPaymentPlan: a["hasPaymentPlan"]?.bool == true)
+            return Arrangement(code: code, name: a["name"]?.string ?? "", description: a["description"]?.string ?? "", asksForVehicle: a["asksForVehicle"]?.bool == true, asksForOwner: a["asksForOwner"]?.bool == true, hasPaymentPlan: a["hasPaymentPlan"]?.bool == true, asksForPaymentDetails: a["asksForPaymentDetails"]?.bool == true)
         }
     }
 
@@ -65,7 +65,7 @@ public final class DriverApi: @unchecked Sendable {
             category: v?["category"]?.string ?? "regular", plate: v?["plate"]?.string ?? "", make: v?["make"]?.string ?? "", colour: v?["colour"]?.string ?? "",
             ownerName: ow?["name"]?.string ?? "", ownerPhone: ow?["phone"]?.string ?? "",
             documents: (o["documents"]?.array ?? []).map { ServerDoc(kind: $0["kind"]?.string ?? "", number: $0["number"]?.string, fileId: $0["fileId"]?.string, expiresOn: $0["expiresOn"]?.string.map { String($0.prefix(10)) }) },
-            deductionBps: o["deductionBps"]?.int ?? 0, changeItems: (o["changeItems"]?.array ?? []).compactMap { $0.string })
+            deductionBps: o["deductionBps"]?.int ?? 0, owedKobo: o["payment"]?["outstandingKobo"]?.long ?? 0, changeItems: (o["changeItems"]?.array ?? []).compactMap { $0.string })
     }
 
     /// Sends one photo as proof of a document; returns the id to attach to the application.
@@ -91,6 +91,7 @@ public final class DriverApi: @unchecked Sendable {
             }),
         ]
         if !f.ownerName.isEmpty { body["owner"] = ["name": .string(f.ownerName), "phone": .string(f.ownerPhone)]; body["deductionBps"] = .number(Double(f.deductionBps)) }
+        if f.owedKobo > 0 { body["payment"] = ["outstandingKobo": .number(Double(f.owedKobo))]; body["deductionBps"] = .number(Double(f.deductionBps)) }
         try await client.call("POST", "/driver/application", body: .object(body), auth: true)
     }
 
@@ -129,7 +130,7 @@ public final class DriverApi: @unchecked Sendable {
             var whenText = ""
             if let at = parseIso(t["at"]?.string) { whenText = cal.isDate(at, inSameDayAs: today) ? "Today, " + timeFmt.string(from: at) : dayFmt.string(from: at) }
             let rate = total > tax ? Int((Double(commission) * 100.0 / Double(total - tax)).rounded()) : 0
-            let receipt = FareReceipt(lines: [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)], total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0)
+            let receipt = FareReceipt(lines: [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)], total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
             return TripRecord(code: t["code"]?.string ?? "", whenText: whenText, receipt: receipt, pickup: t["pickup"]?.string ?? "", dropoff: t["dropoff"]?.string ?? "", distanceKm: Double(t["distanceM"]?.long ?? 0) / 1000.0,
                               durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider", rating: 5))
         }
@@ -186,6 +187,18 @@ public final class DriverApi: @unchecked Sendable {
     public func acceptAgreement(bps: Int?) async throws {
         try await client.call("POST", "/driver/vehicle-terms/accept", body: bps.map { ["deductionBps": .number(Double($0))] } ?? [:], auth: true)
     }
+    /// The driver's vehicle payment savings; nil when they have no plan. The server works out every figure.
+    public func vehicleSavings() async throws -> VehicleSavings? {
+        let o = try await client.call("GET", "/driver/vehicle-savings", auth: true)
+        guard let p = o["plan"], p.object != nil else { return nil }
+        let rows: [SavingsContribution] = (o["contributions"]?.array ?? []).map { c in
+            SavingsContribution(at: String((c["at"]?.string ?? "").prefix(10)), tripCode: c["tripCode"]?.string ?? "", amountKobo: c["amountKobo"]?.long ?? 0, percent: c["percent"]?.double ?? 0, remainingAfterKobo: c["remainingAfterKobo"]?.long ?? 0)
+        }
+        return VehicleSavings(status: p["status"]?.string ?? "", outstandingKobo: p["outstandingKobo"]?.long ?? 0, savedKobo: p["savedKobo"]?.long ?? 0, remainingKobo: p["remainingKobo"]?.long ?? 0,
+                              percentPaid: p["percentPaid"]?.int ?? 0, percent: p["percent"]?.double ?? 0, needsAgreement: p["needsAgreement"]?.bool == true, explanation: o["explanation"]?.string ?? "", contributions: rows)
+    }
+    /// The driver accepts the terms an administrator approved (or changed). Nothing is set aside until they do.
+    public func acceptVehicleSavings() async throws { try await client.call("POST", "/driver/vehicle-savings/accept", body: [:], auth: true) }
     public func completeSettlement() async throws { try await client.call("POST", "/driver/settlement/complete", body: [:], auth: true) }
 
     /// Nil when the driver has no vehicle with a share to pay.
@@ -238,7 +251,14 @@ public final class DriverApi: @unchecked Sendable {
         let o = try await client.call("POST", "/driver/rides/\(rideId)/complete", body: ["distanceM": .number(Double(distanceM)), "durationS": .number(Double(durationS)), "waitingS": .number(Double(waitingS))], auth: true)
         let lines = (o["lines"]?.array ?? []).map { (label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
         return ServerFare(lines: lines, totalKobo: o["totalKobo"]?.long ?? 0, commissionKobo: o["commissionKobo"]?.long ?? 0, driverEarnKobo: o["driverEarnKobo"]?.long ?? 0, taxKobo: o["taxKobo"]?.long ?? 0,
-                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "")
+                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]))
+    }
+
+    /// The vehicle line the server sent with a trip (nil when the trip had none).
+    static func vehicleLine(_ v: JSON?) -> VehicleLineInfo? {
+        guard let v, v["kind"]?.string != nil else { return nil }
+        return VehicleLineInfo(kind: v["kind"]?.string ?? "", label: v["label"]?.string ?? "Vehicle payment", percent: v["percent"]?.double ?? 0,
+                               amountKobo: v["amountKobo"]?.long ?? 0, cumulativeKobo: v["cumulativeKobo"]?.long ?? 0, outstandingKobo: v["outstandingKobo"]?.long)
     }
 
     public func sos(key: String, at: MapPoint?) async throws { _ = try await client.sos(key: key, at: at) }

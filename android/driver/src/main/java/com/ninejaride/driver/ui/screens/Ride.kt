@@ -339,15 +339,32 @@ fun ReceiptCard(r: FareReceipt, paymentIsCash: Boolean) {
         }
         Divider()
         Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("Fare", naira(r.total), bold = false, labelColor = C.Ink) }
-        Box(Modifier.padding(vertical = 9.dp)) {
-            MoneyLine("9jaRide service charge · ${r.serviceRatePercent}%", naira(r.serviceCharge, true), labelColor = C.Ink)
+        EarningsBreakdown(r)
+    }
+}
+
+/**
+ * What came off the fare, in the order it came off: the 9jaRide service charge and the tax first (the tax is in the fare lines above), then what the driver
+ * earned, then, if they have one, the vehicle line (a share of the earnings, never of the fare), then what they keep. The vehicle line is always shown on
+ * its own: it is not a service charge, not tax and not a business revenue share.
+ */
+@Composable
+fun EarningsBreakdown(r: FareReceipt) {
+    Box(Modifier.padding(vertical = 9.dp)) {
+        MoneyLine("9jaRide service charge · ${r.serviceRatePercent}%", naira(r.serviceCharge, true), labelColor = C.Ink)
+    }
+    val hasVehicle = r.vehicleDeduction > 0
+    Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(if (hasVehicle) "You earn (before the vehicle payment)" else "You earn", naira(r.earn, true), bold = false, labelColor = C.Ink) }
+    if (hasVehicle) {
+        val v = r.vehicle
+        val pct = v?.percent?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: r.vehicleSharePercent.takeIf { it > 0 }?.toString()
+        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine((v?.label ?: "Vehicle payment") + (if (pct != null) " · $pct%" else ""), naira(r.vehicleDeduction, true), labelColor = C.Ink) }
+        if (v != null) {
+            Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(if (v.kind == "savings") "Saved so far" else "Repaid so far", naira(v.cumulativeKobo, true), labelColor = C.Muted) }
+            v.outstandingKobo?.let { left -> Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(if (v.kind == "savings") "Still owed on your vehicle" else "Still to repay", naira(left, true), labelColor = C.Muted) } }
         }
-        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You earn", naira(r.earn, true), bold = false, labelColor = C.Ink) }
-        if (r.vehicleDeduction > 0) {
-            Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("Vehicle payment" + (if (r.vehicleSharePercent > 0) " · ${r.vehicleSharePercent}%" else ""), naira(r.vehicleDeduction, true), labelColor = C.Ink) }
-            Divider()
-            Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You keep", naira(r.earn - r.vehicleDeduction, true), bold = true, labelColor = C.Ink) }
-        }
+        Divider()
+        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You keep", naira(r.earn - r.vehicleDeduction, true), bold = true, labelColor = C.Ink) }
     }
 }
 

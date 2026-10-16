@@ -367,7 +367,7 @@ final class DriverViewModelTests: XCTestCase {
         XCTFail("never happened: \(what)")
     }
 
-    private let arrangements = #"{"items":[{"code":"own","name":"I own my vehicle","description":"You drive your own car.","asksForVehicle":true,"asksForOwner":false,"hasPaymentPlan":false},{"code":"third_party","name":"I drive someone else's car","description":"x","asksForVehicle":true,"asksForOwner":true,"hasPaymentPlan":false},{"code":"business_vehicle","name":"Drive a business's vehicle","description":"x","asksForVehicle":false,"asksForOwner":false,"hasPaymentPlan":false}]}"#
+    private let arrangements = #"{"items":[{"code":"own","name":"My Car — Fully Paid","description":"I own my vehicle outright.","asksForVehicle":true,"asksForOwner":false,"hasPaymentPlan":false},{"code":"third_party","name":"My Car — Payment in Progress","description":"x","asksForVehicle":true,"asksForOwner":true,"hasPaymentPlan":false},{"code":"own_payment_plan","name":"My Car — Payment in Progress","description":"x","asksForVehicle":true,"asksForOwner":false,"asksForPaymentDetails":true,"hasPaymentPlan":false},{"code":"business_vehicle","name":"Business Vehicle","description":"x","asksForVehicle":false,"asksForOwner":false,"hasPaymentPlan":false}]}"#
 
     // dates and the form
 
@@ -388,7 +388,7 @@ final class DriverViewModelTests: XCTestCase {
         let (vm, server, _, _) = make()
         server.handler = { _ in (200, self.arrangements) }
         vm.arrangements = (try? await vm.api.arrangements()) ?? []
-        XCTAssertEqual(vm.arrangements.count, 3)
+        XCTAssertEqual(vm.arrangements.count, 4)
         XCTAssertEqual(vm.applyProblem(), "Choose how you will drive with us.")
         vm.form.arrangementCode = "third_party"
         vm.applyStep = 1
@@ -412,6 +412,23 @@ final class DriverViewModelTests: XCTestCase {
         vm.form.ownerPhone = "08031112222"; vm.form.sharePercent = "95"
         XCTAssertEqual(vm.applyProblem(), "Choose what share of your earnings goes toward the car, between 1% and 90%.")
         vm.form.sharePercent = "20"; XCTAssertNil(vm.applyProblem())
+    }
+
+    func testPaymentInProgressAsksWhatIsStillOwedAndTheShare() async {
+        let (vm, server, _, _) = make()
+        server.handler = { _ in (200, self.arrangements) }
+        vm.arrangements = (try? await vm.api.arrangements()) ?? []
+        XCTAssertEqual(vm.arrangements.first { $0.code == "own_payment_plan" }?.asksForPaymentDetails, true)
+        XCTAssertEqual(vm.arrangements.first { $0.code == "own" }?.asksForPaymentDetails, false)
+        vm.form.arrangementCode = "own_payment_plan"
+        vm.applyStep = 3
+        vm.form.plate = "KJA-482AB"; vm.form.make = "Toyota Corolla"; vm.form.colour = "Silver"
+        XCTAssertEqual(vm.applyProblem(), "Enter how much you still owe on the vehicle.")
+        vm.form.owedText = "2000000"; vm.form.sharePercent = "95"
+        XCTAssertEqual(vm.applyProblem(), "Choose what share of your earnings to set aside, between 1% and 90%.")
+        vm.form.sharePercent = "20"
+        XCTAssertNil(vm.applyProblem())
+        XCTAssertEqual(vm.neededDocuments(), ["drivers_licence", "lassdri", "vehicle_photo", "insurance"]) // a car the driver brings: same papers as a fully paid one
     }
 
     func testTheDocumentsStepAsksForWhatTheArrangementNeeds() async {

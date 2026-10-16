@@ -154,6 +154,8 @@ private fun ReceiptCardPlain(t: TripRecord) {
         }
         com.ninejaride.core.ui.components.Divider()
         Box(Modifier.padding(vertical = 8.dp)) { com.ninejaride.core.ui.components.MoneyLine("Total", naira(t.receipt.total), bold = true) }
+        com.ninejaride.core.ui.components.Divider()
+        EarningsBreakdown(t.receipt)
     }
 }
 
@@ -317,7 +319,8 @@ fun VehicleScreen(vm: DriverViewModel) {
                 LabeledBox("Model", (listOf(v.make, v.model).filter { it.isNotBlank() }.joinToString(" ")))
                 LabeledBox("Colour", v.colour)
                 if (v.category.isNotBlank()) LabeledBox("Category", v.category) { Chip("Confirmed by our team") }
-                if (v.arrangement.isNotBlank()) LabeledBox("How you drive", when (v.arrangement) { "platform_plan" -> "Platform vehicle (payment plan)"; "third_party" -> "Someone else's vehicle"; else -> "Your own vehicle" })
+                if (v.arrangement.isNotBlank()) LabeledBox("How you drive", when (v.arrangement) { "platform_plan" -> "Platform vehicle (payment plan)"; "own_payment_plan" -> "My Car — Payment in Progress"; "third_party" -> "Someone else's car (older arrangement)"; "business_vehicle" -> "Business Vehicle"; else -> "My Car — Fully Paid" })
+                vm.vehicleSavings?.let { LabeledBox("Vehicle payment", "${naira(it.savedKobo)} of ${naira(it.outstandingKobo)} set aside" + (if (it.status == "completed") " · Completed" else "")) }
                 LabeledBox("Owner", if (v.ownerName.isNotBlank()) "${v.ownerName} · ${v.ownerPhone}" else vm.profile.name.ifBlank { "You" })
                 if (plan != null) {
                     Txt("VEHICLE PAYMENT PLAN", 12f, 600, C.Muted, letterSpacing = 1f)

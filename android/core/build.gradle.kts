@@ -35,7 +35,6 @@ dependencies {
     api("androidx.activity:activity-compose:1.10.1")
     api("androidx.core:core-ktx:1.16.0")
     api("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
-    api("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     api("com.squareup.okhttp3:okhttp:4.12.0")
@@ -46,7 +45,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

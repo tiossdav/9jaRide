@@ -125,13 +125,20 @@ fun ApplyScreen(vm: DriverViewModel) {
                     }
                     Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5f, 500, C.Muted)
                     if (a?.code == "business_vehicle") {
-                        Card { Txt("A business will give you a vehicle", 15f, 700); Gap(4.dp); Txt("Once you are approved, the business assigns a vehicle to you. It sets the share of your earnings that goes toward that vehicle, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13f, 500, C.Muted) }
+                        Card { Txt("Business Vehicle", 15f, 700); Gap(4.dp); Txt("Once you are approved, the business or fleet partner assigns a vehicle to you. It sets the vehicle repayment, which is recorded separately from the 9jaRide Pro service charge, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13f, 500, C.Muted) }
                     }
                     if (a?.asksForVehicle == true) {
                         InputField("Plate number", vm.plate, edit { vm.plate = it; vm.fieldErrors.remove("plate") }, "ABC-123XY", plate = true, helper = "Three letters, three digits, two letters", error = vm.fieldErrors["plate"])
                         InputField("Model", vm.make, edit { vm.make = it }, "Toyota Corolla")
                         InputField("Colour", vm.colour, edit { vm.colour = it }, "Silver")
-                        Txt(if (a.asksForOwner) "Owner: someone else, details below." else "Owner: you.", 12.5f, 600, C.Muted)
+                        Txt(when { a.asksForOwner -> "Who you are paying for the vehicle: details below."; a.asksForPaymentDetails -> "The vehicle is yours. Tell us what you still owe below."; else -> "The vehicle is yours." }, 12.5f, 600, C.Muted)
+                    }
+                    if (a?.asksForPaymentDetails == true) {
+                        Txt("WHAT YOU STILL OWE", 11f, 500, C.Muted, letterSpacing = 1f)
+                        InputField("Amount you still owe on the vehicle (₦)", vm.owedText, edit { vm.owedText = it.filter { c -> c.isDigit() || c == '.' }.take(12) }, "e.g. 2000000", KeyboardType.Decimal,
+                            helper = "Our team checks this against your documents before approving.")
+                        InputField("Share of your earnings to set aside (%)", vm.sharePercent, edit { vm.sharePercent = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "e.g. 20", KeyboardType.Decimal,
+                            helper = "This share of what you earn on each trip is saved toward the balance, apart from your wallet. Our team confirms the final share, and nothing is taken until you accept it.")
                     }
                     if (a?.asksForOwner == true) {
                         Txt("WHO OWNS THE CAR", 11f, 500, C.Muted, letterSpacing = 1f)
@@ -344,6 +351,7 @@ fun ApplicationStatusScreen(vm: DriverViewModel) {
 @Composable
 fun SettlementScreen(vm: DriverViewModel) {
     val a = vm.agreement
+    val savings = a?.kind == "savings" // a car the driver is still paying for: the share is set aside in their own savings, not paid to anyone yet
     val owner = a?.ownerName?.ifBlank { null } ?: if (a?.kind == "business") "the business" else "the owner"
     val (cut, keep) = vm.agreementExample()
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
@@ -352,16 +360,17 @@ fun SettlementScreen(vm: DriverViewModel) {
             if (a == null) Txt("We could not load your arrangement. Check your connection and go back.", 13.5f, 600, C.Red)
             else {
                 Card { Txt("YOUR VEHICLE", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp); Txt(a.vehicle.ifBlank { "Not assigned yet" }, 15f, 700) }
-                Card {
-                    Txt(if (a.kind == "business") "THE BUSINESS" else "THE OWNER", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp)
+                if (!savings) Card {
+                    Txt(if (a.kind == "business") "THE BUSINESS" else "PAID TO", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp)
                     Txt(owner.replaceFirstChar { it.uppercase() }, 15f, 700)
                     if (a.ownerPhone.isNotBlank()) Txt(a.ownerPhone, 13f, 500, C.Muted)
                 }
                 Card {
                     Txt("THE ARRANGEMENT", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp)
                     Txt(
-                        if (a.kind == "business") "$owner owns this vehicle and gives it to you to drive. A share of what you earn on every trip goes to $owner toward it."
-                        else "This car belongs to $owner. A share of what you earn on every trip goes to them toward it.", 13.5f, 500,
+                        if (a.kind == "business") "$owner provides this vehicle under an agreed arrangement. Your vehicle repayment is recorded separately from the 9jaRide Pro service charge and any business or fleet revenue share."
+                        else if (savings) "You are paying for this vehicle. The share of your earnings below is set aside from every trip into your Vehicle Payment Savings toward the balance you still owe, and recorded separately as your vehicle payment contribution. It is not company revenue or a service charge, you cannot withdraw it, and it stops by itself when the balance is paid."
+                        else "You are paying for this vehicle. The share of your earnings you agreed is set aside toward the remaining payment to $owner and recorded separately as your vehicle payment contribution. It is not company revenue or a service charge.", 13.5f, 500,
                     )
                     a.targetKobo?.let { Gap(6.dp); Txt("Payments stop once ${naira(it)} has been paid.", 13f, 600, C.Muted) }
                 }
@@ -375,15 +384,15 @@ fun SettlementScreen(vm: DriverViewModel) {
                             Txt("${vm.agreementShare}%", 18f, 800)
                         }
                         Gap(4.dp)
-                        Txt("Set by $owner. You cannot change it here; ask them if it needs to change.", 12.5f, 500, C.Muted)
+                        Txt(if (savings) "Set by 9jaRide when your application was approved. You cannot change it here; contact support if it needs to change." else "Set by $owner. You cannot change it here; ask them if it needs to change.", 12.5f, 500, C.Muted)
                     }
                 }
                 Card {
                     Txt("WHAT THIS MEANS", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp)
                     Txt("For every ${naira(1_000_000)} you earn:", 13.5f, 600)
                     Gap(4.dp)
-                    Row { Txt("Goes to $owner", 13.5f, 500, C.Muted, Modifier.weight(1f)); Txt(naira(cut), 14f, 700, C.RedText) }
-                    Row { Txt("You keep", 13.5f, 500, C.Muted, Modifier.weight(1f)); Txt(naira(keep), 14f, 800) }
+                    Row { Txt(if (savings) "Set aside toward your vehicle" else "Goes to $owner", 13.5f, 500, C.Muted, Modifier.weight(1f)); Txt(naira(cut), 14f, 700, C.RedText) }
+                    Row { Txt(if (savings) "Goes to your wallet" else "You keep", 13.5f, 500, C.Muted, Modifier.weight(1f)); Txt(naira(keep), 14f, 800) }
                     Gap(6.dp)
                     Txt("This is taken from your earnings on each trip, automatically. You will see it on every receipt.", 12.5f, 500, C.Muted)
                 }

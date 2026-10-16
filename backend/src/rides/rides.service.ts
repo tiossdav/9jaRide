@@ -10,6 +10,7 @@ import { Category, keys } from '../dispatch/dispatch.types';
 import { PromoService } from '../promo/promo.service';
 import { SettingsService } from '../settings/settings.service';
 import { splitFare } from '../ledger/postings';
+import { vehicleLines } from '../fare/vehicle-line';
 import { insideServiceArea } from '../settings/settings.types';
 
 // Placeholders: the trip distance a driver reports is flagged when it is this much longer than the recorded route.
@@ -306,10 +307,18 @@ export class RidesService {
     const { rows } = await this.pool.query(`SELECT created_at, COALESCE(promo_discount_kobo, 0)::bigint AS discount FROM rides WHERE id = $1`, [rideId]);
     const rules = await this.settings.effective('revenue', rows[0].created_at);
     const { commission, driverShare } = splitFare(totalKobo, taxKobo, rules.commissionBps, rules.taxBase === 'included');
-    // what came off for a vehicle the driver is paying toward, so the app can show what is left
-    const owed = (await this.pool.query(`SELECT amount_kobo FROM vehicle_deductions WHERE ride_id = $1`, [rideId])).rows[0];
+    // what came off for the vehicle (an owner's share, or the driver's own vehicle payment savings), so the app can show what is left
+    const owed = (await this.pool.query(
+      `SELECT COALESCE((SELECT amount_kobo FROM vehicle_deductions WHERE ride_id = $1), 0) + COALESCE((SELECT amount_kobo FROM vehicle_payment_contributions WHERE ride_id = $1), 0) AS amount_kobo`, [rideId],
+    )).rows[0];
     const vehicleKobo = owed ? Number(owed.amount_kobo) : 0;
-    return { commissionKobo: commission, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo };
+    // The full breakdown, in the order the money is divided: fare, less tax, less the service charge = what the driver earned (before any vehicle line);
+    // then the vehicle line (a share of THAT, never of the fare); then what the driver keeps. Everything comes from the same records the ledger used.
+    const vehicle = (await vehicleLines(this.pool, [rideId])).get(rideId) ?? null;
+    return {
+      commissionKobo: commission, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo,
+      serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle, otherDeductions: [] as { label: string; amountKobo: number }[], netPayoutKobo: driverShare - vehicleKobo,
+    };
   }
 
   // ------------------------------------------------------------------ what the driver app shows

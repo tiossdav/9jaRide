@@ -29,6 +29,7 @@ DECLARE
     ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
     ['user_messages','SIU'], ['user_status_events','SI'], ['users','SIU'], ['vehicle_arrangements','S'], ['vehicle_assignments','SIU'],
     ['vehicle_deductions','SI'], ['vehicle_owners','SI'], ['vehicle_plan_payments','SI'], ['vehicle_plans','SIU'],
+    ['vehicle_payment_contributions','SI'], ['vehicle_payment_events','SI'], ['vehicle_payment_plans','SIU'],
     ['vehicle_status_events','SI'], ['vehicles','SIU'], ['wallet_holds','SIU']
   ];
   -- tables the application deliberately has NO access to

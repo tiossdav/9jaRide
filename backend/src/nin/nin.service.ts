@@ -30,6 +30,15 @@ export class NinService {
   /** Asks again for every check that was left pending, so a slow provider settles without anyone doing anything. */
   @Interval(60_000)
   async recheckPending(): Promise<number> {
+    // one instance at a time: skip this round if another is already asking the provider
+    const lock = await this.pool.connect();
+    try {
+      if (!(await lock.query(`SELECT pg_try_advisory_lock(727002) AS ok`)).rows[0].ok) return 0;
+      try { return await this.recheckLocked(); } finally { await lock.query(`SELECT pg_advisory_unlock(727002)`); }
+    } finally { lock.release(); }
+  }
+
+  private async recheckLocked(): Promise<number> {
     const { rows } = await this.pool.query(
       `SELECT a.id, a.nin, a.date_of_birth, u.full_name FROM driver_applications a JOIN users u ON u.id = a.driver_id
         WHERE a.nin_status = 'pending' AND a.status IN ('SUBMITTED', 'CHANGES_REQUESTED') ORDER BY a.nin_checked_at LIMIT 20`,

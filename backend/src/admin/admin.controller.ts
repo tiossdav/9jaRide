@@ -58,7 +58,18 @@ class FleetAssignDto {
   @IsOptional() @IsInt() @Min(1) targetKobo?: number;
 }
 
+/** Approving a payment-in-progress application: what is still owed and the share of each trip set aside. An admin confirms both. */
+class SavingsApproveDto {
+  @IsInt() @Min(100) @Max(100_000_000_000) outstandingKobo!: number;
+  @IsInt() @Min(100) @Max(9000) bps!: number;
+}
+
+class PaymentDto {
+  @IsInt() @Min(100) @Max(100_000_000_000) outstandingKobo!: number;
+}
+
 class ApproveDto {
+  @IsOptional() @ValidateNested() @Type(() => SavingsApproveDto) savings?: SavingsApproveDto;
   @IsOptional() @ValidateNested() @Type(() => FleetAssignDto) fleet?: FleetAssignDto;
   @IsOptional() @ValidateNested() @Type(() => AssignmentDto) assignment?: AssignmentDto;
   /** The category the reviewer confirmed after inspecting the vehicle. Defaults to the one the driver asked for. */
@@ -94,6 +105,7 @@ class PersonalDto {
 class ApplicationDto {
   @IsOptional() @IsString() @MaxLength(30) arrangement?: string;
   @IsOptional() @IsInt() @Min(100) @Max(9000) deductionBps?: number;
+  @IsOptional() @ValidateNested() @Type(() => PaymentDto) payment?: PaymentDto;
   @IsDefined() @ValidateNested() @Type(() => VehicleDto) vehicle!: VehicleDto;
   @IsOptional() @ValidateNested() @Type(() => OwnerDto) owner?: OwnerDto;
   @IsDefined() @ValidateNested() @Type(() => PersonalDto) personal!: PersonalDto;
@@ -174,7 +186,9 @@ export class AdminDriversController {
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ApproveDto) {
     // giving a driver a car on a payment plan commits company money, so it is an admin decision
     if ((dto.assignment || dto.fleet) && me.role !== 'admin') throw new ForbiddenException('only an admin can assign a vehicle at approval');
-    await this.applications.approve(id, me.id, { assignment: dto.assignment, category: dto.category, fleet: dto.fleet });
+    // a payment plan sets money aside from a driver's earnings, so only an admin can confirm one
+    if (dto.savings && me.role !== 'admin') throw new ForbiddenException('only an admin can approve a vehicle payment plan');
+    await this.applications.approve(id, me.id, { assignment: dto.assignment, category: dto.category, fleet: dto.fleet, savings: dto.savings });
   }
 
   /** Admin only: accept the NIN of an application by hand when the check could not settle it. */

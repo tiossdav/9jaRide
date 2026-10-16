@@ -121,8 +121,8 @@ struct ApplyScreen: View {
         Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5, 500, color: C.muted)
         if a?.code == "business_vehicle" {
             CardBox {
-                Txt("A business will give you a vehicle", 15, 700)
-                Txt("Once you are approved, the business assigns a vehicle to you. It sets the share of your earnings that goes toward that vehicle, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13, 500, color: C.muted).padding(.top, 4)
+                Txt("Business Vehicle", 15, 700)
+                Txt("Once you are approved, the business or fleet partner assigns a vehicle to you. It sets the vehicle repayment, which is recorded separately from the 9jaRide Pro service charge, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13, 500, color: C.muted).padding(.top, 4)
             }
         }
         if a?.asksForVehicle == true {
@@ -130,7 +130,14 @@ struct ApplyScreen: View {
             Txt("Three letters, three digits, two letters", 12, 500, color: C.muted)
             InputField("Model", text: edit($vm.form.make), placeholder: "Toyota Corolla", capitalization: .words)
             InputField("Colour", text: edit($vm.form.colour), placeholder: "Silver", capitalization: .words)
-            Txt(a?.asksForOwner == true ? "Owner: someone else, details below." : "Owner: you.", 12.5, 600, color: C.muted)
+            Txt(a?.asksForOwner == true ? "Who you are paying for the vehicle: details below." : (a?.asksForPaymentDetails == true ? "The vehicle is yours. Tell us what you still owe below." : "The vehicle is yours."), 12.5, 600, color: C.muted)
+        }
+        if a?.asksForPaymentDetails == true {
+            Txt("WHAT YOU STILL OWE", 11, 500, color: C.muted, spacing: 1)
+            InputField("Amount you still owe on the vehicle (₦)", text: Binding(get: { vm.form.owedText }, set: { vm.form.owedText = String($0.filter { $0.isNumber || $0 == "." }.prefix(12)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 2000000", keyboard: .decimalPad)
+            Txt("Our team checks this against your documents before approving.", 12, 500, color: C.muted)
+            InputField("Share of your earnings to set aside (%)", text: Binding(get: { vm.form.sharePercent }, set: { vm.form.sharePercent = String($0.filter { $0.isNumber || $0 == "." }.prefix(5)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 20", keyboard: .decimalPad)
+            Txt("This share of what you earn on each trip is saved toward the balance, apart from your wallet. Our team confirms the final share, and nothing is taken until you accept it.", 12, 500, color: C.muted)
         }
         if a?.asksForOwner == true {
             Txt("WHO OWNS THE CAR", 11, 500, color: C.muted, spacing: 1)
@@ -300,14 +307,16 @@ struct SettlementScreen: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if let a {
                             CardBox { Txt("YOUR VEHICLE", 11, 500, color: C.muted, spacing: 1); Txt(a.vehicle.isEmpty ? "Not assigned yet" : a.vehicle, 15, 700).padding(.top, 4) }
-                            CardBox {
-                                Txt(a.kind == "business" ? "THE BUSINESS" : "THE OWNER", 11, 500, color: C.muted, spacing: 1)
-                                Txt(owner.prefix(1).uppercased() + owner.dropFirst(), 15, 700).padding(.top, 4)
-                                if !a.ownerPhone.isEmpty { Txt(a.ownerPhone, 13, 500, color: C.muted) }
+                            if a.kind != "savings" {
+                                CardBox {
+                                    Txt(a.kind == "business" ? "THE BUSINESS" : "PAID TO", 11, 500, color: C.muted, spacing: 1)
+                                    Txt(owner.prefix(1).uppercased() + owner.dropFirst(), 15, 700).padding(.top, 4)
+                                    if !a.ownerPhone.isEmpty { Txt(a.ownerPhone, 13, 500, color: C.muted) }
+                                }
                             }
                             CardBox {
                                 Txt("THE ARRANGEMENT", 11, 500, color: C.muted, spacing: 1)
-                                Txt(a.kind == "business" ? "\(owner) owns this vehicle and gives it to you to drive. A share of what you earn on every trip goes to \(owner) toward it." : "This car belongs to \(owner). A share of what you earn on every trip goes to them toward it.", 13.5, 500).padding(.top, 4)
+                                Txt(a.kind == "savings" ? "You are paying for this vehicle. The share of your earnings below is set aside from every trip into your Vehicle Payment Savings toward the balance you still owe, and recorded separately as your vehicle payment contribution. It is not company revenue or a service charge, you cannot withdraw it, and it stops by itself when the balance is paid." : a.kind == "business" ? "\(owner) provides this vehicle under an agreed arrangement. Your vehicle repayment is recorded separately from the 9jaRide Pro service charge and any business or fleet revenue share." : "You are paying for this vehicle. The share of your earnings you agreed is set aside toward the remaining payment to \(owner) and recorded separately as your vehicle payment contribution. It is not company revenue or a service charge.", 13.5, 500).padding(.top, 4)
                                 if let t = a.targetKobo { Txt("Payments stop once \(naira(t)) has been paid.", 13, 600, color: C.muted).padding(.top, 6) }
                             }
                             if a.canChange {
@@ -316,14 +325,14 @@ struct SettlementScreen: View {
                             } else {
                                 CardBox {
                                     HStack { Txt("Share of your earnings", 13.5, 600); Spacer(); Txt("\(vm.agreementShare)%", 18, 800) }
-                                    Txt("Set by \(owner). You cannot change it here; ask them if it needs to change.", 12.5, 500, color: C.muted).padding(.top, 4)
+                                    Txt(a.kind == "savings" ? "Set by 9jaRide when your application was approved. You cannot change it here; contact support if it needs to change." : "Set by \(owner). You cannot change it here; ask them if it needs to change.", 12.5, 500, color: C.muted).padding(.top, 4)
                                 }
                             }
                             CardBox {
                                 Txt("WHAT THIS MEANS", 11, 500, color: C.muted, spacing: 1)
                                 Txt("For every \(naira(1_000_000)) you earn:", 13.5, 600).padding(.top, 4)
-                                HStack { Txt("Goes to \(owner)", 13.5, 500, color: C.muted); Spacer(); Txt(naira(example.cut), 14, 700, color: C.redText) }.padding(.top, 4)
-                                HStack { Txt("You keep", 13.5, 500, color: C.muted); Spacer(); Txt(naira(example.keep), 14, 800) }
+                                HStack { Txt(a.kind == "savings" ? "Set aside toward your vehicle" : "Goes to \(owner)", 13.5, 500, color: C.muted); Spacer(); Txt(naira(example.cut), 14, 700, color: C.redText) }.padding(.top, 4)
+                                HStack { Txt(a.kind == "savings" ? "Goes to your wallet" : "You keep", 13.5, 500, color: C.muted); Spacer(); Txt(naira(example.keep), 14, 800) }
                                 Txt("This is taken from your earnings on each trip, automatically. You will see it on every receipt.", 12.5, 500, color: C.muted).padding(.top, 6)
                             }
                             Button { vm.agreementTicked.toggle(); vm.settleError = nil } label: {

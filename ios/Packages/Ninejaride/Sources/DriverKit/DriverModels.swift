@@ -85,6 +85,20 @@ public struct RideOffer: Equatable, Sendable {
 /// The receipt lines as the server prices them. The fare is the sum of the lines; rounding is its own line.
 public struct FareLine: Equatable, Sendable { public var label: String; public var amount: Kobo; public var signed = false }
 
+/// The vehicle line of a trip's earnings, as the server worked it out AFTER the service charge and the Lagos tax: the driver's own vehicle payment
+/// savings ("savings") or a business vehicle's repayment ("business"). `outstandingKobo` is nil when there is no target to reach.
+public struct VehicleLineInfo: Equatable, Sendable {
+    public var kind: String
+    public var label: String
+    public var percent: Double
+    public var amountKobo: Kobo
+    public var cumulativeKobo: Kobo
+    public var outstandingKobo: Kobo?
+    public init(kind: String, label: String, percent: Double, amountKobo: Kobo, cumulativeKobo: Kobo, outstandingKobo: Kobo?) {
+        self.kind = kind; self.label = label; self.percent = percent; self.amountKobo = amountKobo; self.cumulativeKobo = cumulativeKobo; self.outstandingKobo = outstandingKobo
+    }
+}
+
 public struct FareReceipt: Equatable, Sendable {
     public var lines: [FareLine]
     public var total: Kobo
@@ -93,6 +107,7 @@ public struct FareReceipt: Equatable, Sendable {
     public var serviceRatePercent = 12
     public var vehicleDeduction: Kobo = 0
     public var vehicleSharePercent = 0
+    public var vehicle: VehicleLineInfo? = nil
     public static let empty = FareReceipt(lines: [], total: 0, serviceCharge: 0, earn: 0)
 }
 
@@ -145,6 +160,16 @@ public func documentLabel(_ kind: String) -> String {
         let t = kind.replacingOccurrences(of: "_", with: " ")
         return t.prefix(1).uppercased() + t.dropFirst()
     }
+}
+
+/// One trip's contribution to the driver's vehicle payment savings.
+public struct SavingsContribution: Equatable, Sendable { public var at: String; public var tripCode: String; public var amountKobo: Kobo; public var percent: Double; public var remainingAfterKobo: Kobo }
+
+/// The driver's vehicle payment savings ("My Car, Payment in Progress"): money set aside from trip earnings toward what is still owed on their car.
+/// It is NOT the spendable wallet. Every figure is worked out by the server; the app only shows it.
+public struct VehicleSavings: Equatable, Sendable {
+    public var status: String; public var outstandingKobo: Kobo; public var savedKobo: Kobo; public var remainingKobo: Kobo
+    public var percentPaid: Int; public var percent: Double; public var needsAgreement: Bool; public var explanation: String; public var contributions: [SavingsContribution]
 }
 
 /// What the driver owes the platform (commission on cash trips that took the wallet below zero) and how later money has paid it back.
@@ -207,10 +232,12 @@ public struct ServerFare: Equatable, Sendable {
     public var paymentMethod = "cash"
     /// What the server says about the money: "PAID" only once it has really moved.
     public var paymentStatus = ""
+    /// The vehicle line after the service charge and tax, if the driver has one.
+    public var vehicle: VehicleLineInfo? = nil
 
     public static func == (a: ServerFare, b: ServerFare) -> Bool {
         a.totalKobo == b.totalKobo && a.commissionKobo == b.commissionKobo && a.driverEarnKobo == b.driverEarnKobo && a.taxKobo == b.taxKobo
-            && a.vehicleDeductionKobo == b.vehicleDeductionKobo && a.paymentMethod == b.paymentMethod && a.paymentStatus == b.paymentStatus
+            && a.vehicleDeductionKobo == b.vehicleDeductionKobo && a.vehicle == b.vehicle && a.paymentMethod == b.paymentMethod && a.paymentStatus == b.paymentStatus
             && a.lines.map { "\($0.label)=\($0.amount)" } == b.lines.map { "\($0.label)=\($0.amount)" }
     }
 }
@@ -219,6 +246,8 @@ public struct ServerFare: Equatable, Sendable {
 public struct Arrangement: Equatable, Identifiable, Sendable {
     public var code: String; public var name: String; public var description: String
     public var asksForVehicle: Bool; public var asksForOwner: Bool; public var hasPaymentPlan: Bool
+    /// "Payment in progress": the application asks what is still owed on the car and the share of earnings to set aside.
+    public var asksForPaymentDetails = false
     public var id: String { code }
 }
 
@@ -247,6 +276,8 @@ public struct ServerApplication: Equatable, Sendable {
     public var ownerPhone: String
     public var documents: [ServerDoc]
     public var deductionBps = 0
+    /// "Payment in progress": what the driver said they still owe, in kobo (0 when not asked).
+    public var owedKobo: Kobo = 0
     /// What staff asked to be fixed: about_you, next_of_kin, vehicle, or a document kind (selfie is the driver photo). Empty when nothing specific was named.
     public var changeItems: [String] = []
 }
@@ -272,6 +303,7 @@ public struct ApplicationForm: Sendable {
     public var kinAddress: String
     public var documents: [ServerDoc]
     public var deductionBps = 0
+    public var owedKobo: Kobo = 0
 }
 
 /// The settlement page: where the driver is paid, and how the vehicle is paid for.

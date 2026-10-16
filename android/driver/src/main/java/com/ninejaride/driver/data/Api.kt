@@ -40,10 +40,10 @@ class ServerRide(val rideId: String, val code: String, val status: String, val c
                  val destinationVersion: String = "",
                  val destinationChange: com.ninejaride.core.data.DestinationChange? = null)
 
-class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "")
+class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null)
 
 /** One way of getting a vehicle, as the sign-up screen offers it. */
-class Arrangement(val code: String, val name: String, val description: String, val asksForVehicle: Boolean, val asksForOwner: Boolean, val hasPaymentPlan: Boolean)
+class Arrangement(val code: String, val name: String, val description: String, val asksForVehicle: Boolean, val asksForOwner: Boolean, val hasPaymentPlan: Boolean, val asksForPaymentDetails: Boolean = false)
 
 class ServerDoc(val kind: String, val number: String?, val fileId: String?, val expiresOn: String?)
 
@@ -54,6 +54,8 @@ class ServerApplication(
     val kinName: String, val kinPhone: String, val kinRelationship: String, val kinAddress: String,
     val category: String, val plate: String, val make: String, val colour: String, val ownerName: String, val ownerPhone: String,
     val documents: List<ServerDoc>, val deductionBps: Int = 0,
+    /** "Payment in progress": what the driver said they still owe, in kobo (0 when not asked). */
+    val owedKobo: Long = 0,
     /** What staff asked to be fixed: about_you, next_of_kin, vehicle, or a document kind (selfie is the driver photo). Empty when nothing specific was named. */
     val changeItems: List<String> = emptyList(),
 )
@@ -63,7 +65,7 @@ class ApplicationForm(
     val arrangement: String, val category: String, val plate: String, val make: String, val colour: String, val ownerName: String, val ownerPhone: String,
     val email: String, val contactPreference: String, val dateOfBirth: String, val nin: String, val lassdri: String, val address: String,
     val kinName: String, val kinPhone: String, val kinRelationship: String, val kinAddress: String,
-    val documents: List<ServerDoc>, val deductionBps: Int = 0,
+    val documents: List<ServerDoc>, val deductionBps: Int = 0, val owedKobo: Long = 0,
 )
 
 /** The settlement page: where the driver is paid, and how the vehicle is paid for. */
@@ -97,7 +99,7 @@ class Api(context: Context) {
 
     suspend fun arrangements(): List<Arrangement> = client.call("GET", "/driver/application/arrangements", auth = true)["items"]?.jsonArray?.map {
         val o = it.jsonObject
-        Arrangement(o.str("code") ?: "", o.str("name") ?: "", o.str("description") ?: "", o["asksForVehicle"]?.jsonPrimitive?.booleanOrNull == true, o["asksForOwner"]?.jsonPrimitive?.booleanOrNull == true, o["hasPaymentPlan"]?.jsonPrimitive?.booleanOrNull == true)
+        Arrangement(o.str("code") ?: "", o.str("name") ?: "", o.str("description") ?: "", o["asksForVehicle"]?.jsonPrimitive?.booleanOrNull == true, o["asksForOwner"]?.jsonPrimitive?.booleanOrNull == true, o["hasPaymentPlan"]?.jsonPrimitive?.booleanOrNull == true, o["asksForPaymentDetails"]?.jsonPrimitive?.booleanOrNull == true)
     } ?: emptyList()
 
     /** Null when the driver has not applied yet. */
@@ -111,7 +113,7 @@ class Api(context: Context) {
             kin?.str("name") ?: "", kin?.str("phone") ?: "", kin?.str("relationship") ?: "", kin?.str("address") ?: "",
             v?.str("category") ?: "regular", v?.str("plate") ?: "", v?.str("make") ?: "", v?.str("colour") ?: "", ow?.str("name") ?: "", ow?.str("phone") ?: "",
             o["documents"]?.jsonArray?.map { val d = it.jsonObject; ServerDoc(d.str("kind") ?: "", d.str("number"), d.str("fileId"), d.str("expiresOn")?.take(10)) } ?: emptyList(),
-            (o.lng("deductionBps") ?: 0).toInt(),
+            (o.lng("deductionBps") ?: 0).toInt(), o.obj("payment")?.lng("outstandingKobo") ?: 0,
             o["changeItems"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
         )
     }
@@ -125,6 +127,7 @@ class Api(context: Context) {
             put("arrangement", f.arrangement)
             put("vehicle", buildJsonObject { put("category", f.category); if (f.plate.isNotBlank()) { put("make", f.make); put("colour", f.colour); put("plate", f.plate) } })
             if (f.ownerName.isNotBlank()) { put("owner", buildJsonObject { put("name", f.ownerName); put("phone", f.ownerPhone) }); put("deductionBps", f.deductionBps) }
+            if (f.owedKobo > 0) { put("payment", buildJsonObject { put("outstandingKobo", f.owedKobo) }); put("deductionBps", f.deductionBps) }
             put("personal", buildJsonObject {
                 put("email", f.email); put("contactPreference", f.contactPreference); if (f.dateOfBirth.isNotBlank()) put("dateOfBirth", f.dateOfBirth)
                 put("nin", f.nin); put("lassdri", f.lassdri); put("address", f.address)
@@ -135,6 +138,11 @@ class Api(context: Context) {
     }
 
     private fun JsonObject.dbl2(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
+
+    /** The vehicle line the server sent with a trip (null when the trip had none). */
+    private fun JsonObject?.toVehicleLine(): com.ninejaride.driver.state.VehicleLineInfo? = this?.let {
+        com.ninejaride.driver.state.VehicleLineInfo(it.str("kind") ?: "", it.str("label") ?: "Vehicle payment", it.dbl2("percent") ?: 0.0, it.lng("amountKobo") ?: 0, it.lng("cumulativeKobo") ?: 0, it.lng("outstandingKobo"))
+    }
 
     /** The driver as the platform holds them: sign-up details, onboarding answers, the vehicle, rating and payment plan. */
     suspend fun profile(): com.ninejaride.driver.state.DriverProfile {
@@ -170,7 +178,7 @@ class Api(context: Context) {
             val whenText = at?.let { z -> (if (z.toLocalDate() == now) "Today, " else "") + z.format(if (z.toLocalDate() == now) java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH) else fmt) } ?: ""
             com.ninejaride.driver.state.TripRecord(
                 t.str("code") ?: "", whenText,
-                com.ninejaride.driver.state.FareReceipt(listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0),
+                com.ninejaride.driver.state.FareReceipt(listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
                 t.str("pickup") ?: "", t.str("dropoff") ?: "", (t.lng("distanceM") ?: 0) / 1000.0, (t.lng("durationS") ?: 0).toInt(),
                 if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider", 5),
             )
@@ -227,6 +235,21 @@ class Api(context: Context) {
     suspend fun acceptAgreement(bps: Int?) {
         client.call("POST", "/driver/vehicle-terms/accept", buildJsonObject { bps?.let { put("deductionBps", it) } }.toString(), auth = true)
     }
+    /** The driver's vehicle payment savings: null when they have no plan. The server works out every figure. */
+    suspend fun vehicleSavings(): com.ninejaride.driver.state.VehicleSavings? {
+        val o = client.call("GET", "/driver/vehicle-savings", auth = true)
+        val p = o.obj("plan") ?: return null
+        val rows = o["contributions"]?.jsonArray?.map {
+            val c = it.jsonObject
+            com.ninejaride.driver.state.SavingsContribution(c.str("at")?.take(10) ?: "", c.str("tripCode") ?: "", c.lng("amountKobo") ?: 0, c.dbl2("percent") ?: 0.0, c.lng("remainingAfterKobo") ?: 0)
+        } ?: emptyList()
+        return com.ninejaride.driver.state.VehicleSavings(
+            p.str("status") ?: "", p.lng("outstandingKobo") ?: 0, p.lng("savedKobo") ?: 0, p.lng("remainingKobo") ?: 0, (p.lng("percentPaid") ?: 0).toInt(), p.dbl2("percent") ?: 0.0,
+            (p["needsAgreement"] as? JsonPrimitive)?.booleanOrNull == true, o.str("explanation") ?: "", rows,
+        )
+    }
+    /** The driver accepts the terms an administrator approved (or changed). Nothing is set aside until they do. */
+    suspend fun acceptVehicleSavings() { client.call("POST", "/driver/vehicle-savings/accept", "{}", auth = true) }
     suspend fun completeSettlement() { client.call("POST", "/driver/settlement/complete", "{}", auth = true) }
 
     /** Null when the driver has no vehicle with a share to pay. */
@@ -291,7 +314,7 @@ class Api(context: Context) {
     suspend fun completeTrip(rideId: String, distanceM: Int, durationS: Int, waitingS: Int): ServerFare {
         val o = client.call("POST", "/driver/rides/$rideId/complete", buildJsonObject { put("distanceM", distanceM); put("durationS", durationS); put("waitingS", waitingS) }.toString(), auth = true)
         val lines = o["lines"]?.jsonArray?.map { val l = it.jsonObject; (l.str("label") ?: "") to (l.lng("amountKobo") ?: 0L) } ?: emptyList()
-        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "")
+        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine())
     }
 
     suspend fun sos(key: String, at: com.ninejaride.core.data.MapPoint?) {

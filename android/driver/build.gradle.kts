@@ -51,5 +51,4 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    debugImplementation("androidx.compose.ui:ui-tooling")
 }

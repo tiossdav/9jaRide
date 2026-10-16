@@ -10,6 +10,18 @@ data class Vehicle(
 /** The share of earnings that goes toward the vehicle, who chose it, and whether the driver may change it. */
 data class VehicleTerms(val percent: Double, val setByOwner: Boolean, val canChange: Boolean, val ownerName: String, val targetKobo: Long?, val paidKobo: Long, val remainingKobo: Long?, val accepted: Boolean = true)
 
+/** One trip's contribution to the driver's vehicle payment savings. */
+data class SavingsContribution(val at: String, val tripCode: String, val amountKobo: Long, val percent: Double, val remainingAfterKobo: Long)
+
+/**
+ * The driver's vehicle payment savings ("My Car, Payment in Progress"): money set aside from trip earnings toward what is still owed on their car.
+ * It is NOT the spendable wallet. Every figure is worked out by the server; the app only shows it.
+ */
+data class VehicleSavings(
+    val status: String, val outstandingKobo: Long, val savedKobo: Long, val remainingKobo: Long, val percentPaid: Int, val percent: Double,
+    val needsAgreement: Boolean, val explanation: String, val contributions: List<SavingsContribution>,
+)
+
 /** Where a driver stands on a vehicle payment plan. */
 data class PlanSummary(val status: String, val totalKobo: Long, val paidKobo: Long, val outstandingKobo: Long, val overdueKobo: Long, val nextDueOn: String?)
 
@@ -65,7 +77,13 @@ data class RideOffer(
 /** The receipt lines as the server prices them. The fare is the sum of the lines; rounding is its own line. */
 data class FareLine(val label: String, val amount: Kobo, val signed: Boolean = false)
 
-data class FareReceipt(val lines: List<FareLine>, val total: Kobo, val serviceCharge: Kobo, val earn: Kobo, val serviceRatePercent: Int = 12, val vehicleDeduction: Kobo = 0, val vehicleSharePercent: Int = 0)
+/**
+ * The vehicle line of a trip's earnings, as the server worked it out AFTER the service charge and the Lagos tax: either the driver's own vehicle payment
+ * savings ("savings") or a business vehicle's repayment ("business"). [outstandingKobo] is null when there is no target to reach.
+ */
+data class VehicleLineInfo(val kind: String, val label: String, val percent: Double, val amountKobo: Kobo, val cumulativeKobo: Kobo, val outstandingKobo: Kobo?)
+
+data class FareReceipt(val lines: List<FareLine>, val total: Kobo, val serviceCharge: Kobo, val earn: Kobo, val serviceRatePercent: Int = 12, val vehicleDeduction: Kobo = 0, val vehicleSharePercent: Int = 0, val vehicle: VehicleLineInfo? = null)
 
 data class TripRecord(
     val code: String,
