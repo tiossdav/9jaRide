@@ -7,6 +7,7 @@ on:
     tags: ['v*.*.*']
 permissions:
   contents: read
+  checks: read          # to read whether the commit's checks passed (the default token cannot see them without this)
 
 jobs:
   releasable:
@@ -25,8 +26,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
-            --jq '[.check_runs[] | select(.name|test("^(backend|backend-app-role|admin|migration-lint)$"))] | (length>=4) and all(.conclusion=="success")' | grep -qx true \
+          set -o pipefail
+          runs=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" --paginate --jq '.check_runs[] | select(.name|test("^(backend|backend-app-role|admin|migration-lint)$")) | "\(.name): \(.conclusion)"') \
+            || { echo "::error::could not read the check results from GitHub"; exit 1; }
+          echo "$runs"
+          [ "$(printf '%s\n' "$runs" | grep -c .)" -ge 4 ] && ! printf '%s\n' "$runs" | grep -qv ': success$' \
             || { echo "::error::the checks on this commit have not all passed (or have not run): merge through staging into main and wait for green first"; exit 1; }
       - name: The image the server builds for this release must build
         run: docker build -f deploy/hostinger/Dockerfile.api -t 9jaride-api:${{ github.ref_name }} .
