@@ -1,0 +1,92 @@
+# One button to move a tested commit forward. Actions tab > "promote" > Run workflow.
+#
+#   target = staging     fast-forwards the staging branch to the newest develop commit (Render then redeploys staging by itself).
+#                        Needs the develop commit's checks green, unless "skip_checks" is ticked (a quick demo on staging only).
+#   target = production  fast-forwards main to the commit staging is on, tags the next release number, and starts the release check.
+#                        Always needs green checks. It does NOT deploy: the owner still runs `sudo 9jaride-deploy deploy vX.Y.Z` on the server,
+#                        because no key to the server is kept in GitHub.
+#
+# Nothing is merged, rebased or force-pushed: a branch only ever moves forward to a commit that already exists on the branch before it. If it cannot
+# (someone committed straight to staging or main), the run stops and says so.
+name: promote
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Where to move it'
+        required: true
+        type: choice
+        options: [staging, production]
+      skip_checks:
+        description: 'Staging only: do not wait for green checks (for a quick demo)'
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: write     # move the branch, create the tag
+  checks: read        # read whether the commit's checks passed
+  actions: write      # start the release check for the new tag
+
+concurrency: promote
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ inputs.target }}
+      SKIP: ${{ inputs.skip_checks }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Work out which commit moves
+        id: pick
+        run: |
+          git fetch -q origin develop staging main
+          if [ "$TARGET" = staging ]; then sha=$(git rev-parse origin/develop); from=develop; else sha=$(git rev-parse origin/staging); from=staging; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"; echo "from=$from" >> "$GITHUB_OUTPUT"
+          echo "Moving $from ($sha) to $TARGET"
+      - name: The commit's checks must have passed
+        run: |
+          set -o pipefail
+          sha=${{ steps.pick.outputs.sha }}
+          if [ "$TARGET" = staging ] && [ "$SKIP" = true ]; then echo "::warning::checks skipped for a staging demo"; exit 0; fi
+          # the checks run once, on develop; staging and main hold the same commits, and GitHub keeps results per commit
+          runs=$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs" --paginate --jq '.check_runs[] | select(.name|test("^(backend|backend-app-role|admin|migration-lint)$")) | "\(.name): \(.status) \(.conclusion)"')
+          echo "$runs"
+          printf '%s\n' "$runs" | grep -q 'in_progress\|queued' && { echo "::error::the checks are still running; run this again in a minute"; exit 1; }
+          [ "$(printf '%s\n' "$runs" | grep -c .)" -ge 4 ] && ! printf '%s\n' "$runs" | grep -qv 'completed success$' \
+            || { echo "::error::the checks on this commit have not all passed (or have not run)"; exit 1; }
+      - name: Move the branch forward
+        run: |
+          sha=${{ steps.pick.outputs.sha }}
+          branch=$([ "$TARGET" = staging ] && echo staging || echo main)
+          git fetch -q origin "$branch"
+          git merge-base --is-ancestor "origin/$branch" "$sha" || { echo "::error::$branch has commits that $sha does not contain, so it cannot be moved forward without losing them. Merge $branch back first."; exit 1; }
+          if [ "$(git rev-parse origin/$branch)" = "$sha" ]; then echo "$branch is already on this commit"; else git push origin "$sha:refs/heads/$branch"; fi
+      - name: Tag the release and start its check
+        if: inputs.target == 'production'
+        run: |
+          sha=${{ steps.pick.outputs.sha }}
+          last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
+          [ -n "$last" ] || last=v0.0.0
+          IFS=. read -r maj min pat <<< "${last#v}"
+          tag="v$maj.$min.$((pat + 1))"
+          if git tag --points-at "$sha" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then tag=$(git tag --points-at "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1); echo "$sha is already $tag"; else
+            git tag "$tag" "$sha"; git push origin "refs/tags/$tag"; fi
+          gh workflow run release.yml -f tag="$tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: What to do next
+        run: |
+          {
+            echo "## Promoted to $TARGET"
+            echo "Commit \`${{ steps.pick.outputs.sha }}\`."
+            if [ "$TARGET" = staging ]; then echo "Render redeploys staging by itself in a few minutes."; else
+              echo "Release **$TAG** is being checked (about 2 minutes: Actions > release). When it is green, on the server run:"
+              echo '```'
+              echo "sudo 9jaride-deploy deploy $TAG --dry-run"
+              echo "sudo 9jaride-deploy deploy $TAG            # add --with-migrations if the dry run says the release changes the database"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

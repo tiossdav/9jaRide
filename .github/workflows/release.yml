@@ -1,10 +1,15 @@
 # A release is a tag vX.Y.Z on the main branch. This workflow does not deploy anything and holds no key to the server. It only proves that the tagged
 # commit is releasable: it is on main, its checks passed, and the exact image the server will build for it builds. The owner then deploys on the
 # server with `9jaride-deploy deploy vX.Y.Z` (docs/RELEASE_AND_ROLLBACK.md).
+# It starts when a tag is pushed by a person, or when the "promote" workflow starts it for a tag it created (a tag pushed with the workflow token does
+# not start workflows by itself).
 name: release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'The release tag to check, like v0.1.1', required: true, type: string }
 permissions:
   contents: read
   checks: read          # to read whether the commit's checks passed (the default token cannot see them without this)
@@ -13,24 +18,25 @@ jobs:
   releasable:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, ref: "refs/tags/${{ inputs.tag || github.ref_name }}" }
       - name: The tag must be a release number and sit on main
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::$TAG is not a release number like v1.4.0"; exit 1; }
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on the main branch"; exit 1; }
+          git merge-base --is-ancestor "$(git rev-parse HEAD)" origin/main || { echo "::error::$TAG is not on the main branch"; exit 1; }
       - name: The commit's checks must have passed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          runs=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" --paginate --jq '.check_runs[] | select(.name|test("^(backend|backend-app-role|admin|migration-lint)$")) | "\(.name): \(.conclusion)"') \
+          sha=$(git rev-parse HEAD)
+          runs=$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs" --paginate --jq '.check_runs[] | select(.name|test("^(backend|backend-app-role|admin|migration-lint)$")) | "\(.name): \(.conclusion)"') \
             || { echo "::error::could not read the check results from GitHub"; exit 1; }
           echo "$runs"
           [ "$(printf '%s\n' "$runs" | grep -c .)" -ge 4 ] && ! printf '%s\n' "$runs" | grep -qv ': success$' \
-            || { echo "::error::the checks on this commit have not all passed (or have not run): merge through staging into main and wait for green first"; exit 1; }
+            || { echo "::error::the checks on this commit have not all passed (or have not run): promote it through develop first and wait for green"; exit 1; }
       - name: The image the server builds for this release must build
-        run: docker build -f deploy/hostinger/Dockerfile.api -t 9jaride-api:${{ github.ref_name }} .
+        run: docker build -f deploy/hostinger/Dockerfile.api -t 9jaride-api:$TAG .
