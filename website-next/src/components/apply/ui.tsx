@@ -183,9 +183,9 @@ export function ChoiceCard({ title, info, selected, onSelect }: { title: string;
         <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-neon" : "border-[#3a5644]"}`}>
           {selected ? <span className="h-2 w-2 rounded-full bg-neon" /> : null}
         </span>
-        <span className="min-w-0 text-[15px] font-bold leading-snug">{title}</span>
+        <span className="min-w-0 flex-1 text-[15px] font-bold leading-snug">{title}</span>
         <button type="button" onClick={() => setOpen((o) => !o)} onMouseEnter={() => setOpen(true)} aria-expanded={open} aria-controls={panelId} aria-label={`About ${title}`}
-          className="pointer-events-auto -m-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 motion-reduce:transition-none">
+          className="pointer-events-auto -my-2 -mr-2 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 motion-reduce:transition-none">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
         </button>
       </div>
