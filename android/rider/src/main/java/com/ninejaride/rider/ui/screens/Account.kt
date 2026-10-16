@@ -176,7 +176,7 @@ fun TopUpScreen(vm: RiderViewModel) {
                 { text = it; com.ninejaride.core.format.nairaTextToKobo(it)?.let { k -> vm.topUpAmount = k } },
                 "Enter an amount, at least 1,000", keyboard = androidx.compose.ui.text.input.KeyboardType.Number,
                 helper = "At least ${naira(com.ninejaride.core.format.MIN_TOPUP_KOBO)}.",
-                format = { v -> v.filter { c -> c.isDigit() }.take(9) }, error = problem,
+                format = { v -> v.filter { c -> c.isDigit() }.take(9) }, money = true, error = problem,
             )
             Txt("You pay securely with Paystack without leaving the app. Your balance updates as soon as the payment is confirmed.", 12.5f, 500, C.Muted)
         }

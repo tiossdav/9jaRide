@@ -12,6 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,19 +43,27 @@ fun InputField(
     plate: Boolean = false,
     /** What is wrong with this field, shown in red right under it. Everything else the person typed is left alone. */
     error: String? = null,
+    /** An amount of naira: shown with thousands separators as it is typed (1000 becomes 1,000), stored as plain digits. See [MoneyTransformation]. */
+    money: Boolean = false,
+    /** Not editable: drawn flat and dimmed, and says why when [helper] is given. */
+    enabled: Boolean = true,
+    /** Editable by nobody here but still readable and selectable: drawn with a dashed-look flat border. */
+    readOnly: Boolean = false,
 ) {
+    var focused by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Txt(label, 12.5f, 600, C.Muted)
         BasicTextField(
-            value = value, onValueChange = { onChange(if (plate) com.ninejaride.core.format.normalizePlate(it) else format(it)) }, singleLine = true,
-            visualTransformation = if (phone) PhoneTransformation else if (plate) PlateTransformation else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            value = value, onValueChange = { onChange(if (plate) com.ninejaride.core.format.normalizePlate(it) else if (money) it.filter(Char::isDigit).trimStart('0').ifEmpty { if (it.any(Char::isDigit)) "0" else "" }.take(12) else format(it)) }, singleLine = true,
+            enabled = enabled, readOnly = readOnly,
+            visualTransformation = if (phone) PhoneTransformation else if (plate) PlateTransformation else if (money) MoneyTransformation else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (money) KeyboardType.Number else keyboard),
             textStyle = type(15f, 500, C.Ink),
             cursorBrush = SolidColor(C.GreenAccent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface).border(if (error != null) 1.5.dp else 1.dp, if (error != null) C.Red else C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (!enabled || readOnly) C.Raised else C.Surface).border(if (error != null || focused) 1.5.dp else 1.dp, if (error != null) C.Red else if (focused) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) { if (value.isEmpty()) Txt(hint, 15f, 500, C.Disabled); inner() }
@@ -159,4 +172,27 @@ fun DateField(
             Icon24(Ic.Calendar, C.Muted, 20.dp)
         }
     }
+}
+
+/**
+ * Shows stored digits with thousands separators (2500000 becomes 2,500,000). Only the display changes; what is stored stays plain digits, so the amount
+ * sent to the server never contains a comma, and the transformation maps every cursor position both ways so typing, deleting and pasting in the middle
+ * keep the cursor where it belongs.
+ */
+val MoneyTransformation = androidx.compose.ui.text.input.VisualTransformation { text ->
+    val raw = text.text
+    val shown = raw.reversed().chunked(3).joinToString(",").reversed()
+    // a comma sits before original offset n when (raw.length - n) is a positive multiple of 3
+    fun commasBefore(n: Int): Int = (1 until n).count { i -> (raw.length - i) % 3 == 0 }
+    androidx.compose.ui.text.input.TransformedText(
+        androidx.compose.ui.text.AnnotatedString(shown),
+        object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int) = (offset + commasBefore(offset)).coerceIn(0, shown.length)
+            override fun transformedToOriginal(offset: Int): Int {
+                var digits = 0
+                for (i in 0 until offset.coerceAtMost(shown.length)) if (shown[i] != ',') digits++
+                return digits.coerceIn(0, raw.length)
+            }
+        },
+    )
 }

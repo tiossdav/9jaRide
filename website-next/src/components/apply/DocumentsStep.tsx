@@ -1,6 +1,7 @@
 "use client";
 
 import { neededDocuments, tomorrowIso } from "@/lib/applyRules";
+import { VERIFY_MESSAGES } from "@/lib/messages";
 import type { DocKind } from "@/lib/applyRules";
 import { CameraButton } from "./Camera";
 import { availabilityStatus, DocCard, ErrorText, Field, FileRow, Notice, UploadButton } from "./ui";
@@ -37,7 +38,7 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
         <DocCard title="Driver's licence" done={!!up.drivers_licence}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Licence number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
-              error={problems.licenceNumber ?? (licence === "taken" ? "This driver's licence number is already registered." : null)} status={availabilityStatus(licence)} okText="Available." />
+              error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(licence)} okText="Available." />
             <Field label="Expiry date" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
           </div>
           {up.drivers_licence

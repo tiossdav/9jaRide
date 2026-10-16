@@ -9,6 +9,7 @@ import { AccountFlow } from "./AccountFlow";
 import { DocumentsStep } from "./DocumentsStep";
 import { Done, Status, WrongKind } from "./Finish";
 import { AboutStep, ArrangementStep, KinStep, VehicleStep } from "./Steps";
+import { VERIFY_MESSAGES } from "@/lib/messages";
 import { Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
 import { clearDraft, EMPTY_DRAFT, loadDraft, saveDraft, TakenContext } from "./draft";
 import type { Draft } from "./draft";
@@ -19,7 +20,10 @@ import type { Problems } from "./validate";
 
 type Stage = "loading" | "account" | "wrong" | "steps" | "done" | "status";
 
-const LABELS = ["Your number", "How you'll drive", "About you", "Next of kin", "Your vehicle", "Documents"];
+/** The steps after the account, by their position: how you will drive, about you, next of kin, your vehicle, documents. */
+const STEP_LABELS = ["How you'll drive", "About you", "Next of kin", "Your vehicle", "Documents"];
+/** A business vehicle has no vehicle step: the driver enters nothing about it, an administrator assigns the vehicle and sets the plan. */
+const stepsFor = (arrangement: string | undefined) => (arrangement === "business_vehicle" ? [0, 1, 2, 4] : [0, 1, 2, 3, 4]);
 const TITLES = [
   { title: "How will you drive with us?", intro: "Pick the one that fits you." },
   { title: "About you", intro: "Your personal information. Everything here must match your documents." },
@@ -32,6 +36,7 @@ const TITLES = [
 export function ApplyFlow() {
   const [stage, setStage] = useState<Stage>("loading");
   const [accountMode, setAccountMode] = useState<"create" | "signin">("create");
+  const [liveMode, setLiveMode] = useState<"create" | "signin">("create"); // what the account form is showing right now (it can switch by itself)
   const [step, setStep] = useState(0);
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
   const [options, setOptions] = useState<Arrangement[] | null>(null);
@@ -48,6 +53,8 @@ export function ApplyFlow() {
   const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer({}); setNotice(null); }, []);
   const { busyKind, preview, upload } = usePictures(setD, setNotice, clearServer);
   const arr = useMemo(() => options?.find((o) => o.code === d.arrangement) ?? null, [options, d.arrangement]);
+  const flow = useMemo(() => stepsFor(d.arrangement), [d.arrangement]);
+  const position = flow.indexOf(step); // where this step is in the steps that apply to the chosen way of driving
   const reportTaken = useCallback((field: string, t: boolean) => setTaken((x) => (x[field] === t ? x : { ...x, [field]: t })), []);
 
   // keep what was typed in this tab
@@ -91,11 +98,12 @@ export function ApplyFlow() {
   function next() {
     setTried(true);
     if (Object.keys(problems).length || blockedByTaken) {
-      setNotice(blockedByTaken && !Object.keys(problems).length ? "Please correct the number marked in red." : "Please check the fields marked in red.");
+      setNotice(VERIFY_MESSAGES.correct);
       return;
     }
     setNotice(null);
-    if (step < 4) goTo(step + 1); else void send();
+    const nextStep = flow[position + 1];
+    if (nextStep !== undefined) goTo(nextStep); else void send();
   }
 
   // ---- sending
@@ -119,19 +127,23 @@ export function ApplyFlow() {
   function signOut() { sessionStore.clear(); clearDraft(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account"); }
 
   // ---- the page
-  const current = stage === "done" ? 6 : stage === "steps" ? 1 + step : 0;
+  // A progress bar belongs to a multi-step form and only to it: creating the account and the steps after it. Signing in, the thank-you, the
+  // application's status and the other screens show none.
+  const labels = ["Your number", ...flow.map((i) => STEP_LABELS[i])];
+  const showProgress = stage === "steps" || (stage === "account" && liveMode === "create");
+  const current = stage === "steps" ? 1 + position : 0;
   const body = (() => {
     switch (stage) {
       case "loading": return <Card><p className="text-[14px] text-muted" role="status">Loading...</p></Card>;
       case "wrong": return <WrongKind onBack={() => { setAccountMode("create"); setStage("account"); }} />;
       case "status": return app ? <Status app={app} onSignOut={signOut} /> : null;
       case "done": return <Done email={d.email} />;
-      case "account": return <>{notice ? <div className="mb-3"><Notice tone="info">{notice}</Notice></div> : null}<AccountFlow key={accountMode} initialMode={accountMode} onSignedIn={() => void enter()} onWrongKind={() => setStage("wrong")} /></>;
+      case "account": return <>{notice ? <div className="mb-3"><Notice tone="info">{notice}</Notice></div> : null}<AccountFlow key={accountMode} initialMode={accountMode} onModeChange={setLiveMode} onSignedIn={() => void enter()} onWrongKind={() => setStage("wrong")} /></>;
       default: {
         const t = TITLES[step];
         return (
           <Card>
-            <CardHead step={step + 2} total={6} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
+            <CardHead step={position + 2} total={flow.length + 1} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
             {step === 0 ? <ArrangementStep d={d} set={set} problems={shown} options={options} /> : null}
             {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f) }} /> : null}
             {step === 2 ? <KinStep d={d} set={set} problems={shown} /> : null}
@@ -139,8 +151,8 @@ export function ApplyFlow() {
             {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} onUpload={(k, f) => void upload(k, f)} /> : null}
             {notice ? <Notice tone={tried ? "bad" : "info"}>{notice}</Notice> : null}
             <Buttons>
-              <Btn kind="ghost" onClick={() => (step === 0 ? signOut() : goTo(step - 1))} disabled={submitting}>{step === 0 ? "Sign out" : "Back"}</Btn>
-              <Btn onClick={next} disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{step < 4 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
+              <Btn kind="ghost" onClick={() => (position <= 0 ? signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>
+              <Btn onClick={next} disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{position < flow.length - 1 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
             </Buttons>
           </Card>
         );
@@ -155,13 +167,17 @@ export function ApplyFlow() {
           <div className="flex flex-col gap-2.5">
             <h1 className="display text-[30px] leading-[1.1] lg:text-[34px]">Drive with 9jaRide</h1>
             <p className="text-[14px] leading-[1.6] text-muted">
-              {stage === "account" ? "Apply in about ten minutes. Have your driver's licence, LASDRI card and a clear photo of your face ready." : "Your progress is saved. You can close this page and come back by signing in."}
+              {stage === "account" ? (liveMode === "signin" ? "Sign in to carry on with your application." : "Apply in about ten minutes. Have your driver's licence, LASDRI card and a clear photo of your face ready.") : "Your progress is saved. You can close this page and come back by signing in."}
             </p>
           </div>
-          <div className="hidden lg:block"><StepList steps={LABELS} current={current} /></div>
-          <div className="flex gap-1.5 lg:hidden" role="progressbar" aria-label="Your progress" aria-valuemin={1} aria-valuemax={6} aria-valuenow={Math.min(current + 1, 6)}>
-            {LABELS.map((l, i) => <span key={l} className={`h-1 flex-1 rounded-full ${i <= current ? "bg-neon" : "bg-line"}`} />)}
-          </div>
+          {showProgress ? (
+            <>
+              <div className="hidden lg:block"><StepList steps={labels} current={current} /></div>
+              <div className="flex gap-1.5 lg:hidden" role="progressbar" aria-label="Your progress" aria-valuemin={1} aria-valuemax={labels.length} aria-valuenow={Math.min(current + 1, labels.length)}>
+                {labels.map((l, i) => <span key={l} className={`h-1 flex-1 rounded-full ${i <= current ? "bg-neon" : "bg-line"}`} />)}
+              </div>
+            </>
+          ) : null}
         </aside>
         <div ref={cardTop} className="min-w-0 flex-1 scroll-mt-6 lg:max-w-[640px]">{body}</div>
       </div>

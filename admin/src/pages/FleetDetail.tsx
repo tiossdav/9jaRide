@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { del, post, uploadFile } from '../api';
 import { ReasonModal, SearchBox, Toast, go, kv, useAction, useConfirm } from '../bits';
-import { AuthImage, Loading, Modal, Pill, dateTime, formatPlate, moneyInput, naira, title, toKobo, useLoad } from '../ui';
+import { AuthImage, Loading, Modal, Pill, dateTime, formatPlate, moneyChange, naira, title, toKobo, useLoad } from '../ui';
 import { vehicleChip } from './Fleet';
 
 interface Detail {
@@ -18,6 +18,8 @@ export default function FleetDetail() {
   const { id } = useParams();
   const { me } = useOutletContext<{ me: { role: string } | null }>();
   const canEdit = me?.role === 'admin' || me?.role === 'business';
+  // Only an administrator gives a vehicle to a driver or takes it back: a business looks after its list, never who drives it
+  const canAssign = me?.role === 'admin';
   const { data: v, error, reload } = useLoad<Detail>(`/fleet/vehicles/${id}`);
   const [assigning, setAssigning] = useState(false);
   const [ending, setEnding] = useState<string | null>(null);
@@ -37,7 +39,8 @@ export default function FleetDetail() {
         <div><Link to="/fleet" className="note">← Fleet</Link><h1>{formatPlate(v.plate)}</h1><div className="sub">{v.colour} {v.makeModel}{v.year ? ` · ${v.year}` : ''} · {title(v.category)}{v.business ? ` · ${v.business.name}` : ''}</div></div>
         <div className="grow" />{vehicleChip({ status: v.status, driver: live })}
         {canEdit && v.status === 'pending' && <button className="btn" onClick={() => status('verified', 'Once verified, this vehicle can be given to a driver.', 'Vehicle verified')}>Verify vehicle</button>}
-        {canEdit && v.status === 'verified' && v.available && <button className="btn" onClick={() => setAssigning(true)}>Give to a driver</button>}
+        {canAssign && v.status === 'verified' && v.available && <button className="btn" onClick={() => setAssigning(true)}>Give to a driver</button>}
+        {!canAssign && v.status === 'verified' && v.available && <span className="note">An administrator gives this vehicle to a driver.</span>}
         {canEdit && v.status === 'verified' && <button className="btn outline-red" onClick={() => status('suspended', 'It cannot be given to a driver while suspended.', 'Vehicle suspended', true)}>Suspend</button>}
         {canEdit && v.status === 'suspended' && <button className="btn" onClick={() => status('verified', 'It can be given to a driver again.', 'Vehicle verified')}>Verify again</button>}
         {canEdit && v.status !== 'retired' && !live && <button className="btn ghost" onClick={() => status('retired', 'It is taken out of the list for good.', 'Vehicle retired', true)}>Retire</button>}
@@ -78,7 +81,7 @@ export default function FleetDetail() {
                   <td>{dateTime(h.startedAt)}</td>
                   <td>{h.deductionBps / 100}%{h.targetKobo != null && <div className="note">until {naira(h.targetKobo)}</div>}</td>
                   <td className="num">{naira(h.paidKobo)}</td>
-                  <td>{canEdit && !h.endedAt && <button className="btn ghost" style={{ height: 28 }} onClick={() => setEnding(h.id)}>Take back</button>}</td>
+                  <td>{canAssign && !h.endedAt && <button className="btn ghost" style={{ height: 28 }} onClick={() => setEnding(h.id)}>Take back</button>}</td>
                 </tr>
               ))}
             </tbody></table>
@@ -118,8 +121,8 @@ function AssignDriver({ v, onClose, onDone }: { v: Detail; onClose: () => void; 
       </div>
       <div className="grid g2">
         <div className="field"><label htmlFor="as-pct">Share of the driver's earnings (%)</label><input id="as-pct" className="input" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, '').slice(0, 5))} />
-          <div className="note">Taken from each trip and paid to {v.business?.name ?? 'the owner'}. The driver cannot change it. Up to 90%.</div></div>
-        <div className="field"><label htmlFor="as-target">Stop after (₦, optional)</label><input id="as-target" className="input" inputMode="decimal" placeholder="Price of the vehicle" value={target} onChange={(e) => setTarget(moneyInput(e.target.value))} />
+          <div className="note">{v.business?.name ?? 'The business'}'s default plan is {(v.business?.defaultDeductionBps ?? 2000) / 100}%. It is applied unless you change it here; the driver cannot change it. Up to 90%.</div></div>
+        <div className="field"><label htmlFor="as-target">Stop after (₦, optional)</label><input id="as-target" className="input" inputMode="decimal" placeholder="Price of the vehicle" value={target} onChange={moneyChange(setTarget)} />
           <div className="note">Leave empty to carry on with no end.</div></div>
       </div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

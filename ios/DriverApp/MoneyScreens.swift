@@ -399,7 +399,7 @@ struct FundWalletScreen: View {
                                 if row.count < 3 { Spacer().frame(maxWidth: .infinity) }
                             }
                         }
-                        InputField("Or enter any amount (naira)", text: $text, placeholder: "Enter an amount, at least 1,000", keyboard: .numberPad, error: problem, maxLength: 9)
+                        InputField("Or enter any amount (naira)", text: $text, placeholder: "Enter an amount, at least 1,000", keyboard: .numberPad, error: problem, maxLength: 9, money: true)
                             .onChange(of: text) { _, v in let d = String(v.filter(\.isNumber)); if d != v { text = d } }
                         Txt("At least \(naira(minTopUpKobo)).", 12, 500, color: C.muted)
                         Txt("You pay with your card or bank transfer on a secure Paystack page, inside this app.", 12.5, 500, color: C.muted)

@@ -102,26 +102,9 @@ class PersonalDto {
   @IsDefined() @ValidateNested() @Type(() => NextOfKinDto) nextOfKin!: NextOfKinDto;
 }
 
-class BusinessRevenueShareDto {
-  @IsOptional() @IsBoolean() applies?: boolean;
-  @IsOptional() @IsNumber() @Min(0) @Max(100) percent?: number;
-  @IsOptional() @IsString() @MaxLength(500) terms?: string;
-}
-
-class BusinessTermsDto {
-  @IsOptional() @IsString() @MaxLength(120) name?: string;
-  @IsOptional() @IsString() @MaxLength(20) plate?: string;
-  @IsOptional() @IsString() @MaxLength(80) model?: string;
-  @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) dailyAmountKobo?: number;
-  @IsOptional() @IsString() @MaxLength(5) deadline?: string;
-  @IsOptional() @IsString() @MaxLength(500) otherObligations?: string;
-  @IsOptional() @ValidateNested() @Type(() => BusinessRevenueShareDto) revenueShare?: BusinessRevenueShareDto;
-}
-
 class AgreementDto {
   @IsOptional() @IsBoolean() accepted?: boolean;
   @IsOptional() @IsBoolean() fullyPaid?: boolean;
-  @IsOptional() @ValidateNested() @Type(() => BusinessTermsDto) business?: BusinessTermsDto;
 }
 
 class ApplicationDto {

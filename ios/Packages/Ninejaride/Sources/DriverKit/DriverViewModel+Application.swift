@@ -22,7 +22,8 @@ extension DriverViewModel {
     }
 
     /// The steps to go through: all five, or only the ones staff flagged.
-    public var applySteps: [Int] { updateMode ? Array(Set(updateItems.map(stepOf))).sorted() : [0, 1, 2, 3, 4] }
+    /// A business vehicle has no vehicle step (3): the driver enters nothing about it, an administrator assigns the vehicle and the business's default plan applies.
+    public var applySteps: [Int] { updateMode ? Array(Set(updateItems.map(stepOf))).sorted() : (form.arrangementCode == "business_vehicle" ? [0, 1, 2, 4] : [0, 1, 2, 3, 4]) }
     public var isLastApplyStep: Bool { applyStep == applySteps.last }
 
     // MARK: where a signed-in driver goes
@@ -246,12 +247,6 @@ extension DriverViewModel {
         switch AgreementRules.kind(f.arrangementCode) {
         case .fullyPaid: return ServerAgreement(fullyPaid: true)
         case .paymentPlan: return ServerAgreement()
-        case .business:
-            let plate = String(f.bizPlate.filter { $0.isLetter || $0.isNumber }).uppercased()
-            let pct = Double(f.revPercent)
-            return ServerAgreement(business: ServerBusinessTerms(
-                name: f.bizName.trimmingCharacters(in: .whitespaces), plate: plate, model: f.bizModel.trimmingCharacters(in: .whitespaces), dailyKobo: AgreementRules.kobo(f.bizDaily),
-                deadline: f.bizDeadline, other: f.bizOther.trimmingCharacters(in: .whitespaces), revenueApplies: f.revApplies == "yes", revenuePercent: pct, revenueTerms: f.revTerms.trimmingCharacters(in: .whitespaces)))
         case .none: return nil
         }
     }

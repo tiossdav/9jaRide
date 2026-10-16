@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,32 +109,30 @@ fun AgreementBox(vm: DriverViewModel) {
                 AcceptBox(on, if (ready) "I understand and accept that ${f.share}% of my daily earnings, after the service charge and tax, will be set aside toward the ${naira(AgreementRules.kobo(f.owed))} I still owe." else "I understand and accept the repayment terms above.", accept)
             }
         }
-        AgreementKind.Business -> {
-            Txt("THE BUSINESS AND THE VEHICLE", 11f, 500, C.Muted, letterSpacing = 1f)
-            InputField("Business or fleet owner name", vm.bizName, { vm.bizName = it; vm.applyError = null }, "Name of the business")
-            InputField("Vehicle plate number (optional)", vm.bizPlate, { vm.bizPlate = it }, "ABC-123XY", plate = true, helper = "If you already know it.")
-            InputField("Vehicle model (optional)", vm.bizModel, { vm.bizModel = it }, "Toyota Sienna")
-            Txt("THE DAILY PAYMENT", 11f, 500, C.Muted, letterSpacing = 1f)
-            Txt("The business sets what you must pay for the vehicle each day. Currency: Nigerian naira (₦). Frequency: every day.", 13f, 500, C.Muted)
-            InputField("Amount to pay each day (₦)", vm.bizDaily, { vm.bizDaily = it.filter { c -> c.isDigit() || c == '.' }.take(12); vm.applyError = null }, "e.g. 15000", KeyboardType.Decimal)
-            InputField("Pay by (time each day, like 18:00)", vm.bizDeadline, { vm.bizDeadline = com.ninejaride.driver.state.timeInput(it); vm.applyError = null }, "18:00", KeyboardType.Number)
-            if (AgreementRules.dailyOk(vm.bizDaily)) Card { Txt("You pay ${naira(AgreementRules.kobo(vm.bizDaily))} every day" + (if (AgreementRules.deadlineOk(vm.bizDeadline)) " by ${vm.bizDeadline}." else "."), 15f, 800) }
-            InputField("Any other payment obligation (optional)", vm.bizOther, { vm.bizOther = it.take(500) }, "Anything else the business expects, written down")
-            Txt("BUSINESS REVENUE SHARE (SEPARATE FROM THE DAILY PAYMENT)", 11f, 500, C.Muted, letterSpacing = 1f)
-            Txt("Some businesses also take a share of what you earn. That is a separate arrangement from the daily vehicle payment above.", 13f, 500, C.Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillChoice("No separate share", vm.revApplies == "no", { vm.revApplies = "no"; vm.applyError = null }, Modifier.weight(1f))
-                PillChoice("Yes, a separate share", vm.revApplies == "yes", { vm.revApplies = "yes"; vm.applyError = null }, Modifier.weight(1f))
-            }
-            if (vm.revApplies == "yes") {
-                InputField("Share of your earnings (%) (optional)", vm.revPercent, { vm.revPercent = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "e.g. 10", KeyboardType.Decimal)
-                InputField("Its terms (optional)", vm.revTerms, { vm.revTerms = it.take(500) }, "How and when it is taken")
-            }
-            Txt("WHAT HAPPENS IF YOU DO NOT PAY", 11f, 500, C.Muted, letterSpacing = 1f)
-            Card {
-                Txt(AgreementRules.BUSINESS_CONSEQUENCE, 13.5f, 500)
-                Gap(10.dp)
-                AcceptBox(on, "I have read the terms above, and I understand and accept them.", accept)
+    }
+}
+
+/**
+ * One way to drive: the title with a small information icon. The description shows only after a tap on the icon, opens inside the card (so it can never be
+ * clipped by the screen edge), closes with a second tap on the icon or on "Close", and never changes which option is chosen.
+ */
+@Composable
+fun ArrangementCard(title: String, info: String, selected: Boolean, onClick: () -> Unit) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (selected) C.GreenTint else C.Surface)
+            .border(1.5.dp, if (selected) C.GreenAccent else C.Border, RoundedCornerShape(16.dp)).padding(start = 16.dp, top = 4.dp, bottom = 12.dp, end = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(title, 15.5f, 700, if (selected) C.GreenAccent else C.Ink, modifier = Modifier.weight(1f).tap(onClick, title).padding(vertical = 14.dp))
+            // a 48dp target around a 20dp icon
+            Box(Modifier.size(48.dp).tap({ open = !open }, "About $title"), contentAlignment = Alignment.Center) { Icon24(Ic.Help, if (open) C.GreenAccent else C.Muted, 22.dp) }
+        }
+        if (open) {
+            Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Txt(info, 13f, 500, C.Muted)
+                Txt("Close", 12.5f, 700, C.GreenAccent, modifier = Modifier.tap({ open = false }, "Close the explanation").padding(vertical = 4.dp))
             }
         }
     }

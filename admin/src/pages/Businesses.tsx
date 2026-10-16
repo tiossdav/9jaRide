@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, useLoad } from '../ui';
@@ -11,6 +12,9 @@ export default function Businesses() {
   const { data, error, reload } = useLoad<Business[]>('/fleet/businesses');
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<Business | null>(null);
+  const [plan, setPlan] = useState<Business | null>(null);
+  const { me } = useOutletContext<{ me: { role: string } | null }>();
+  const isAdmin = me?.role === 'admin';
   const [toast, setToast] = useState<string | null>(null);
   return (
     <>
@@ -25,13 +29,13 @@ export default function Businesses() {
           </div>
           <div className="card" style={{ padding: 0, marginTop: 14 }}>
             {data.length === 0 ? <div className="empty">No businesses yet. Add one, then import its vehicles.</div> : (
-              <table><thead><tr><th>Business</th><th>Contact</th><th className="num">Vehicles</th><th className="num">Drivers</th><th className="num">Usual share</th><th className="num">Collected</th><th /></tr></thead><tbody>
+              <table><thead><tr><th>Business</th><th>Contact</th><th className="num">Vehicles</th><th className="num">Drivers</th><th className="num">Default plan</th><th className="num">Collected</th><th /></tr></thead><tbody>
                 {data.map((b) => (
                   <tr key={b.id}>
                     <td><b>{b.name}</b>{b.status !== 'active' && <> <Pill tone="red">Suspended</Pill></>}</td>
                     <td>{b.contactName ?? '-'}<div className="note">{b.phone ?? b.email ?? ''}</div></td>
                     <td className="num">{b.vehicles}</td><td className="num">{b.drivers}</td><td className="num">{b.defaultDeductionBps / 100}%</td><td className="num">{naira(b.collectedKobo)}</td>
-                    <td><button className="btn ghost" style={{ height: 28 }} onClick={() => setOpen(b)}>Logins</button></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{isAdmin && <button className="btn ghost" style={{ height: 28, marginRight: 6 }} onClick={() => setPlan(b)}>Default plan</button>}<button className="btn ghost" style={{ height: 28 }} onClick={() => setOpen(b)}>Logins</button></td>
                   </tr>
                 ))}
               </tbody></table>
@@ -41,6 +45,7 @@ export default function Businesses() {
       )}
       {adding && <AddBusiness onClose={() => setAdding(false)} onDone={() => { setToast('Business added'); reload(); }} />}
       {open && <Logins business={open} onClose={() => setOpen(null)} />}
+      {plan && <DefaultPlan business={plan} onClose={() => setPlan(null)} onDone={() => { setToast('Default plan saved'); reload(); }} />}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
   );
@@ -107,6 +112,32 @@ function Logins({ business, onClose }: { business: Business; onClose: () => void
           </div>
         </>
       )}
+      {confirm.node}
+    </Modal>
+  );
+}
+
+/** The repayment plan every vehicle of this business gets when an administrator gives it to a driver. Vehicles already given out keep the terms they were given. */
+function DefaultPlan({ business, onClose, onDone }: { business: Business; onClose: () => void; onDone: () => void }) {
+  const [percent, setPercent] = useState(String(business.defaultDeductionBps / 100));
+  const confirm = useConfirm();
+  const bps = Math.round(Number(percent) * 100);
+  const ok = percent !== '' && Number.isFinite(bps) && bps >= 0 && bps <= 9000;
+  return (
+    <Modal onClose={onClose}>
+      <h3 style={{ fontSize: 16, fontWeight: 700 }}>Default repayment plan for {business.name}</h3>
+      <div className="note">Applied to a driver when you give them one of this business's vehicles. Drivers never choose or change it.</div>
+      <div className="field"><label htmlFor="dp-pct">Share of the driver's earnings (%)</label>
+        <input id="dp-pct" className="input" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, '').slice(0, 5))} />
+        <div className="note">Between 0% and 90%. Currently {business.defaultDeductionBps / 100}%.</div></div>
+      <div className="note">Changing it affects vehicles given out from now on. Drivers who already have a vehicle keep the plan they accepted.</div>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={!ok} onClick={() => confirm.ask(
+          { title: `Set ${business.name}'s default plan to ${percent}%?`, text: 'Drivers who already have one of its vehicles are not changed.', confirm: 'Save' },
+          () => go(() => post(`/fleet/businesses/${business.id}/default-plan`, { defaultDeductionBps: bps }), () => { onDone(); onClose(); }),
+        )}>Save</button>
+      </div>
       {confirm.node}
     </Modal>
   );

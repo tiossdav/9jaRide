@@ -1,4 +1,5 @@
 import type { Arrangement } from "@/lib/driverApi";
+import { VERIFY_MESSAGES } from "@/lib/messages";
 import { emailOk, isAdult, isFuture, neededDocuments, owedOk, phoneOk, plateOk, PLATE_MESSAGE, shareOk, toIsoDate } from "@/lib/applyRules";
 import { agreementProblems } from "./agreementRules";
 import type { Draft } from "./draft";
@@ -15,7 +16,7 @@ export function aboutProblems(d: Draft): Problems {
   const dob = toIsoDate(d.dob);
   if (!dob || !isAdult(dob)) p.dob = "Choose your date of birth. You must be at least 18.";
   if (d.address.trim().length < 5) p.address = "Enter your home address.";
-  if (!/^\d{11}$/.test(d.nin)) p.nin = "Your NIN is 11 digits.";
+  if (!/^\d{11}$/.test(d.nin)) p.nin = VERIFY_MESSAGES.invalidFormat;
   if (d.lassdri.trim().length < 4) p.lassdri = "Enter your LASDRI number.";
   if (!emailOk(d.email)) p.email = "Enter a valid email address.";
   else if (d.emailVerified.trim().toLowerCase() !== d.email.trim().toLowerCase()) p.email = "Verify your email address with the code we send to it.";
@@ -74,5 +75,5 @@ export function documentProblems(d: Draft, a: Arrangement | null): Problems {
 
 /** The step (0 to 4) a server complaint about a field belongs to, so the person is taken back to it. */
 export const stepOfField = (field: string): number =>
-  ({ nin: 1, lassdri: 1, email: 1, dob: 1, address: 1, plate: 3, make: 3, colour: 3, owner: 3, ownerName: 3, ownerPhone: 3, share: 3, owed: 3, agreed: 3, bizName: 3, bizPlate: 3, bizDaily: 3, bizDeadline: 3, revApplies: 3, revPercent: 3, revTerms: 3, licenceNumber: 4, drivers_licence: 4 } as Record<string, number>)[field] ?? 4;
+  ({ nin: 1, lassdri: 1, email: 1, dob: 1, address: 1, plate: 3, make: 3, colour: 3, owner: 3, ownerName: 3, ownerPhone: 3, share: 3, owed: 3, agreed: 3, licenceNumber: 4, drivers_licence: 4 } as Record<string, number>)[field] ?? 4;
 

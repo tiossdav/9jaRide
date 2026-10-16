@@ -61,7 +61,7 @@ services:
       - key: ADMIN_ORIGIN
         value: https://ninejaride-admin.onrender.com
       - key: WEBSITE_ORIGIN        # the staging website may call the API (CORS)
-        value: https://ninejaride-website.onrender.com
+        value: https://ninejaride.onrender.com
       - key: ADMIN_BOOTSTRAP_EMAIL     # asked for when the blueprint is applied; creates the first admin
         sync: false
       - key: ADMIN_BOOTSTRAP_PASSWORD  # at least 12 characters; change it after the first sign-in
@@ -88,7 +88,7 @@ services:
 
   # The public website (static files), staging copy: the driver sign-up form here talks to the staging API above
   - type: web
-    name: ninejaride-website
+    name: ninejaride
     runtime: static
     rootDir: website-next
     buildCommand: npm ci --include=dev && npm run build     # next.config.ts exports static files to out/

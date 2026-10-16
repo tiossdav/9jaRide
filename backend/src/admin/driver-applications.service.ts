@@ -11,6 +11,7 @@ import { EmailVerificationService } from '../auth/email-verification.service';
 import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { normalisePlate, parsePlate } from '../common/plate';
+import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { IdentifierKind, claimIdentifiers, identifierAvailable } from '../common/identifiers';
 import { keys } from '../dispatch/dispatch.types';
 import { FilesService } from '../files/files.service';
@@ -179,7 +180,7 @@ export class DriverApplicationsService {
     // The NIN is checked before anything is saved: a wrong number is the driver's to fix now, not a reviewer's to chase later.
     const who = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1`, [driverId])).rows[0]?.full_name ?? '';
     const ninCheck = await this.nin.check({ nin: p.nin.trim(), fullName: who, dateOfBirth: p.dateOfBirth });
-    if (ninCheck.status === 'failed') throw new BadRequestException({ code: 'nin_failed', message: ninCheck.reason ?? 'We could not verify that NIN.' });
+    if (ninCheck.status === 'failed') throw new BadRequestException({ code: 'nin_failed', message: ninCheck.reason ?? VERIFY_MESSAGES.notConfirmed });
 
     const client = await this.pool.connect();
     try {

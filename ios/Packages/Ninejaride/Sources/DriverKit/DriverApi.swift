@@ -95,19 +95,6 @@ public final class DriverApi: @unchecked Sendable {
         if let ag = f.agreement {
             var a: [String: JSON] = ["accepted": .bool(true)]
             if ag.fullyPaid { a["fullyPaid"] = .bool(true) }
-            if let b = ag.business {
-                var biz: [String: JSON] = ["name": .string(b.name), "dailyAmountKobo": .number(Double(b.dailyKobo)), "deadline": .string(b.deadline)]
-                if !b.plate.isEmpty { biz["plate"] = .string(b.plate) }
-                if !b.model.isEmpty { biz["model"] = .string(b.model) }
-                if !b.other.isEmpty { biz["otherObligations"] = .string(b.other) }
-                var share: [String: JSON] = ["applies": .bool(b.revenueApplies)]
-                if b.revenueApplies {
-                    if let p = b.revenuePercent { share["percent"] = .number(p) }
-                    if !b.revenueTerms.isEmpty { share["terms"] = .string(b.revenueTerms) }
-                }
-                biz["revenueShare"] = .object(share)
-                a["business"] = .object(biz)
-            }
             body["agreement"] = .object(a)
         }
         try await client.call("POST", "/driver/application", body: .object(body), auth: true)

@@ -52,15 +52,23 @@ svg { stroke: currentColor; }
 .big { font-size: 22px; font-weight: 800; }
 .note { color: var(--muted); font-size: 11.5px; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; background: var(--button); color: #fff; border: 0; }
+/* A label that is longer than the room wraps inside the button (which grows with it) instead of running out of it; 36px is the least height, not the only one. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 8px 16px; max-width: 100%; min-width: 0; text-align: center; line-height: 1.25; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: normal; background: var(--button); color: #fff; border: 0; }
 .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .btn.danger { background: var(--red); }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.btn.lg { height: 42px; width: 100%; }
+.btn.lg { min-height: 42px; width: 100%; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field label { color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .input, .select, textarea.input { background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; color: var(--text); font: inherit; font-weight: 500; outline: none; width: 100%; }
-.input:focus, .select:focus { border-color: var(--accent); }
+.input:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.input[aria-invalid="true"], .select[aria-invalid="true"], .input.bad { border-color: var(--red); }
+.input[aria-invalid="true"]:focus, .input.bad:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 22%, transparent); }
+/* not editable: flat, dimmed, and the pointer says so; read-only is still readable and selectable */
+.input:disabled, .select:disabled { opacity: 0.6; cursor: not-allowed; background: var(--surface, var(--raised)); }
+.input[readonly] { border-style: dashed; background: var(--surface, var(--raised)); }
+.input[readonly]:focus { box-shadow: none; border-color: var(--border); }
+@media (prefers-reduced-motion: no-preference) { .input, .select, .btn { transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s; } }
 textarea.input { resize: vertical; min-height: 70px; }
 
 .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; color: var(--accent); background: var(--accent-tint); }

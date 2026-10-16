@@ -84,7 +84,7 @@ fun ApplyScreen(vm: DriverViewModel) {
     // the phone's Back button goes to the step before, like the arrow at the top, instead of leaving the application
     androidx.activity.compose.BackHandler(enabled = vm.dialog == null && !vm.applying) { vm.applyBack() }
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
-        ScreenHeader(heading(vm), if (vm.updateMode) "Update ${vm.applySteps.indexOf(step) + 1} of ${vm.applySteps.size}" else "Step ${step + 1} of 5", onBack = vm::applyBack)
+        ScreenHeader(heading(vm), if (vm.updateMode) "Update ${vm.applySteps.indexOf(step) + 1} of ${vm.applySteps.size}" else "Step ${vm.applySteps.indexOf(step) + 1} of ${vm.applySteps.size}", onBack = vm::applyBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val a = vm.chosen
             fun edit(set: (String) -> Unit): (String) -> Unit = { set(it); vm.applyError = null }
@@ -92,7 +92,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                 0 -> {
                     Txt("Pick the one that fits you.", 13.5f, 500, C.Muted)
                     if (vm.arrangements.isEmpty()) Txt("Could not load the options. Check your connection and go back to try again.", 13f, 600, C.Red)
-                    vm.arrangements.forEach { ChoiceCard(it.name, it.description, vm.arrangementCode == it.code) { vm.arrangementCode = it.code; vm.agreedSig = "" } }
+                    vm.arrangements.forEach { ArrangementCard(it.name, it.description, vm.arrangementCode == it.code) { vm.arrangementCode = it.code; vm.agreedSig = "" } }
                 }
                 1 -> {
                     Txt("PERSONAL INFORMATION", 11f, 500, C.Muted, letterSpacing = 1f)
@@ -126,9 +126,6 @@ fun ApplyScreen(vm: DriverViewModel) {
                         CATEGORIES.forEach { (code, label) -> PillChoice(label, vm.vehicleCategory == code, { vm.vehicleCategory = code }, Modifier.weight(1f)) }
                     }
                     Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5f, 500, C.Muted)
-                    if (a?.code == "business_vehicle") {
-                        Card { Txt("Business Vehicle", 15f, 700); Gap(4.dp); Txt("Once you are approved, the business or fleet partner assigns a vehicle to you. It sets the vehicle repayment, which is recorded separately from the 9jaRide Pro service charge, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13f, 500, C.Muted) }
-                    }
                     if (a?.asksForVehicle == true) {
                         InputField("Plate number", vm.plate, edit { vm.plate = it; vm.fieldErrors.remove("plate") }, "ABC-123XY", plate = true, helper = "Three letters, three digits, two letters", error = vm.fieldErrors["plate"])
                         InputField("Model", vm.make, edit { vm.make = it }, "Toyota Corolla")
@@ -137,7 +134,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                     }
                     if (a?.asksForPaymentDetails == true) {
                         Txt("WHAT YOU STILL OWE", 11f, 500, C.Muted, letterSpacing = 1f)
-                        InputField("Amount you still owe on the vehicle (₦)", vm.owedText, edit { vm.owedText = it.filter { c -> c.isDigit() || c == '.' }.take(12) }, "e.g. 2000000", KeyboardType.Decimal,
+                        InputField("Amount you still owe on the vehicle (₦)", vm.owedText, edit { vm.owedText = it }, "e.g. 2,000,000", KeyboardType.Number, money = true,
                             helper = "Our team checks this against your documents before approving.")
                         InputField("Share of your earnings to set aside (%)", vm.sharePercent, edit { vm.sharePercent = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "e.g. 20", KeyboardType.Decimal,
                             helper = "This share of what you earn on each trip is saved toward the balance, apart from your wallet. Our team confirms the final share, and nothing is taken until you accept it.")

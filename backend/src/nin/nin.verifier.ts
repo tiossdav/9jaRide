@@ -1,3 +1,4 @@
+import { VERIFY_MESSAGES } from '../common/verification-messages';
 /** What a NIN check can come back with. "pending" means the provider has not answered yet; it is asked again later. */
 export interface NinResult {
   status: 'verified' | 'failed' | 'pending';
@@ -23,8 +24,8 @@ export class StubNinVerifier implements NinVerifier {
   readonly name = 'stub';
   private readonly asked = new Set<string>();
   async verify({ nin }: { nin: string }): Promise<NinResult> {
-    if (!/^\d{11}$/.test(nin)) return { status: 'failed', reason: 'A NIN has 11 digits.' };
-    if (nin.endsWith('999')) return { status: 'failed', reason: 'We could not find that NIN. Check the number and try again.', reference: `stub-${nin}` };
+    if (!/^\d{11}$/.test(nin)) return { status: 'failed', reason: VERIFY_MESSAGES.invalidFormat };
+    if (nin.endsWith('999')) return { status: 'failed', reason: VERIFY_MESSAGES.notConfirmed, reference: `stub-${nin}` };
     if (nin.endsWith('000') && !this.asked.has(nin)) { this.asked.add(nin); return { status: 'pending', reference: `stub-${nin}` }; }
     return { status: 'verified', reference: `stub-${nin}` };
   }

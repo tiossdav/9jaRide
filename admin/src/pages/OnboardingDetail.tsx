@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { openFile, post } from '../api';
 import { ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
-import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, moneyInput, naira, Pill, title, toKobo, useLoad } from '../ui';
+import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, moneyInput, moneyChange, naira, Pill, title, toKobo, useLoad } from '../ui';
 import { AssignModal } from './AssignVehicle';
 
 interface App {
@@ -64,7 +64,7 @@ export default function OnboardingDetail() {
             {kv('Name', p.nextOfKin.name ?? '-')}{kv('Phone number', p.nextOfKin.phone ?? '-')}{kv('Relationship', p.nextOfKin.relationship ?? '-')}{kv('Address', p.nextOfKin.address ?? '-')}</div>
           <div className="card"><h3>Vehicle</h3>
             {kv('Arrangement', arrangementLabel(a.arrangement))}
-            {business ? <div className="note" style={{ margin: '6px 0' }}>Business Vehicle: the driver will drive a vehicle provided by a business. Only the driver is checked here; the business gives them a vehicle from its list (Fleet) once they are approved, and the configured vehicle repayment is recorded separately from the service charge.</div>
+            {business ? <div className="note" style={{ margin: '6px 0' }}>Business Vehicle: the driver enters no vehicle or repayment details. Only the driver is checked here. Once you approve them, an administrator gives them a vehicle from Fleet, and the business's default repayment plan applies (recorded separately from the service charge). The driver then sees the vehicle and the plan in the app.</div>
               : platform ? <div className="note" style={{ margin: '6px 0' }}>The driver asked for a platform vehicle. Choose the car and set the payment plan when you approve.</div>
               : <>{kv('Plate number', formatPlate(a.vehicle.plate))}{kv('Model', a.vehicle.make)}{kv('Colour', a.vehicle.colour)}{kv('Owner', a.owner ? `${a.owner.name} · ${a.owner.phone}` : `${a.driverName} (the driver)`)}{a.deductionBps ? kv('Share of earnings toward the car', `${a.deductionBps / 100}%`) : null}</>}
             {a.payment && kv('Still owed (driver says)', <b>{naira(a.payment.outstandingKobo)}</b>)}{a.payment && kv('Share the driver asks to set aside', `${a.payment.requestedBps / 100}%`)}
@@ -150,7 +150,7 @@ function PaymentPlanModal({ app, isAdmin, onClose, onDone }: { app: App; isAdmin
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Confirm the payment plan and approve {app.driverName}</h3>
       <div className="note">The driver says they still owe <b>{naira(app.payment?.outstandingKobo)}</b> and asked to set aside <b>{(app.payment?.requestedBps ?? 0) / 100}%</b>. Check the vehicle documents, then confirm the figures that will apply.</div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="pp-owed">Amount still owed (₦)</label><input id="pp-owed" className="input" inputMode="decimal" value={owed} onChange={(e) => setOwed(moneyInput(e.target.value))} /></div>
+        <div className="field"><label htmlFor="pp-owed">Amount still owed (₦)</label><input id="pp-owed" className="input" inputMode="decimal" value={owed} onChange={moneyChange(setOwed)} /></div>
         <div className="field"><label htmlFor="pp-share">Share of each trip (%)</label><input id="pp-share" className="input" inputMode="decimal" value={shown} onChange={(e) => setShare(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="pp-help" />
           <div id="pp-help" className={shareOk || !r ? 'note' : 'error'}>{r ? `From ${r.minBps / 100}% to ${r.maxBps / 100}% (the approved limit; usual ${r.defaultBps / 100}%)` : 'Loading the limits…'}</div></div>
       </div>

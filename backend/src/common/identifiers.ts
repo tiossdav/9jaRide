@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { VERIFY_MESSAGES } from './verification-messages';
 import { Pool, PoolClient } from 'pg';
 
 /** What makes a driver one person: the NIN, the LASDRI number and the driver's licence number can each belong to one driver only. */
@@ -17,7 +18,7 @@ export function normaliseIdentifier(kind: IdentifierKind, raw: string): string {
 }
 
 /** The same message for every identifier, naming only the kind and never who holds it. */
-export const duplicateMessage = (kind: IdentifierKind) => `This ${LABEL[kind]} is already registered.`;
+export const duplicateMessage = (_kind: IdentifierKind) => VERIFY_MESSAGES.inUse;
 
 export const duplicateError = (kind: IdentifierKind) =>
   new ConflictException({ code: 'duplicate_identifier', field: FIELD[kind], message: duplicateMessage(kind) });

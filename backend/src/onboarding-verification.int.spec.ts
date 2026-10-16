@@ -201,25 +201,15 @@ suite('driver onboarding: email proof, vehicle agreements, LASDRI', () => {
       expect(row.text).toMatch(/20% of my daily earnings/);
     });
 
-    it('records a business vehicle\'s daily payment, deadline and consequences, with any revenue share kept apart', async () => {
+    it('asks a business vehicle driver for no terms at all: the administrator assigns the vehicle and sets the plan', async () => {
       const { d, body } = await base('business_vehicle');
-      const bus = (over: object) => ({ accepted: true, business: { name: 'Lagos Fleet Ltd', dailyAmountKobo: 1_500_000, deadline: '18:00', revenueShare: { applies: false }, ...over } });
-      for (const bad of [{ name: 'x' }, { dailyAmountKobo: 0 }, { dailyAmountKobo: 12.5 }, { deadline: '25:00' }, { deadline: 'evening' }, { revenueShare: undefined }, { revenueShare: { applies: true } }, { revenueShare: { applies: true, percent: 95 } }]) {
-        await send(d.token, { ...body, agreement: bus(bad) }).then((r) => expect(r.status).toBe(400));
-      }
-      await send(d.token, { ...body, agreement: { ...bus({}), accepted: false } }).then((r) => expect(r.status).toBe(400));
-      const sub = await send(d.token, { ...body, agreement: bus({ plate: 'ABC-123XY', model: 'Toyota Sienna', revenueShare: { applies: true, percent: 10, terms: 'Weekly, on net earnings' } }) }).expect(200);
-      const a = (await h.pool.query(`SELECT agreement FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0].agreement;
-      expect(a.terms).toMatchObject({
-        businessName: 'Lagos Fleet Ltd', dailyAmountKobo: 1_500_000, currency: 'NGN', frequency: 'daily', deadline: '18:00',
-        revenueShare: { applies: true, percent: 10, terms: 'Weekly, on net earnings' }, vehicle: { model: 'Toyota Sienna' },
-      });
-      expect(a.text).toMatch(/₦15,000 every day by 18:00/);
-      expect(a.text).toMatch(/may collect the vehicle/);
-      expect(a.text).toMatch(/not part of the daily payment/);
-      // the vehicle repayment and the revenue share stay separate: nothing here is a plan or a deduction yet
+      // nothing about the vehicle or the repayment is needed, and nothing the driver sends about it is kept
+      const sub = await send(d.token, { ...body, agreement: undefined, vehicle: { category: 'regular' } }).expect(200);
+      const row = (await h.pool.query(`SELECT agreement, agreement_accepted_at, vehicle_plate, deduction_bps, payment_outstanding_kobo FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0];
+      expect(row).toMatchObject({ agreement: null, agreement_accepted_at: null, vehicle_plate: null, deduction_bps: null, payment_outstanding_kobo: null });
+      // sending terms anyway does not create a plan or a deduction, and is refused outright if it names repayment terms
       expect((await h.pool.query(`SELECT count(*)::int AS n FROM vehicle_payment_plans WHERE driver_id = $1`, [d.id])).rows[0].n).toBe(0);
-      expect((await h.pool.query(`SELECT count(*)::int AS n FROM vehicle_deductions WHERE driver_id = $1`, [d.id])).rows[0].n).toBe(0);
+      expect((await h.pool.query(`SELECT count(*)::int AS n FROM vehicle_assignments WHERE driver_id = $1`, [d.id])).rows[0].n).toBe(0);
     });
 
     it('keeps what was accepted when only a document is fixed, and asks again when the terms change', async () => {

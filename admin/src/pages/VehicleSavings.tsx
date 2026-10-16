@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Pager, ReasonModal, SearchBox, Segmented, Toast, kv, useAction } from '../bits';
-import { dateTime, formatPlate, initials, Loading, Modal, moneyInput, naira, Pill, Stat, toKobo, useLoad } from '../ui';
+import { dateTime, formatPlate, initials, Loading, Modal, moneyInput, moneyChange, naira, Pill, Stat, toKobo, useLoad } from '../ui';
 
 // "My Car, Payment in Progress": drivers still paying for their own car set aside a share of their earnings. The server works out every figure;
 // this page only shows them and lets an admin act, always with a reason that is kept in the plan's history.
@@ -171,7 +171,7 @@ function TermsModal({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
           <input id="ts" className="input" inputMode="decimal" value={share} onChange={(e) => setShare(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="ts-help" />
           <div id="ts-help" className={shareOk ? 'note' : 'error'}>From {d.bounds.minBps / 100}% to {d.bounds.maxBps / 100}% (the approved limit)</div></div>
         <div className="field"><label htmlFor="to">Amount still owed (₦)</label>
-          <input id="to" className="input" inputMode="decimal" value={owed} onChange={(e) => setOwed(moneyInput(e.target.value))} aria-describedby="to-help" />
+          <input id="to" className="input" inputMode="decimal" value={owed} onChange={moneyChange(setOwed)} aria-describedby="to-help" />
           <div id="to-help" className={owedOk ? 'note' : 'error'}>Already set aside: {naira(p.savedKobo)}. It must be more than that.</div></div>
       </div>
       <div className="field"><label htmlFor="tr">Reason</label>

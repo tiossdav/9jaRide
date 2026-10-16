@@ -442,18 +442,40 @@ final class DriverViewModelTests: XCTestCase {
         var f = ApplicationFields(); f.arrangementCode = "own"
         XCTAssertEqual(AgreementRules.problem(f), "Confirm that your car is fully paid for.")
         f.agreedSig = AgreementRules.sig(f); XCTAssertNil(AgreementRules.problem(f))
-        f.arrangementCode = "business_vehicle"; f.agreedSig = ""
-        XCTAssertEqual(AgreementRules.problem(f), "Enter the name of the business or fleet owner.")
-        f.bizName = "Lagos Fleet Ltd"; f.bizDaily = "15000"; f.bizDeadline = "18:00"
-        XCTAssertEqual(AgreementRules.problem(f), "Say whether the business takes a separate revenue share.") // never preselected
-        f.revApplies = "yes"; XCTAssertEqual(AgreementRules.problem(f), "Say what the business revenue share is: a percentage, or its terms.")
-        f.revPercent = "95"; XCTAssertEqual(AgreementRules.problem(f), "The revenue share must be between 0.01% and 90%.")
-        f.revPercent = "10"; XCTAssertEqual(AgreementRules.problem(f), "Read the terms and tick the box to accept them.")
+        f.arrangementCode = "own_payment_plan"; f.agreedSig = ""; f.owedText = "2000000"; f.sharePercent = "20"
+        XCTAssertEqual(AgreementRules.problem(f), "Read the terms and tick the box to accept them.") // never ticked for the driver
         f.agreedSig = AgreementRules.sig(f); XCTAssertNil(AgreementRules.problem(f))
-        f.bizDaily = "20000"; XCTAssertFalse(AgreementRules.accepted(f)) // a figure changed after ticking
-        XCTAssertEqual(AgreementRules.kobo("15,000"), 1_500_000)
-        XCTAssertEqual(AgreementRules.timeInput("1830"), "18:30")
+        f.sharePercent = "25"; XCTAssertFalse(AgreementRules.accepted(f)) // a figure changed after ticking
+        // a business vehicle and the platform plan ask the driver for nothing: an administrator assigns the vehicle and the default plan applies
+        f.arrangementCode = "business_vehicle"; XCTAssertNil(AgreementRules.problem(f))
         f.arrangementCode = "platform_plan"; XCTAssertNil(AgreementRules.problem(f))
+        XCTAssertEqual(AgreementRules.kobo("15,000"), 1_500_000)
+    }
+
+    func testABusinessVehicleSkipsTheVehicleStep() async {
+        let (vm, server, _, _) = make()
+        server.handler = { _ in (200, self.arrangements) }
+        vm.arrangements = (try? await vm.api.arrangements()) ?? []
+        vm.form.arrangementCode = "own"; XCTAssertEqual(vm.applySteps, [0, 1, 2, 3, 4])
+        vm.form.arrangementCode = "own_payment_plan"; XCTAssertEqual(vm.applySteps, [0, 1, 2, 3, 4])
+        vm.form.arrangementCode = "business_vehicle"; XCTAssertEqual(vm.applySteps, [0, 1, 2, 4]) // step 5 (the vehicle) is skipped
+        vm.applyStep = 2; vm.form.kinName = "Folake"; vm.form.kinPhone = "08030000010"; vm.form.kinAddress = "Ikeja"
+        vm.applyNext(); XCTAssertEqual(vm.applyStep, 4) // next of kin goes straight to the documents
+        vm.applyBack(); XCTAssertEqual(vm.applyStep, 2) // and back again
+    }
+
+    func testMoneyIsShownWithSeparatorsAndStoredAsPlainDigits() {
+        XCTAssertEqual(groupThousands("1000"), "1,000")
+        XCTAssertEqual(groupThousands("10000"), "10,000")
+        XCTAssertEqual(groupThousands("1000000"), "1,000,000")
+        XCTAssertEqual(groupThousands("2500000"), "2,500,000")
+        XCTAssertEqual(groupThousands("999"), "999")
+        XCTAssertEqual(moneyDigits("2,500,000"), "2500000")
+        XCTAssertEqual(moneyDigits("007"), "7")
+        XCTAssertEqual(moneyDigits("0"), "0")
+        XCTAssertEqual(moneyDigits(""), "")
+        XCTAssertEqual(moneyDigits("12ab34"), "1234")
+        XCTAssertEqual(moneyDigits("1,000.50"), "1000") // never 100,050
     }
 
     func testTheDocumentsStepAsksForWhatTheArrangementNeeds() async {

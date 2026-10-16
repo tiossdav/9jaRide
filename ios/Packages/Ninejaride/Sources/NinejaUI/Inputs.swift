@@ -13,10 +13,17 @@ public struct InputField: View {
     let error: String?
     let maxLength: Int?
     let lines: ClosedRange<Int>
+    /// An amount of naira: shown with thousands separators as it is typed (1000 becomes 1,000), stored as plain digits.
+    let money: Bool
+    /// Not editable: drawn flat and dimmed.
+    let enabled: Bool
+    /// Readable but not editable here.
+    let readOnly: Bool
     @FocusState private var focused: Bool
 
-    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1) {
-        self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
+    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1, money: Bool = false, enabled: Bool = true, readOnly: Bool = false) {
+        self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = money ? .numberPad : keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
+        self.money = money; self.enabled = enabled; self.readOnly = readOnly
     }
 
     public var body: some View {
@@ -25,8 +32,10 @@ public struct InputField: View {
             Group {
                 if secure { SecureField(placeholder, text: $text) }
                 else if lines.upperBound > 1 { TextField(placeholder, text: $text, axis: .vertical).lineLimit(lines) }
+                else if money { TextField(placeholder, text: Binding(get: { groupThousands(text) }, set: { text = moneyDigits($0) })) }
                 else { TextField(placeholder, text: $text) }
             }
+            .disabled(!enabled || readOnly)
             .focused($focused)
             .font(appFont(15, 500))
             .foregroundStyle(C.ink)
@@ -34,7 +43,8 @@ public struct InputField: View {
             .textInputAutocapitalization(capitalization)
             .autocorrectionDisabled(keyboard != .default)
             .padding(.horizontal, 14).padding(.vertical, 13)
-            .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+            .background(enabled && !readOnly ? C.raised : C.surface, in: RoundedRectangle(cornerRadius: 14))
+            .opacity(enabled ? 1 : 0.6)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : (focused ? C.green : C.border), lineWidth: focused || error != nil ? 1.5 : 1))
             .onChange(of: text) { _, v in if let m = maxLength, v.count > m { text = String(v.prefix(m)) } }
             if let error { Txt(error, 12.5, 500, color: C.redText) }

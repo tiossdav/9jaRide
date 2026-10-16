@@ -11,8 +11,10 @@ const METHODS = [{ code: "sms", label: "Text message" }, { code: "email", label:
 const maskedPhone = (d: string) => `${d.slice(0, 3)} *** ${d.slice(-4)}`;
 
 /** Step 1: make an account (or sign in to carry on), then confirm the phone number with a code. Calls onSignedIn once a DRIVER is signed in. */
-export function AccountFlow({ initialMode, onSignedIn, onWrongKind }: { initialMode: "create" | "signin"; onSignedIn: (name: string) => void; onWrongKind: () => void }) {
+export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange }: { initialMode: "create" | "signin"; onSignedIn: (name: string) => void; onWrongKind: () => void; onModeChange?: (mode: "create" | "signin") => void }) {
   const [mode, setMode] = useState<"create" | "signin">(initialMode);
+  // the page around this form shows a progress bar only while the person is creating an account, so it needs to know which one this is
+  useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<CodeChannel>("sms");

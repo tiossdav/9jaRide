@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Pager, ReasonModal, SearchBox, Segmented, Toast, go, kv, useConfirm } from '../bits';
-import { dateTime, formatPlate, initials, Loading, Modal, moneyInput, naira, Pill, Stat, title, toKobo, useLoad } from '../ui';
+import { dateTime, formatPlate, initials, Loading, Modal, moneyChange, naira, Pill, Stat, title, toKobo, useLoad } from '../ui';
 
 export interface Plan {
   id: string; status: string; collection: string;
@@ -142,7 +142,7 @@ function RecordPayment({ plan, onClose, onDone }: { plan: Plan; onClose: () => v
         <select id="pk" className="select" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
           <option value="instalment">Instalment</option><option value="deposit">Deposit</option><option value="reversal">Reversal of a wrong entry</option></select></div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="pa">Amount (₦)</label><input id="pa" className="input" inputMode="decimal" placeholder={String(plan.terms.instalmentKobo / 100)} value={naira$} onChange={(e) => setNaira(moneyInput(e.target.value))} /></div>
+        <div className="field"><label htmlFor="pa">Amount (₦)</label><input id="pa" className="input" inputMode="decimal" placeholder={String(plan.terms.instalmentKobo / 100)} value={naira$} onChange={moneyChange(setNaira)} /></div>
         <div className="field"><label htmlFor="pm">How was it paid?</label>
           <select id="pm" className="select" value={method} onChange={(e) => setMethod(e.target.value)}><option value="transfer">Bank transfer</option><option value="cash">Cash</option><option value="earnings">From trip earnings</option><option value="other">Other</option></select></div>
       </div>

@@ -166,7 +166,6 @@ interface ApplicationPayload {
   /** What the driver accepted about the vehicle (see components/apply/agreementRules.ts). */
   agreement?: {
     accepted: boolean; fullyPaid?: boolean;
-    business?: { name: string; plate?: string; model?: string; dailyAmountKobo: number; deadline: string; otherObligations?: string; revenueShare: { applies: boolean; percent?: number; terms?: string } };
   };
   personal: {
     email: string; contactPreference: "email"; dateOfBirth: string; nin: string; lassdri: string; address: string;
