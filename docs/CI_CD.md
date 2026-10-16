@@ -1,6 +1,6 @@
 # CI/CD and rollback
 
-Status: **partly active.** `ci.yml` runs on pull requests and on pushes to develop, staging and main; `release.yml` builds a versioned image when a `vX.Y.Z` tag is pushed. There is **no automatic production deploy and no deploy key in GitHub**: the owner runs the deploy on the server (see ENVIRONMENTS_PLAN.md, GitHub Free plan). The sections below describe the full design; the `deploy.yml` described in them is intentionally not added. Original drafts: [ops/ci/ci.yml.proposed](../ops/ci/ci.yml.proposed), [release-deploy.yml.proposed](../ops/ci/release-deploy.yml.proposed), [deploy.yml.proposed](../ops/ci/deploy.yml.proposed), [migration-lint.sh](../ops/ci/migration-lint.sh), [ops/deploy/Dockerfile.api](../ops/deploy/Dockerfile.api), [ops/deploy/deploy.sh](../ops/deploy/deploy.sh). Nothing is in `.github/`, so no workflow can run and nothing on the server has changed.
+Status: **superseded for deployment by [RELEASE_AND_ROLLBACK.md](RELEASE_AND_ROLLBACK.md)** (a tag on main, then one command run by the owner on the server). `ci.yml` runs on pull requests and on pushes to develop, staging and main; `release.yml` only checks that a tag is releasable. There is no deploy workflow and no deploy key in GitHub. The design below is kept for its reasoning on migrations and rollback (sections 4 and 5).
 
 ## 1. How deployment works today (inspected on the server, read-only)
 
