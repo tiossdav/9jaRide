@@ -131,7 +131,9 @@ suite('end to end: rider app, driver app and admin portal', () => {
 
     // ---- 6. the driver's debt view and inbox
     expect((await h.http().get('/driver/debt').set(h.auth(driver.token)).expect(200)).body).toMatchObject({ outstandingKobo: expect.any(Number), history: expect.any(Array) });
-    expect((await h.http().get('/me/messages').set(h.auth(driver.token)).expect(200)).body.items[0].title).toBe('Welcome to 9jaRide Pro');
+    // the newest message first: the application was sent after sign-up, so "received" comes before the welcome
+    const titles = (await h.http().get('/me/messages').set(h.auth(driver.token)).expect(200)).body.items.map((m: { title: string }) => m.title);
+    expect(titles).toEqual(['We received your application', 'Welcome to 9jaRide Pro']);
     expect(h.emails.some((m) => m.to === 'tunde@example.com')).toBe(true);
 
     // ---- 7. the admin portal sees all of it

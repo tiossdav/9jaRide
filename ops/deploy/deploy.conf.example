@@ -1,0 +1,15 @@
+# Settings for 9jaride-deploy. Copy to /etc/9jaride/deploy.conf (mode 600). No secrets belong in this file: the database addresses stay in the .env that
+# the compose file already uses; this file only names things.
+
+APP_DIR=/opt/9jaride                        # the git checkout (the tags are fetched here)
+COMPOSE_DIR=/opt/9jaride/deploy/hostinger   # where docker-compose.yml and .env are
+IMAGE_REPO=hostinger-api                    # the image name compose gives the api service (project name + service name)
+HEALTH_URL=http://127.0.0.1:3101/health     # where the API answers on this machine
+# SERVICE=api
+# ENV_FILE=/opt/9jaride/deploy/hostinger/.env
+# COMPOSE_PROJECT_NAME=hostinger            # only if the folder name does not give the right project name
+BACKUP_CMD=/usr/local/sbin/9jaride-neon-dump   # a database backup, run before every deploy (the deploy stops if it fails)
+BACKUP_DIR=/root/db-backups/pre-deploy
+# MIGRATE_URL_VAR=NEON_MIGRATOR_URL         # the NAME of the .env setting that holds the migrator's connection string
+# KEEP_IMAGES=5
+# HEALTH_WINDOW=90

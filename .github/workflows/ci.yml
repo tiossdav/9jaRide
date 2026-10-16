@@ -1,0 +1,146 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [develop, staging, main]
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The promotion path, enforced here because branch protection needs a paid GitHub plan on a private repository:
+  # feature branches go into develop, only develop goes into staging, only staging goes into main. Make this check required if the plan is upgraded.
+  branch-flow:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Pull requests follow develop -> staging -> main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$BASE" in
+            main)    [ "$HEAD_REF" = staging ] || { echo "::error::Only the staging branch may be merged into main (this one is $HEAD_REF)."; exit 1; } ;;
+            staging) [ "$HEAD_REF" = develop ] || { echo "::error::Only the develop branch may be merged into staging (this one is $HEAD_REF)."; exit 1; } ;;
+            *)       echo "$HEAD_REF into $BASE: no restriction" ;;
+          esac
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4            # same major version and image family as production
+        env: { POSTGRES_USER: jaride, POSTGRES_PASSWORD: jaride, POSTGRES_DB: jaride }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U jaride" --health-interval 5s --health-retries 12
+      valkey:
+        image: valkey/valkey:7.2
+        ports: ['6379:6379']
+    env:
+      TEST_DATABASE_URL: postgres://jaride:jaride@127.0.0.1:5432/jaride_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4                 # pin to a commit SHA when adopting
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci
+      - run: npm run build                        # type-checks the whole backend
+      - run: npm run test:unit
+      - name: Integration tests (own database, migrations applied by the real runner)
+        run: npm run test:int
+
+  # The same integration suite with the API running as the restricted role: catches a new query that needs a privilege nobody granted.
+  backend-app-role:
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: jaride }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+      valkey: { image: 'valkey/valkey:7.2', ports: ['6379:6379'] }
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci
+      - name: Create roles, migrate as the migrator, grant, run the suite as the app role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v dbname=jaride -v migrator_pw=ci_mig -v app_pw=ci_app -f db/roles/01_roles.sql
+          DATABASE_URL=postgres://jaride_migrator:ci_mig@127.0.0.1:5432/jaride npx ts-node scripts/migrate.ts
+          PGPASSWORD=ci_mig psql -h 127.0.0.1 -U jaride_migrator -d jaride -v ON_ERROR_STOP=1 -f db/roles/03_app_grants.sql
+          INTEGRATION=1 DATABASE_URL=postgres://jaride_app:ci_app@127.0.0.1:5432/jaride \
+            TEST_OWNER_DATABASE_URL=postgres://jaride_migrator:ci_mig@127.0.0.1:5432/jaride \
+            REDIS_URL=redis://127.0.0.1:6379/1 npx jest --runInBand
+
+  # Rollback safety: the PREVIOUS release's tests must still pass against the NEW schema (expand/contract rule, docs/CI_CD.md section 5).
+  previous-release-compat:
+    if: github.event_name == 'pull_request'
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env: { POSTGRES_USER: jaride, POSTGRES_PASSWORD: jaride, POSTGRES_DB: jaride }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U jaride" --health-interval 5s --health-retries 12
+      valkey: { image: 'valkey/valkey:7.2', ports: ['6379:6379'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: new, fetch-depth: 0 }
+      - name: Check out the last released tag
+        run: |
+          prev=$(git -C new describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          [ -n "$prev" ] || { echo "no release tag yet: skipping"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
+          git -C new worktree add ../old "$prev"
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with: { node-version: 20 }
+      - name: Old code, new schema
+        if: env.SKIP != '1'
+        run: |
+          cd new/backend && npm ci && DATABASE_URL=postgres://jaride:jaride@127.0.0.1:5432/jaride_test npx ts-node scripts/migrate.ts   # NEW migrations
+          cd ../../old/backend && npm ci
+          TEST_DATABASE_URL=postgres://jaride:jaride@127.0.0.1:5432/jaride_test TEST_REDIS_URL=redis://127.0.0.1:6379/1 \
+            INTEGRATION=1 DATABASE_URL=postgres://jaride:jaride@127.0.0.1:5432/jaride_test REDIS_URL=redis://127.0.0.1:6379/1 npx jest --runInBand   # OLD tests and code
+
+  migration-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Destructive statements need an explicit contract marker
+        run: bash ops/ci/migration-lint.sh "origin/${{ github.base_ref || 'main' }}"
+
+  admin:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: admin } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: admin/package-lock.json }
+      - run: npm ci && npm run build
+
+  secrets-scan:
+    runs-on: ubuntu-24.04
+    permissions:                                 # the scan lists the pull request's commits
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2        # pin by SHA when adopting; blocks committed keys (the Mapbox token incident)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
