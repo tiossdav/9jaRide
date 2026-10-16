@@ -3,8 +3,10 @@ import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import { configureApp } from "./app.setup";
+import { assertEnvironmentSafe } from "./common/environment.guard";
 
 async function bootstrap() {
+  assertEnvironmentSafe(); // a staging service pointed at the wrong database or a live payment key stops here
   // rawBody keeps the exact bytes of each request: the Paystack webhook signature is computed over them.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
