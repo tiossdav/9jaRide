@@ -1,3 +1,4 @@
+-- contract: approved the two CHECK constraints below are dropped and re-created with MORE allowed values only (one extra ledger kind, one extra setting key), so the previous release keeps working and can still be rolled back to
 -- "My Car — Payment in Progress": a driver who owns the car they drive but is still paying for it agrees to set aside a percentage of
 -- what they earn toward the balance they still owe. The money is NOT the driver's spendable wallet and is NOT revenue: it sits in its
 -- own ledger account per driver (vehicle_savings:<driver id>), taken from the driver's share of each trip by the same once-per-trip

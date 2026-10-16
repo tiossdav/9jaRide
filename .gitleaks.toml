@@ -1,0 +1,11 @@
+# Extends gitleaks' default rules. Only the throwaway values below are allowed: the local development database login documented in the
+# runbooks and the fixed password of the rehearsal-only staff account. Anything else that looks like a secret still fails the scan.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "documented throwaway development values"
+regexes = [
+  '''postgres(ql)?://jaride:jaride@''',
+  '''rehearsal-pass-12345''',
+]
