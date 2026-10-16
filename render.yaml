@@ -44,6 +44,12 @@ services:
         generateValue: true
       - key: TRUST_PROXY
         value: "1"
+      # This Render service is the STAGING environment. These two make the API refuse to start against any database that is not Render's own,
+      # with a production database setting present, or with a live payment key (backend/src/common/environment.guard.ts).
+      - key: APP_ENV
+        value: staging
+      - key: STAGING_DB_HOSTS
+        value: "dpg-*,*.render.com"
       - key: FILE_STORAGE          # uploaded documents and photos are kept in the database (no disk needed)
         value: db
       # TEMPORARY, for testing only: every sign-in code is 0000. Remove both lines (or set OTP_MODE=live) once an SMS
