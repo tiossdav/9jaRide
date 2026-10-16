@@ -1,8 +1,10 @@
 name: ci
 on:
   pull_request:
+  # Only develop is tested on push. staging and main are fast-forwarded to a develop commit that has ALREADY passed (see promote.yml), and GitHub keeps check
+  # results per commit, so running the same tests again there would only cost minutes.
   push:
-    branches: [develop, staging, main]
+    branches: [develop]
 permissions:
   contents: read
 
@@ -57,7 +59,6 @@ jobs:
 
   # The same integration suite with the API running as the restricted role: catches a new query that needs a privilege nobody granted.
   backend-app-role:
-    needs: backend
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -87,7 +88,6 @@ jobs:
   # Rollback safety: the PREVIOUS release's tests must still pass against the NEW schema (expand/contract rule, docs/CI_CD.md section 5).
   previous-release-compat:
     if: github.event_name == 'pull_request'
-    needs: backend
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
