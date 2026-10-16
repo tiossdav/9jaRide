@@ -92,7 +92,44 @@ public final class DriverApi: @unchecked Sendable {
         ]
         if !f.ownerName.isEmpty { body["owner"] = ["name": .string(f.ownerName), "phone": .string(f.ownerPhone)]; body["deductionBps"] = .number(Double(f.deductionBps)) }
         if f.owedKobo > 0 { body["payment"] = ["outstandingKobo": .number(Double(f.owedKobo))]; body["deductionBps"] = .number(Double(f.deductionBps)) }
+        if let ag = f.agreement {
+            var a: [String: JSON] = ["accepted": .bool(true)]
+            if ag.fullyPaid { a["fullyPaid"] = .bool(true) }
+            if let b = ag.business {
+                var biz: [String: JSON] = ["name": .string(b.name), "dailyAmountKobo": .number(Double(b.dailyKobo)), "deadline": .string(b.deadline)]
+                if !b.plate.isEmpty { biz["plate"] = .string(b.plate) }
+                if !b.model.isEmpty { biz["model"] = .string(b.model) }
+                if !b.other.isEmpty { biz["otherObligations"] = .string(b.other) }
+                var share: [String: JSON] = ["applies": .bool(b.revenueApplies)]
+                if b.revenueApplies {
+                    if let p = b.revenuePercent { share["percent"] = .number(p) }
+                    if !b.revenueTerms.isEmpty { share["terms"] = .string(b.revenueTerms) }
+                }
+                biz["revenueShare"] = .object(share)
+                a["business"] = .object(biz)
+            }
+            body["agreement"] = .object(a)
+        }
         try await client.call("POST", "/driver/application", body: .object(body), auth: true)
+    }
+
+    // MARK: the email address is proved with a code before the application can go on
+
+    /// The address this account has already proved, or nil.
+    public func emailStatus() async throws -> String? {
+        let o = try await client.call("GET", "/driver/email", auth: true)
+        return o["verifiedEmail"]?.string
+    }
+
+    public func sendEmailCode(_ email: String) async throws -> EmailCodeInfo {
+        let o = try await client.call("POST", "/driver/email/code", body: ["email": .string(email)], auth: true)
+        return EmailCodeInfo(alreadyVerified: o["alreadyVerified"]?.bool ?? false, expiresInSeconds: o["expiresInSeconds"]?.int ?? 300, resendAfterSeconds: o["resendAfterSeconds"]?.int ?? 60, codeLength: o["codeLength"]?.int ?? 6)
+    }
+
+    /// Returns the address the server confirmed.
+    public func verifyEmailCode(_ email: String, code: String) async throws -> String {
+        let o = try await client.call("POST", "/driver/email/verify", body: ["email": .string(email), "code": .string(code)], auth: true)
+        return o["email"]?.string ?? email
     }
 
     /// The driver as the platform holds them: sign-up details, onboarding answers, the vehicle, rating and payment plan.

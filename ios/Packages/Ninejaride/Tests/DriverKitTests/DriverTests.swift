@@ -397,7 +397,10 @@ final class DriverViewModelTests: XCTestCase {
         vm.form.address = "14 Allen Avenue, Ikeja"; XCTAssertEqual(vm.applyProblem(), "Your NIN is 11 digits.")
         vm.form.nin = "12345678901"; XCTAssertEqual(vm.applyProblem(), "Enter your LASDRI number.")
         vm.form.lassdri = "LAS123"; XCTAssertEqual(vm.applyProblem(), "Enter a valid email address.")
-        vm.form.email = "ada@example.com"; XCTAssertEqual(vm.applyProblem(), "Add your photo. Riders and our team need to recognise you.")
+        vm.form.email = "ada@example.com"; XCTAssertEqual(vm.applyProblem(), "Verify your email address with the code we send to it.")
+        vm.emailVerified = "Ada@Example.com"; XCTAssertEqual(vm.applyProblem(), "Add your photo. Riders and our team need to recognise you.")
+        vm.form.email = "other@example.com"; XCTAssertEqual(vm.applyProblem(), "Verify your email address with the code we send to it.") // a changed address needs a fresh code
+        vm.form.email = "ada@example.com"
         vm.form.uploads["selfie"] = "file-1"; XCTAssertNil(vm.applyProblem())
         vm.applyStep = 2
         XCTAssertEqual(vm.applyProblem(), "Enter your next of kin's full name.")
@@ -427,8 +430,30 @@ final class DriverViewModelTests: XCTestCase {
         vm.form.owedText = "2000000"; vm.form.sharePercent = "95"
         XCTAssertEqual(vm.applyProblem(), "Choose what share of your earnings to set aside, between 1% and 90%.")
         vm.form.sharePercent = "20"
+        XCTAssertEqual(vm.applyProblem(), "Read the terms and tick the box to accept them.") // never accepted for the driver
+        vm.form.agreedSig = AgreementRules.sig(vm.form)
         XCTAssertNil(vm.applyProblem())
+        vm.form.sharePercent = "25"; XCTAssertEqual(vm.applyProblem(), "Read the terms and tick the box to accept them.") // the terms changed: accept afresh
+        vm.form.sharePercent = "20"
         XCTAssertEqual(vm.neededDocuments(), ["drivers_licence", "lassdri", "vehicle_photo", "insurance"]) // a car the driver brings: same papers as a fully paid one
+    }
+
+    func testVehicleAgreementsAreAcceptedByTheDriverOnly() {
+        var f = ApplicationFields(); f.arrangementCode = "own"
+        XCTAssertEqual(AgreementRules.problem(f), "Confirm that your car is fully paid for.")
+        f.agreedSig = AgreementRules.sig(f); XCTAssertNil(AgreementRules.problem(f))
+        f.arrangementCode = "business_vehicle"; f.agreedSig = ""
+        XCTAssertEqual(AgreementRules.problem(f), "Enter the name of the business or fleet owner.")
+        f.bizName = "Lagos Fleet Ltd"; f.bizDaily = "15000"; f.bizDeadline = "18:00"
+        XCTAssertEqual(AgreementRules.problem(f), "Say whether the business takes a separate revenue share.") // never preselected
+        f.revApplies = "yes"; XCTAssertEqual(AgreementRules.problem(f), "Say what the business revenue share is: a percentage, or its terms.")
+        f.revPercent = "95"; XCTAssertEqual(AgreementRules.problem(f), "The revenue share must be between 0.01% and 90%.")
+        f.revPercent = "10"; XCTAssertEqual(AgreementRules.problem(f), "Read the terms and tick the box to accept them.")
+        f.agreedSig = AgreementRules.sig(f); XCTAssertNil(AgreementRules.problem(f))
+        f.bizDaily = "20000"; XCTAssertFalse(AgreementRules.accepted(f)) // a figure changed after ticking
+        XCTAssertEqual(AgreementRules.kobo("15,000"), 1_500_000)
+        XCTAssertEqual(AgreementRules.timeInput("1830"), "18:30")
+        f.arrangementCode = "platform_plan"; XCTAssertNil(AgreementRules.problem(f))
     }
 
     func testTheDocumentsStepAsksForWhatTheArrangementNeeds() async {

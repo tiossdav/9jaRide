@@ -77,7 +77,7 @@ struct ApplyScreen: View {
     @ViewBuilder private var arrangementStep: some View {
         Txt("Pick the one that fits you.", 13.5, 500, color: C.muted)
         if vm.arrangements.isEmpty { Txt("Could not load the options. Check your connection and go back to try again.", 13, 600, color: C.red) }
-        ForEach(vm.arrangements) { a in ChoiceCard(a.name, detail: a.description, selected: vm.form.arrangementCode == a.code) { vm.form.arrangementCode = a.code; vm.saveDraft() } }
+        ForEach(vm.arrangements) { a in ChoiceCard(a.name, detail: a.description, selected: vm.form.arrangementCode == a.code) { vm.form.arrangementCode = a.code; vm.form.agreedSig = ""; vm.saveDraft() } }
     }
 
     // 1
@@ -96,6 +96,7 @@ struct ApplyScreen: View {
             vm.checkIdentifier(field: "lassdri", kind: "lassdri", value: vm.form.lassdri, ready: vm.form.lassdri.trimmingCharacters(in: .whitespaces).count >= 4); vm.saveDraft()
         }), placeholder: "Your LASDRI card number", capitalization: .characters, error: vm.fieldErrors["lassdri"])
         InputField("Email address", text: Binding(get: { vm.form.email }, set: { vm.form.email = $0.trimmingCharacters(in: .whitespaces); vm.applyError = nil; vm.saveDraft() }), placeholder: "you@example.com", keyboard: .emailAddress, capitalization: .never)
+        EmailProofBox(vm: vm).task { vm.loadEmailStatus() }
         driverPhoto
         Txt("HOW SHOULD WE REACH YOU ABOUT YOUR APPLICATION?", 11, 500, color: C.muted, spacing: 1)
         HStack(spacing: 8) {
@@ -146,6 +147,7 @@ struct ApplyScreen: View {
             InputField("Share of your earnings toward the car (%)", text: Binding(get: { vm.form.sharePercent }, set: { vm.form.sharePercent = String($0.filter { $0.isNumber || $0 == "." }.prefix(5)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 20", keyboard: .decimalPad)
             Txt("This share comes off each trip you earn and goes to the owner, like a regular repayment. You can change it later.", 12, 500, color: C.muted)
         }
+        AgreementBox(vm: vm)
     }
 
     // photo on step 1
@@ -184,7 +186,7 @@ struct ApplyScreen: View {
                         vm.checkIdentifier(field: "licenceNumber", kind: "drivers_licence", value: vm.form.licenceNumber, ready: vm.form.licenceNumber.trimmingCharacters(in: .whitespaces).count >= 4); vm.saveDraft()
                     }), placeholder: "ABC12345AA01", capitalization: .characters, error: vm.fieldErrors["licenceNumber"]).padding(.top, 8)
                     DateField("Expiry date", text: edit($vm.form.licenceExpiry), range: future).padding(.top, 8)
-                case "lassdri": Txt("Both sides of your LASDRI card.", 12.5, 500, color: C.muted).padding(.top, 8)
+                case "lassdri": Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "vehicle_photo": Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "insurance":
                     Txt("Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, up to 8 MB). The expiry date must be in the future.", 12.5, 500, color: C.muted).padding(.top, 8)

@@ -56,9 +56,10 @@ suite('end to end: rider app, driver app and admin portal', () => {
 
     // ---- 2. the driver signs up, applies with insurance, staff approve, the driver agrees to the audio notice and goes online
     const driver = await signUp('driver', 'Tunde Bello');
+    await h.verifyEmail(driver.token, 'tunde@example.com');
     const application = {
       arrangement: 'own', vehicle: { category: 'comfort', make: 'Toyota', colour: 'Black', plate: uniquePlate() },
-      personal: { ...h.personal(), email: 'tunde@example.com' }, documents: await h.ownerDocs(driver.token),
+      agreement: h.agreement('own'), personal: { ...h.personal(), email: 'tunde@example.com' }, documents: await h.ownerDocs(driver.token),
     };
     expect(application.documents.map((d: { kind: string }) => d.kind)).toContain('insurance');
     const sub = (await h.http().post('/driver/application').set(h.auth(driver.token)).send(application).expect(200)).body;

@@ -304,7 +304,23 @@ public struct ApplicationForm: Sendable {
     public var documents: [ServerDoc]
     public var deductionBps = 0
     public var owedKobo: Kobo = 0
+    /// What the driver accepted about the vehicle, or nil for an arrangement that has no agreement.
+    public var agreement: ServerAgreement? = nil
 }
+
+/// The business vehicle terms the driver acknowledged. The revenue share is kept apart from the daily payment on purpose.
+public struct ServerBusinessTerms: Sendable {
+    public var name: String, plate: String, model: String, dailyKobo: Kobo, deadline: String, other: String
+    public var revenueApplies: Bool, revenuePercent: Double?, revenueTerms: String
+}
+
+public struct ServerAgreement: Sendable {
+    public var fullyPaid = false
+    public var business: ServerBusinessTerms? = nil
+}
+
+/// What the server said after sending an email code. The code itself is never in the answer.
+public struct EmailCodeInfo: Sendable { public var alreadyVerified: Bool; public var expiresInSeconds: Int; public var resendAfterSeconds: Int; public var codeLength: Int }
 
 /// The settlement page: where the driver is paid, and how the vehicle is paid for.
 public struct ServerSettlement: Equatable, Sendable {

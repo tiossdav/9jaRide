@@ -7,6 +7,8 @@ import { suspendedKey } from '../auth/auth.guard';
 import { ACCESS_TOKEN_SECONDS } from '../auth/auth.types';
 import { normalisePhone } from '../auth/phone';
 import { TokensService } from '../auth/tokens.service';
+import { EmailVerificationService } from '../auth/email-verification.service';
+import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { normalisePlate, parsePlate } from '../common/plate';
 import { IdentifierKind, claimIdentifiers, identifierAvailable } from '../common/identifiers';
@@ -70,6 +72,8 @@ export interface ApplicationInput {
   deductionBps?: number;
   /** My Car, Payment in Progress: what the driver says they still owe on the car, in kobo. The share they ask for is deductionBps. */
   payment?: { outstandingKobo: number };
+  /** What the driver accepted about the vehicle: see ./agreement.ts. */
+  agreement?: AgreementInput;
   personal: Personal;
   documents: { kind: DocumentKind; number?: string; fileId: string; expiresOn?: string }[];
 }
@@ -92,6 +96,7 @@ export class DriverApplicationsService {
     private readonly nin: NinService,
     private readonly fleet: FleetService,
     private readonly savings: VehicleSavingsService,
+    private readonly emailProof: EmailVerificationService,
     @Optional() private readonly push?: PushService,
     @Optional() private readonly messages?: MessagesService,
   ) {}
@@ -141,6 +146,15 @@ export class DriverApplicationsService {
     const p = input.personal;
     const email = p.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new BadRequestException('enter a valid email address');
+    // The address must have been proved with a code sent to it. This is the check that counts: the app only mirrors it.
+    if (!(await this.emailProof.isVerified(driverId, email))) throw new BadRequestException({ code: 'email_not_verified', message: 'verify your email address with the code we send to it before you continue' });
+    // The vehicle agreement the driver accepted (validated for the arrangement they chose; null when it has none)
+    // A driver fixing only a document after staff asked for changes is not asked to accept the same terms again: what they accepted before is kept
+    // when nothing it depends on has changed. Anything new or changed must be accepted afresh.
+    const before = (await this.pool.query(`SELECT agreement, agreement_accepted_at, agreement_confirmed_at, agreement_confirmed_by, deduction_bps, payment_outstanding_kobo FROM driver_applications WHERE driver_id = $1 AND status = 'CHANGES_REQUESTED'`, [driverId])).rows[0];
+    const keep = !input.agreement && before?.agreement?.arrangement === arr.code && before.agreement.version === AGREEMENT_VERSION
+      && (arr.code !== 'own_payment_plan' || (before.deduction_bps === input.deductionBps && Number(before.payment_outstanding_kobo) === owedKobo));
+    const agreement = keep ? before.agreement : buildAgreement(arr.code, input.agreement, { deductionBps: input.deductionBps, outstandingKobo: owedKobo });
     if (!/^\d{11}$/.test(p.nin.trim())) throw new BadRequestException('the NIN is 11 digits');
     if (p.lassdri.trim().length < 4) throw new BadRequestException('enter your LASDRI number');
     if (p.address.trim().length < 5) throw new BadRequestException('enter your home address');
@@ -220,6 +234,11 @@ export class DriverApplicationsService {
         );
         id = created.rows[0].id;
       }
+      await client.query(
+        `UPDATE driver_applications SET email_verified_at = now(), agreement = $2, agreement_accepted_at = CASE WHEN $2::jsonb IS NULL THEN NULL WHEN $3::boolean THEN $4::timestamptz ELSE now() END,
+                agreement_confirmed_at = CASE WHEN $3::boolean THEN $5::timestamptz ELSE NULL END, agreement_confirmed_by = CASE WHEN $3::boolean THEN $6::uuid ELSE NULL END WHERE id = $1`,
+        [id, agreement ? JSON.stringify(agreement) : null, keep, before?.agreement_accepted_at ?? null, before?.agreement_confirmed_at ?? null, before?.agreement_confirmed_by ?? null],
+      );
       for (const d of input.documents) {
         await client.query(
           `INSERT INTO application_documents (application_id, kind, file_ref, number, file_id, expires_on) VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -274,6 +293,9 @@ export class DriverApplicationsService {
       owner: r.owner_name ? { name: r.owner_name, phone: r.owner_phone } : null,
       deductionBps: r.deduction_bps,
       payment: r.payment_outstanding_kobo != null ? { outstandingKobo: Number(r.payment_outstanding_kobo), requestedBps: r.deduction_bps } : null,
+      emailVerifiedAt: r.email_verified_at ?? null,
+      // the terms the driver accepted, exactly as shown to them, with when, and who on our side confirmed them
+      agreement: r.agreement ? { ...r.agreement, acceptedAt: r.agreement_accepted_at, confirmedAt: r.agreement_confirmed_at ?? null, confirmedBy: r.agreement_confirmed_by ?? null } : null,
       vehicle: { category: r.vehicle_category, make: r.vehicle_make, colour: r.vehicle_colour, plate: r.vehicle_plate },
       approvedCategory: r.approved_category,
       ninCheck: { status: r.nin_status, reason: r.nin_reason },
@@ -377,7 +399,8 @@ export class DriverApplicationsService {
       // approve first (the database refuses unless the category is confirmed), then create the vehicle from it
       await client.query(
         `UPDATE driver_applications SET status = 'APPROVED', approved_category = $2, category_confirmed_by = $3, category_confirmed_at = now(),
-                reviewed_by = $3, reviewed_at = now(), updated_at = now() WHERE id = $1`,
+                reviewed_by = $3, reviewed_at = now(), updated_at = now(),
+                agreement_confirmed_at = CASE WHEN agreement IS NULL THEN NULL ELSE now() END, agreement_confirmed_by = CASE WHEN agreement IS NULL THEN NULL ELSE $3::uuid END WHERE id = $1`,
         [id, category, staffId],
       );
       // the photo they sent becomes their profile picture, seen by riders, staff and the business

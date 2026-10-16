@@ -4,6 +4,8 @@ import { MessagesModule } from '../messages/messages.module';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
+import { EmailVerificationController } from './email-verification.controller';
+import { EmailVerificationService } from './email-verification.service';
 import { OTP_SENDER, OtpSender, otpTestMode } from './auth.types';
 import { OtpService } from './otp.service';
 import { TermiiOtpSender, termiiConfigFromEnv } from './termii.sender';
@@ -27,14 +29,15 @@ const otpSender: OtpSender = termii
 
 @Module({
   imports: [MessagesModule],
-  controllers: [AuthController],
+  controllers: [AuthController, EmailVerificationController],
   providers: [
     AuthService,
     OtpService,
+    EmailVerificationService,
     TokensService,
     { provide: OTP_SENDER, useValue: otpSender },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [AuthService, TokensService],
+  exports: [AuthService, TokensService, EmailVerificationService],
 })
 export class AuthModule {}

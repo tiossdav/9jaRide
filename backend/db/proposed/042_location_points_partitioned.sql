@@ -147,4 +147,4 @@ BEGIN
   IF a <> b THEN RAISE EXCEPTION 'location points copy mismatch: % in the old table, % in the new one', a, b; END IF;
 END $$;
 -- Any error above rolls the whole migration back (the runner wraps each file in one transaction): the old table is untouched.
--- The legacy table stays until 042_drop_legacy_location_points.sql, applied only after a release has run cleanly on the new one.
+-- The legacy table stays until 043_drop_legacy_location_points.sql, applied only after a release has run cleanly on the new one.

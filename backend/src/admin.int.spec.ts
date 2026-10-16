@@ -18,7 +18,7 @@ suite('admin essentials', () => {
 
   const application = async (token: string, over: object = {}) => ({
     vehicle: { category: 'comfort', make: 'Toyota', colour: 'Black', plate: plate() },
-    personal: h.personal(),
+    agreement: h.agreement('own'), personal: h.personal(),
     documents: await h.ownerDocs(token),
     ...over,
   });

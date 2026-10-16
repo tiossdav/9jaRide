@@ -18,6 +18,7 @@ DECLARE
   rights constant text[][] := ARRAY[
     ['app_config','SIU'], ['application_documents','SID'], ['asset_types','SIU'], ['auth_sessions','SIU'], ['businesses','SI'],
     ['driver_applications','SIU'], ['driver_identifiers','SID'], ['driver_location_points','SI'], ['driver_recording_consents','SIU'],
+    ['email_verifications','SIU'], ['verified_emails','SIU'],
     ['exception_resolutions','SI'], ['fare_quotes','SI'], ['file_blobs','SI'], ['fleet_vehicle_images','SID'], ['fleet_vehicles','SIU'],
     ['home_cards','SIUD'], ['ledger_accounts','SIU'], ['ledger_adjustments','SIU'], ['ledger_balances','S'], ['ledger_entries','SI'],
     ['ledger_transactions','SI'], ['message_deliveries','SIU'], ['otp_challenges','SIU'], ['payment_intents','SIU'],

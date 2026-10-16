@@ -274,6 +274,60 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var sharePercent by mutableStateOf("20")
     /** "Payment in progress": what the driver still owes on the car, in naira as typed. */
     var owedText by mutableStateOf("")
+
+    // the vehicle agreement the driver accepts while applying (see AgreementRules)
+    var agreedSig by mutableStateOf("")
+    var bizName by mutableStateOf(""); var bizPlate by mutableStateOf(""); var bizModel by mutableStateOf(""); var bizDaily by mutableStateOf("")
+    var bizDeadline by mutableStateOf(""); var bizOther by mutableStateOf(""); var revApplies by mutableStateOf(""); var revPercent by mutableStateOf(""); var revTerms by mutableStateOf("")
+    fun agreementFields() = AgreementFields(arrangementCode, owedText, sharePercent, bizName, bizPlate, bizModel, bizDaily, bizDeadline, bizOther, revApplies, revPercent, revTerms)
+
+    // the email address is proved with a code sent to it, on the personal details step
+    /** The address the server confirmed. The email counts as verified only while it is exactly this. */
+    var emailVerified by mutableStateOf("")
+    var emailProofCode by mutableStateOf(""); var emailProofSentTo by mutableStateOf(""); var emailProofLength by mutableStateOf(6)
+    var emailProofSending by mutableStateOf(false); var emailProofBusy by mutableStateOf(false); var emailProofWait by mutableStateOf(0)
+    var emailProofMessage by mutableStateOf<String?>(null); var emailProofIsError by mutableStateOf(false)
+    val emailLooksValid get() = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$").matches(email.trim())
+    val emailIsVerified get() = emailVerified.isNotEmpty() && emailVerified.equals(email.trim(), ignoreCase = true)
+    private var emailWaitJob: Job? = null
+
+    /** Asks the server whether this driver has already proved an address (a driver who comes back to the form). */
+    fun loadEmailStatus() { viewModelScope.launch { runCatching { api.emailStatus() }.getOrNull()?.let { emailVerified = it } } }
+
+    private fun startEmailWait(seconds: Int) {
+        emailWaitJob?.cancel(); emailProofWait = seconds
+        if (seconds <= 0) return
+        emailWaitJob = viewModelScope.launch { while (emailProofWait > 0) { delay(1000); emailProofWait-- } }
+    }
+
+    fun sendEmailProof() {
+        val address = email.trim().lowercase()
+        viewModelScope.launch {
+            emailProofSending = true; emailProofMessage = null
+            try {
+                val r = api.sendEmailCode(address)
+                if (r.alreadyVerified) { emailVerified = address; return@launch }
+                emailProofSentTo = address; emailProofCode = ""; emailProofLength = r.codeLength
+                emailProofIsError = false; emailProofMessage = "We sent a code to $address. It works for ${maxOf(1, r.expiresInSeconds / 60)} minutes."
+                startEmailWait(r.resendAfterSeconds)
+            } catch (e: ApiException) {
+                emailProofIsError = true; emailProofMessage = if (e.status == 0) "No connection. Check your network and try again." else e.message
+            } finally { emailProofSending = false }
+        }
+    }
+
+    fun verifyEmailProof() {
+        val address = email.trim().lowercase()
+        viewModelScope.launch {
+            emailProofBusy = true; emailProofMessage = null
+            try {
+                emailVerified = api.verifyEmailCode(address, emailProofCode.trim())
+                emailProofSentTo = ""; emailProofCode = ""
+            } catch (e: ApiException) {
+                emailProofIsError = true; emailProofMessage = if (e.status == 0) "No connection. Check your network and try again." else e.message
+            } finally { emailProofBusy = false }
+        }
+    }
     private fun owedKobo(): Long = Math.round((owedText.toDoubleOrNull() ?: 0.0) * 100)
 
     // documents: the numbers and dates typed in, and the id of the photo uploaded for each
@@ -331,6 +385,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         "arrangement" to arrangementCode, "category" to vehicleCategory, "email" to email, "contact" to contactPreference, "dob" to dateOfBirth,
         "nin" to nin, "lassdri" to lassdri, "address" to address, "kinName" to kinName, "kinPhone" to kinPhone, "kinRel" to kinRelationship,
         "kinAddress" to kinAddress, "plate" to plate, "make" to make, "colour" to colour, "ownerName" to ownerName, "ownerPhone" to ownerPhone,
+        "agreed" to agreedSig, "bizName" to bizName, "bizPlate" to bizPlate, "bizModel" to bizModel, "bizDaily" to bizDaily, "bizDeadline" to bizDeadline, "bizOther" to bizOther,
+        "revApplies" to revApplies, "revPercent" to revPercent, "revTerms" to revTerms,
         "share" to sharePercent, "owed" to owedText, "licence" to licenceNumber, "licenceExp" to licenceExpiry, "insurance" to insuranceNumber, "insuranceExp" to insuranceExpiry,
         "step" to applyStep.toString(), "uploads" to uploads.entries.joinToString(",") { it.key + "=" + it.value },
     )
@@ -349,6 +405,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         dateOfBirth = g("dob"); nin = g("nin"); lassdri = g("lassdri"); address = g("address"); kinName = g("kinName"); kinPhone = g("kinPhone")
         kinRelationship = g("kinRel"); kinAddress = g("kinAddress"); plate = g("plate"); make = g("make"); colour = g("colour"); ownerName = g("ownerName")
         ownerPhone = g("ownerPhone"); sharePercent = g("share").ifEmpty { "20" }; owedText = g("owed"); licenceNumber = g("licence"); licenceExpiry = g("licenceExp"); insuranceNumber = g("insurance"); insuranceExpiry = g("insuranceExp")
+        agreedSig = g("agreed"); bizName = g("bizName"); bizPlate = g("bizPlate"); bizModel = g("bizModel"); bizDaily = g("bizDaily"); bizDeadline = g("bizDeadline"); bizOther = g("bizOther")
+        revApplies = g("revApplies"); revPercent = g("revPercent"); revTerms = g("revTerms")
         uploads.clear(); g("uploads").split(",").filter { it.contains("=") }.forEach { uploads[it.substringBefore("=")] = it.substringAfter("=") }
         applyStep = g("step").toIntOrNull() ?: 0
         return true
@@ -506,6 +564,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 nin.filter { it.isDigit() }.length != 11 -> "Your NIN is 11 digits."
                 lassdri.trim().length < 4 -> "Enter your LASDRI number."
                 !emailOk -> "Enter a valid email address."
+                !emailIsVerified -> "Verify your email address with the code we send to it."
                 uploads["selfie"] == null -> "Add your photo. Riders and our team need to recognise you."
                 else -> null
             }
@@ -523,7 +582,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 a.asksForOwner && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings goes toward the car, between 1% and 90%."
                 a.asksForPaymentDetails && owedKobo() < 100 -> "Enter how much you still owe on the vehicle."
                 a.asksForPaymentDetails && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings to set aside, between 1% and 90%."
-                else -> null
+                else -> AgreementRules.problem(agreementFields(), agreedSig)
             }
             else -> when {
                 licenceNumber.trim().length < 4 -> "Enter your driver's licence number."
@@ -628,6 +687,21 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         return out.toByteArray()
     }
 
+    /** What the driver accepted, only if they ticked for the terms as they now stand. */
+    private fun agreement(): com.ninejaride.driver.data.ServerAgreement? {
+        val f = agreementFields()
+        if (!AgreementRules.accepted(f, agreedSig)) return null
+        return when (AgreementRules.kind(f.arrangement)) {
+            AgreementKind.FullyPaid -> com.ninejaride.driver.data.ServerAgreement(fullyPaid = true)
+            AgreementKind.PaymentPlan -> com.ninejaride.driver.data.ServerAgreement()
+            AgreementKind.Business -> com.ninejaride.driver.data.ServerAgreement(business = com.ninejaride.driver.data.ServerBusinessTerms(
+                bizName.trim(), bizPlate.filter { it.isLetterOrDigit() }.uppercase(), bizModel.trim(), AgreementRules.kobo(bizDaily), bizDeadline, bizOther.trim(),
+                revApplies == "yes", revPercent.toDoubleOrNull(), revTerms.trim(),
+            ))
+            AgreementKind.None -> null
+        }
+    }
+
     private fun submitApplication() {
         val a = chosen ?: return
         fun doc(kind: String, number: String? = null, expires: String? = null) = ServerDoc(kind, number?.trim()?.takeIf { it.isNotEmpty() }, uploads[kind], expires?.let { dateOrNull(it) })
@@ -645,6 +719,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             kinName.trim(), "+234" + kinPhone.filter { it.isDigit() }.drop(1), kinRelationship.trim(), kinAddress.trim(), docs,
             if (a.asksForOwner || a.asksForPaymentDetails) Math.round((sharePercent.toDoubleOrNull() ?: 0.0) * 100).toInt() else 0,
             if (a.asksForPaymentDetails) owedKobo() else 0,
+            agreement(),
         )
         viewModelScope.launch {
             if (loading.isBusy) return@launch

@@ -56,6 +56,18 @@ public struct ApplicationFields: Codable, Equatable, Sendable {
     public var licenceExpiry = ""
     public var insuranceNumber = ""
     public var insuranceExpiry = ""
+    /// The terms the driver ticked "I accept" for (see AgreementRules). Empty until they tick; cleared the moment a figure changes.
+    public var agreedSig = ""
+    public var bizName = ""
+    public var bizPlate = ""
+    public var bizModel = ""
+    public var bizDaily = ""
+    public var bizDeadline = ""
+    public var bizOther = ""
+    /// "", "yes" or "no". Never preselected.
+    public var revApplies = ""
+    public var revPercent = ""
+    public var revTerms = ""
     /// document kind -> uploaded file id
     public var uploads: [String: String] = [:]
     public var step = 0
@@ -172,6 +184,18 @@ public final class DriverViewModel {
     public var arrangements: [Arrangement] = []
     public var applyStep = 0
     public var applying = false
+    // the email address is proved with a code sent to it, on the personal details step
+    /// The address the server confirmed. The email counts as verified only while it is exactly this.
+    public var emailVerified = ""
+    public var emailProofCode = ""
+    public var emailProofSentTo = ""
+    public var emailProofLength = 6
+    public var emailProofSending = false
+    public var emailProofBusy = false
+    public var emailProofWait = 0
+    public var emailProofMessage: String?
+    public var emailProofIsError = false
+    var emailWaitTask: Task<Void, Never>?
     public var applyError: String?
     public var form = ApplicationFields()
     /// What is wrong with a single field ("nin", "lassdri", "plate", "licenceNumber"), shown right under it. Cleared when the person edits that field.

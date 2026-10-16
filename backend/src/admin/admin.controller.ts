@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsDefined, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
+  ArrayMaxSize, IsDefined, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested, IsBoolean, IsNumber,
 } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
@@ -102,7 +102,30 @@ class PersonalDto {
   @IsDefined() @ValidateNested() @Type(() => NextOfKinDto) nextOfKin!: NextOfKinDto;
 }
 
+class BusinessRevenueShareDto {
+  @IsOptional() @IsBoolean() applies?: boolean;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) percent?: number;
+  @IsOptional() @IsString() @MaxLength(500) terms?: string;
+}
+
+class BusinessTermsDto {
+  @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(20) plate?: string;
+  @IsOptional() @IsString() @MaxLength(80) model?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) dailyAmountKobo?: number;
+  @IsOptional() @IsString() @MaxLength(5) deadline?: string;
+  @IsOptional() @IsString() @MaxLength(500) otherObligations?: string;
+  @IsOptional() @ValidateNested() @Type(() => BusinessRevenueShareDto) revenueShare?: BusinessRevenueShareDto;
+}
+
+class AgreementDto {
+  @IsOptional() @IsBoolean() accepted?: boolean;
+  @IsOptional() @IsBoolean() fullyPaid?: boolean;
+  @IsOptional() @ValidateNested() @Type(() => BusinessTermsDto) business?: BusinessTermsDto;
+}
+
 class ApplicationDto {
+  @IsOptional() @ValidateNested() @Type(() => AgreementDto) agreement?: AgreementDto;
   @IsOptional() @IsString() @MaxLength(30) arrangement?: string;
   @IsOptional() @IsInt() @Min(100) @Max(9000) deductionBps?: number;
   @IsOptional() @ValidateNested() @Type(() => PaymentDto) payment?: PaymentDto;

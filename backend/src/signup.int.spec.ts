@@ -117,7 +117,7 @@ suite('sign-up with the temporary code', () => {
   describe('driver onboarding by arrangement', () => {
     /** The documents a platform-plan driver shows: who they are, no vehicle papers. */
     const personDocs = async (token: string) => (await h.ownerDocs(token)).filter((d) => ['selfie', 'drivers_licence', 'nin', 'lassdri'].includes(d.kind));
-    const base = async (token: string, over: object = {}) => ({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, personal: h.personal(), documents: await personDocs(token), ...over });
+    const base = async (token: string, over: object = {}) => ({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, agreement: h.agreement((over as any).arrangement ?? 'business_vehicle'), personal: h.personal(), documents: await personDocs(token), ...over });
 
     it('takes proof uploads, keeps them private, and lets staff look at them', async () => {
       const driver = await h.login('driver');
@@ -193,7 +193,7 @@ suite('sign-up with the temporary code', () => {
 
     it('asks the owner of a borrowed car for their details', async () => legacy(async () => {
       const driver = await h.login('driver');
-      const body = async (extra: object[] = []) => ({ arrangement: 'third_party', deductionBps: 2000, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, personal: h.personal(), documents: [...(await h.ownerDocs(driver.token)), ...extra] });
+      const body = async (extra: object[] = []) => ({ arrangement: 'third_party', deductionBps: 2000, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, agreement: h.agreement('third_party'), personal: h.personal(), documents: [...(await h.ownerDocs(driver.token)), ...extra] });
       const owner = { name: 'Mr Owner', phone: '08031234567' };
       await h.http().post('/driver/application').set(h.auth(driver.token)).send(await body()).expect(400); // no owner
       await h.http().post('/driver/application').set(h.auth(driver.token)).send({ ...(await body()), owner: { name: 'Mr Owner', phone: '08031234567' }, deductionBps: undefined }).expect(400); // no share chosen
@@ -259,7 +259,7 @@ suite('sign-up with the temporary code', () => {
     it('asks a driver in someone else\'s car to agree, lets them choose the share, and holds them offline until they do', async () => legacy(async () => {
       const driver = await h.login('driver');
       const admin = await h.staff('admin');
-      const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send({ arrangement: 'third_party', deductionBps: 1500, owner: { name: 'Mr Owner', phone: '08031234567' }, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, personal: h.personal(), documents: [...(await h.ownerDocs(driver.token))] }).expect(200);
+      const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send({ arrangement: 'third_party', deductionBps: 1500, owner: { name: 'Mr Owner', phone: '08031234567' }, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, agreement: h.agreement('third_party'), personal: h.personal(), documents: [...(await h.ownerDocs(driver.token))] }).expect(200);
       await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
 
       const s0 = (await h.http().get('/driver/settlement').set(h.auth(driver.token)).expect(200)).body;
