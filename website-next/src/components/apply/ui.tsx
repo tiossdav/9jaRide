@@ -1,19 +1,23 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
+import { formatMoneyInput } from "@/lib/money";
 import type { Availability } from "./draft";
 
 /** The look of the driver form: small, calm, dark green like the rest of the site. */
 const inputBase =
   // 16px on phones: iPhone Safari zooms the whole page in when a field with smaller text is focused, and leaves it zoomed and distorted.
   // From the small-tablet width up the original 14px look is kept.
-  "h-11 min-w-0 flex-1 rounded-[10px] border bg-deep px-3.5 text-[16px] text-[#eaf5ee] sm:text-[14px] outline-none transition-[border-color,box-shadow] placeholder:text-quiet focus-visible:outline-none focus:ring-[3px]";
+  "h-11 min-w-0 flex-1 rounded-[10px] border bg-deep px-3.5 text-[16px] text-[#eaf5ee] sm:text-[14px] outline-none transition-[border-color,box-shadow] motion-reduce:transition-none placeholder:text-quiet focus-visible:outline-none focus:ring-[3px]";
 /** Idle, hover and focus show clearly; a field with a problem stays red while it has focus; a checked-and-free number stays green. */
 const inputState = {
   idle: "border-line hover:border-[#2a4a37] focus:border-neon focus:ring-neon/20",
   bad: "border-[#ff6b6b] focus:border-[#ff6b6b] focus:ring-[#ff6b6b]/20",
   ok: "border-[#2f7a45] focus:border-neon focus:ring-neon/20",
+  // not editable: no hover or focus glow, a flatter look and the "not allowed" cursor, still readable
+  disabled: "cursor-not-allowed border-line bg-[#0b140e] text-quiet opacity-70",
+  readOnly: "border-dashed border-line bg-[#0b140e] text-[#c9dccf] focus:border-line focus:ring-0",
 } as const;
 
 export function Card({ children }: { children: ReactNode }) {
@@ -57,6 +61,12 @@ interface FieldProps {
   name?: string;
   min?: string;
   max?: string;
+  /** Money: shown with thousands separators as it is typed ("whole" naira, or "decimal" for kobo). The value given to onChange is the formatted text; use amountToKobo to read it. */
+  money?: "whole" | "decimal";
+  disabled?: boolean;
+  readOnly?: boolean;
+  /** Why a disabled or read-only box cannot be edited. */
+  why?: ReactNode;
 }
 
 /** A date box opens its calendar when any part of it is pressed, not only the small icon. */
@@ -66,7 +76,7 @@ const CalendarIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 );
 
-export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, why }: FieldProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const isDate = type === "date";
@@ -82,9 +92,17 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
         <div className="relative flex min-w-0 flex-1">
           <input
             ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete} maxLength={maxLength}
-            value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onClick={isDate ? openCalendar : undefined}
+            value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onClick={isDate ? openCalendar : undefined}
+            onChange={(e) => {
+              if (!money) { onChange(e.target.value); return; }
+              // format as it is typed and put the cursor back where it was, so editing in the middle does not jump to the end
+              const el = e.target;
+              const f = formatMoneyInput(el.value, el.selectionStart ?? el.value.length, money === "decimal");
+              onChange(f.text);
+              requestAnimationFrame(() => { try { box.current?.setSelectionRange(f.caret, f.caret); } catch { /* not supported here */ } });
+            }}
             aria-invalid={error ? true : undefined} aria-describedby={`${id}-n`}
-            className={`${inputBase} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
+            className={`${inputBase} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
           />
           {isDate ? (
             <button type="button" onClick={openFromIcon} aria-label={`Open the calendar for ${typeof label === "string" ? label : "this date"}`}
@@ -98,6 +116,7 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
         {error ? <ErrorText>{error}</ErrorText>
           : status === "checking" ? <span className="text-quiet">Checking...</span>
           : status === "ok" ? <span className="text-neon-soft">{okText ?? "Available."}</span>
+          : (disabled || readOnly) && why ? <span className="text-quiet">{why}</span>
           : hint ? <span className="text-quiet">{hint}</span> : null}
       </div>
     </div>
@@ -106,9 +125,10 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
 
 /** One button look for the whole form: the big ones under a step, the small ones inside a card. */
 export function buttonClass(kind: "primary" | "ghost" = "primary", size: "normal" | "small" = "normal") {
-  const shape = size === "small" ? "h-10 px-5 text-[13.5px]" : "h-11 px-6 text-[14.5px]";
+  // a long label wraps inside the button instead of running out of it; the height grows with it but never drops below a comfortable tap size
+  const shape = size === "small" ? "min-h-10 px-5 py-2 text-[13.5px]" : "min-h-11 px-6 py-2.5 text-[14.5px]";
   const look = kind === "primary" ? "bg-neon text-[#021006] hover:brightness-110" : "border border-[#2a4a37] text-[#eaf5ee] hover:border-neon";
-  return `inline-flex items-center justify-center rounded-full font-bold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${shape} ${look}`;
+  return `inline-flex min-w-0 max-w-full items-center justify-center rounded-full text-center font-bold leading-snug transition active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 disabled:cursor-not-allowed disabled:opacity-45 ${shape} ${look}`;
 }
 
 export function Btn({ children, onClick, kind = "primary", disabled, type = "button", full }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost"; disabled?: boolean; type?: "button" | "submit"; full?: boolean }) {
@@ -116,7 +136,8 @@ export function Btn({ children, onClick, kind = "primary", disabled, type = "but
 }
 
 export function Buttons({ children }: { children: ReactNode }) {
-  return <div className="flex items-center justify-between gap-3 pt-1">{children}</div>;
+  // side by side when there is room, one above the other (the main action first) on a narrow phone, so neither label is squeezed
+  return <div className="flex flex-col-reverse gap-3 pt-1 min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between [&>*]:w-full min-[430px]:[&>*]:w-auto">{children}</div>;
 }
 
 export function Notice({ children, tone = "bad" }: { children: ReactNode; tone?: "bad" | "info" | "warn" }) {
@@ -137,18 +158,44 @@ export function Pills<T extends string>({ value, options, onChange, label }: { v
   );
 }
 
-export function ChoiceCard({ title, text, selected, onSelect }: { title: string; text: string; selected: boolean; onSelect: () => void }) {
+/**
+ * One way to drive. Only the title shows; the description sits behind a small information icon that opens on a press or tap (and on hover with a mouse),
+ * and closes on a second press, Escape, or a press anywhere else. The icon is a separate button laid over the card, never inside the choice button, so
+ * opening an explanation never selects the option, and the panel opens inside the card's width so a small screen never clips it.
+ */
+export function ChoiceCard({ title, info, selected, onSelect }: { title: string; info: string; selected: boolean; onSelect: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
   return (
-    <button type="button" role="radio" aria-checked={selected} onClick={onSelect}
-      className={`flex items-start gap-3.5 rounded-[14px] p-4 text-left transition ${selected ? "border-2 border-neon bg-[#0d2b1c]" : "border border-line bg-deep hover:border-[#2a4a37]"}`}>
-      <span className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-neon" : "border-[#3a5644]"}`}>
-        {selected ? <span className="h-2 w-2 rounded-full bg-neon" /> : null}
-      </span>
-      <span className="flex flex-col gap-0.5">
-        <span className="text-[15px] font-bold">{title}</span>
-        <span className="whitespace-pre-line text-[13px] leading-[1.5] text-muted">{text}</span>
-      </span>
-    </button>
+    <div ref={wrap} className="relative" onMouseLeave={() => setOpen(false)}>
+      <button type="button" role="radio" aria-checked={selected} onClick={onSelect} aria-label={title}
+        className={`absolute inset-0 z-0 rounded-[14px] transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 ${selected ? "border-2 border-neon bg-[#0d2b1c]" : "border border-line bg-deep hover:border-[#2a4a37]"}`} />
+      <div className="pointer-events-none relative z-10 flex items-center gap-3.5 p-4">
+        <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-neon" : "border-[#3a5644]"}`}>
+          {selected ? <span className="h-2 w-2 rounded-full bg-neon" /> : null}
+        </span>
+        <span className="min-w-0 text-[15px] font-bold leading-snug">{title}</span>
+        <button type="button" onClick={() => setOpen((o) => !o)} onMouseEnter={() => setOpen(true)} aria-expanded={open} aria-controls={panelId} aria-label={`About ${title}`}
+          className="pointer-events-auto -m-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 motion-reduce:transition-none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
+        </button>
+      </div>
+      {open ? (
+        <div id={panelId} role="note" className="absolute inset-x-3 top-[calc(100%-6px)] z-30 rounded-[12px] border border-[#2a4a37] bg-[#0b140e] px-3.5 py-3 text-[13px] leading-[1.5] text-[#eaf5ee] shadow-lg">
+          {info}
+          <button type="button" onClick={() => setOpen(false)} className="mt-2 block text-[12px] font-semibold text-neon-soft underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40">Close</button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

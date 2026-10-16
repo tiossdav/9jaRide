@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
+import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { NIN_VERIFIER, NinResult, NinVerifier } from './nin.verifier';
 
 /** Runs NIN checks and keeps their outcome on the application. */
@@ -16,7 +17,7 @@ export class NinService {
       return await this.verifier.verify(input);
     } catch (e) {
       this.log.error(`NIN check failed to run (${this.verifier.name}): ${e}`);
-      return { status: 'pending', reason: 'The verification service did not answer.' };
+      return { status: 'pending', reason: VERIFY_MESSAGES.unavailable };
     }
   }
 

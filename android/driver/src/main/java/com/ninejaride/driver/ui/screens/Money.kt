@@ -510,7 +510,7 @@ fun FundWalletScreen(vm: DriverViewModel) {
                 com.ninejaride.core.ui.components.InputField(
                     "Or enter any amount (naira)", amountText, { amountText = it }, "Enter an amount, at least 1,000",
                     keyboard = androidx.compose.ui.text.input.KeyboardType.Number, helper = "At least ${naira(com.ninejaride.core.format.MIN_TOPUP_KOBO)}.",
-                    format = { v -> v.filter { c -> c.isDigit() }.take(9) }, error = problem,
+                    format = { v -> v.filter { c -> c.isDigit() }.take(9) }, money = true, error = problem,
                 )
                 Txt("You pay with your card or bank transfer on a secure Paystack page, inside this app.", 12.5f, 500, C.Muted)
             }

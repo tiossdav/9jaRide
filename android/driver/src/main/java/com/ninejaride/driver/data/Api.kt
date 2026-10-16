@@ -70,13 +70,7 @@ class ApplicationForm(
     val agreement: ServerAgreement? = null,
 )
 
-/** The business vehicle terms the driver acknowledged. The revenue share is kept apart from the daily payment on purpose. */
-class ServerBusinessTerms(
-    val name: String, val plate: String, val model: String, val dailyKobo: Long, val deadline: String, val other: String,
-    val revenueApplies: Boolean, val revenuePercent: Double?, val revenueTerms: String,
-)
-
-class ServerAgreement(val fullyPaid: Boolean = false, val business: ServerBusinessTerms? = null)
+class ServerAgreement(val fullyPaid: Boolean = false)
 
 /** What the server said after sending an email code. The code itself is never in the answer. */
 class EmailCodeInfo(val alreadyVerified: Boolean, val expiresInSeconds: Int, val resendAfterSeconds: Int, val codeLength: Int)
@@ -150,13 +144,6 @@ class Api(context: Context) {
                 put("agreement", buildJsonObject {
                     put("accepted", true)
                     if (ag.fullyPaid) put("fullyPaid", true)
-                    ag.business?.let { b ->
-                        put("business", buildJsonObject {
-                            put("name", b.name); if (b.plate.isNotBlank()) put("plate", b.plate); if (b.model.isNotBlank()) put("model", b.model)
-                            put("dailyAmountKobo", b.dailyKobo); put("deadline", b.deadline); if (b.other.isNotBlank()) put("otherObligations", b.other)
-                            put("revenueShare", buildJsonObject { put("applies", b.revenueApplies); if (b.revenueApplies) { b.revenuePercent?.let { put("percent", it) }; if (b.revenueTerms.isNotBlank()) put("terms", b.revenueTerms) } })
-                        })
-                    }
                 })
             }
             put("documents", JsonArray(f.documents.map { d -> buildJsonObject { put("kind", d.kind); d.number?.let { put("number", it) }; put("fileId", d.fileId ?: ""); d.expiresOn?.let { put("expiresOn", it) } } }))

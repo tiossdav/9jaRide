@@ -308,15 +308,8 @@ public struct ApplicationForm: Sendable {
     public var agreement: ServerAgreement? = nil
 }
 
-/// The business vehicle terms the driver acknowledged. The revenue share is kept apart from the daily payment on purpose.
-public struct ServerBusinessTerms: Sendable {
-    public var name: String, plate: String, model: String, dailyKobo: Kobo, deadline: String, other: String
-    public var revenueApplies: Bool, revenuePercent: Double?, revenueTerms: String
-}
-
 public struct ServerAgreement: Sendable {
     public var fullyPaid = false
-    public var business: ServerBusinessTerms? = nil
 }
 
 /// What the server said after sending an email code. The code itself is never in the answer.

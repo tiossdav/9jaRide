@@ -44,6 +44,13 @@ export class FleetService {
 
   // ------------------------------------------------------------------ businesses
 
+  /** The default repayment plan of a business. Changing it affects vehicles given out AFTER the change only: a running assignment keeps its agreed terms. */
+  async setDefaultPlan(businessId: string, bps: number) {
+    if (!Number.isInteger(bps) || bps < 0 || bps > MAX_DEDUCTION_BPS) throw new BadRequestException(`the share must be between 0% and ${MAX_DEDUCTION_BPS / 100}%`);
+    const r = await this.pool.query(`UPDATE businesses SET default_deduction_bps = $2 WHERE id = $1`, [businessId, bps]);
+    if (!r.rowCount) throw new NotFoundException('business not found');
+  }
+
   async createBusiness(input: { name: string; contactName?: string; phone?: string; email?: string; defaultDeductionBps?: number }) {
     const client = await this.pool.connect();
     try {
@@ -283,8 +290,13 @@ export class FleetService {
     return { assignmentId: a.id, vehicleId: v.id };
   }
 
-  async assign(scope: Scope, fleetVehicleId: string, driverId: string, terms: Omit<AssignTerms, 'setBy'>, actorId: string) {
+  async assign(scope: Scope, fleetVehicleId: string, driverId: string, given: { deductionBps?: number; targetKobo?: number | null }, actorId: string) {
     await this.mustSee(scope, fleetVehicleId);
+    // the driver never chooses terms: unless an administrator names a share for this assignment, the business's default plan applies
+    const terms: Omit<AssignTerms, 'setBy'> = {
+      deductionBps: given.deductionBps ?? Number((await this.pool.query(`SELECT COALESCE(b.default_deduction_bps, 2000) AS bps FROM fleet_vehicles f LEFT JOIN businesses b ON b.id = f.business_id WHERE f.id = $1`, [fleetVehicleId])).rows[0]?.bps ?? 2000),
+      targetKobo: given.targetKobo ?? null,
+    };
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');

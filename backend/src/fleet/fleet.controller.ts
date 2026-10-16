@@ -45,9 +45,11 @@ class StatusDto { @IsIn(['verified', 'suspended', 'retired']) status!: 'verified
 class ImageDto { @IsUUID() fileId!: string; }
 class AssignDto {
   @IsUUID() driverId!: string;
-  @IsInt() @Min(0) @Max(MAX_DEDUCTION_BPS) deductionBps!: number;
+  /** Left out, the business's default repayment plan applies (set by an administrator). */
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_DEDUCTION_BPS) deductionBps?: number;
   @IsOptional() @IsInt() @Min(1) targetKobo?: number;
 }
+class DefaultPlanDto { @IsInt() @Min(0) @Max(MAX_DEDUCTION_BPS) defaultDeductionBps!: number; }
 class EndDto { @IsString() @MinLength(3) @MaxLength(300) reason!: string; }
 class SearchQuery { @IsOptional() @IsString() @MaxLength(60) search?: string; }
 
@@ -66,6 +68,10 @@ export class FleetController {
 
   @Post('businesses') @Roles('admin') @HttpCode(200)
   createBusiness(@Body() dto: BusinessDto) { return this.fleet.createBusiness(dto); }
+
+  /** The default repayment plan for this business's vehicles. New assignments use it; assignments already running are NOT changed by it. */
+  @Post('businesses/:id/default-plan') @Roles('admin') @HttpCode(204)
+  async defaultPlan(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DefaultPlanDto) { await this.fleet.setDefaultPlan(id, dto.defaultDeductionBps); }
 
   @Get('template.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="vehicles-template.csv"')
   template() { return TEMPLATE_CSV; }
@@ -110,12 +116,13 @@ export class FleetController {
   @Delete('vehicles/:id/images/:imageId') @Roles('admin', 'business') @HttpCode(204)
   async removeImage(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string) { await this.fleet.removeImage(await this.fleet.scopeFor(me), id, imageId); }
 
-  @Post('vehicles/:id/assign') @Roles('admin', 'business') @HttpCode(200)
+  // Only an administrator gives a vehicle to a driver, or takes it back. A business manages its own vehicle list, but never who drives them.
+  @Post('vehicles/:id/assign') @Roles('admin') @HttpCode(200)
   async assign(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignDto) {
     return this.fleet.assign(await this.fleet.scopeFor(me), id, dto.driverId, { deductionBps: dto.deductionBps, targetKobo: dto.targetKobo ?? null }, me.id);
   }
 
-  @Post('assignments/:id/end') @Roles('admin', 'business') @HttpCode(204)
+  @Post('assignments/:id/end') @Roles('admin') @HttpCode(204)
   async end(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: EndDto) { await this.fleet.endAssignment(await this.fleet.scopeFor(me), id, dto.reason); }
 }
 

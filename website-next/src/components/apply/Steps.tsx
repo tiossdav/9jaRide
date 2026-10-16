@@ -3,6 +3,7 @@
 import type { Arrangement } from "@/lib/driverApi";
 import { adultLimitIso, CATEGORIES, cleanPlate, onlyDigits, showPlate, spacedPhone } from "@/lib/applyRules";
 import { AgreementBlock } from "./Agreement";
+import { VERIFY_MESSAGES } from "@/lib/messages";
 import { CameraButton } from "./Camera";
 import { EmailVerify } from "./EmailVerify";
 import { availabilityStatus, ChoiceCard, ErrorText, Field, Notice, Pills } from "./ui";
@@ -17,7 +18,7 @@ export function ArrangementStep({ d, set, problems, options }: Omit<StepProps, "
   if (options.length === 0) return <Notice>We could not load the options. Check your connection and refresh the page.</Notice>;
   return (
     <div role="radiogroup" aria-label="How will you drive with us?" className="flex flex-col gap-2.5">
-      {options.map((o) => <ChoiceCard key={o.code} title={o.name} text={o.description} selected={d.arrangement === o.code} onSelect={() => set({ arrangement: o.code, agreedSig: "" })} />)}
+      {options.map((o) => <ChoiceCard key={o.code} title={o.name} info={o.description} selected={d.arrangement === o.code} onSelect={() => set({ arrangement: o.code, agreedSig: "" })} />)}
       <ErrorText>{problems.arrangement}</ErrorText>
     </div>
   );
@@ -36,10 +37,10 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
       <Field label="Home address" value={d.address} onChange={(v) => set({ address: v })} placeholder="House number, street, area, city" autoComplete="street-address" error={problems.address} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="NIN (National Identification Number)" inputMode="numeric" value={d.nin} onChange={(v) => set({ nin: onlyDigits(v, 11) })} placeholder="11 digits"
-          error={problems.nin ?? (nin === "taken" ? "This NIN is already registered." : null)} status={availabilityStatus(nin)} okText="Available."
+          error={problems.nin ?? (nin === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(nin)} okText="Available."
           hint="We check this number for you. There is no card photo to upload." />
         <Field label="LASDRI number" value={d.lassdri} onChange={(v) => set({ lassdri: v.toUpperCase() })} placeholder="Your LASDRI card number"
-          error={problems.lassdri ?? (las === "taken" ? "This LASDRI number is already registered." : null)} status={availabilityStatus(las)} okText="Available. Not used by another driver." />
+          error={problems.lassdri ?? (las === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(las)} okText="Available. Not used by another driver." />
       </div>
       <div className="flex flex-col gap-2.5">
         <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">YOUR PHOTO</span>
@@ -92,12 +93,6 @@ export function VehicleStep({ d, set, problems, arr }: StepProps) {
         <Pills value={d.category} options={CATEGORIES} onChange={(v) => set({ category: v })} label="Category" />
         <span className="text-[12px] leading-[1.5] text-quiet">Our team will inspect the vehicle and confirm the category before you are approved.</span>
       </div>
-      {arr?.code === "business_vehicle" ? (
-        <div className="rounded-[14px] border border-line bg-deep p-4">
-          <div className="text-[15px] font-bold">Business Vehicle</div>
-          <p className="mt-1 text-[13px] leading-[1.55] text-muted">Once you are approved, the business or fleet partner assigns a vehicle to you. It sets the vehicle repayment, which is recorded separately from the 9jaRide Pro service charge, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.</p>
-        </div>
-      ) : null}
       {arr?.asksForVehicle ? (
         <>
           <Field label="Plate number" value={showPlate(d.plate)} onChange={(v) => set({ plate: cleanPlate(v) })} placeholder="ABC-123XY" autoComplete="off" error={problems.plate} hint="Three letters, three digits, two letters" />
@@ -111,7 +106,7 @@ export function VehicleStep({ d, set, problems, arr }: StepProps) {
       {arr?.asksForPaymentDetails ? (
         <div className="flex flex-col gap-4 rounded-[14px] border border-line p-4">
           <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">WHAT YOU STILL OWE</span>
-          <Field label="Amount you still owe on the vehicle (₦)" inputMode="decimal" value={d.owed} onChange={(v) => set({ owed: v.replace(/[^\d.,]/g, "").slice(0, 15) })} placeholder="e.g. 2,000,000" error={problems.owed}
+          <Field label="Amount you still owe on the vehicle (₦)" money="whole" value={d.owed} onChange={(v) => set({ owed: v })} placeholder="e.g. 2,000,000" error={problems.owed}
             hint="Our team checks this against your documents before approving." />
           <Field label="Share of your earnings to set aside (%)" inputMode="decimal" value={d.share} onChange={(v) => set({ share: v.replace(/[^\d.]/g, "").slice(0, 5) })} placeholder="e.g. 20" error={problems.share}
             hint="This share of what you earn on each trip is saved toward the balance, apart from your wallet. Our team confirms the final share, and nothing is taken until you accept it in the driver app." />

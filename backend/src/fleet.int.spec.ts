@@ -118,8 +118,9 @@ suite('business vehicles and the share taken from drivers', () => {
     // an approved driver, with their own car to begin with
     const driver = await h.login('driver', 'Fleet Driver');
     const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, agreement: h.agreement('business_vehicle'), personal: h.personal(), documents: (await h.ownerDocs(driver.token)).filter((d) => d.kind !== 'nin' && ['selfie', 'drivers_licence', 'lassdri'].includes(d.kind)) }).expect(200);
-    const assign = (body: object, who = business) => h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(who.token)).send({ driverId: driver.id, deductionBps: 2000, ...body });
+    const assign = (body: object, who: { token: string } = admin) => h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(who.token)).send({ driverId: driver.id, deductionBps: 2000, ...body });
 
+    await assign({}, business).expect(403); // a business never decides who drives its vehicles: only an administrator assigns
     await assign({}).expect(409); // not verified yet, and the driver is not approved
     await h.http().post(`/fleet/vehicles/${id}/status`).set(h.auth(business.token)).send({ status: 'verified' }).expect(204);
     expect((await assign({}).expect(409)).body.code).toBe('not_approved');
@@ -136,7 +137,7 @@ suite('business vehicles and the share taken from drivers', () => {
     const other = await h.login('driver');
     const subB = await h.http().post('/driver/application').set(h.auth(other.token)).send({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, agreement: h.agreement('business_vehicle'), personal: h.personal(), documents: (await h.ownerDocs(other.token)).filter((d) => ['selfie', 'drivers_licence', 'lassdri'].includes(d.kind)) }).expect(200);
     await h.http().post(`/admin/driver-applications/${subB.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
-    expect((await h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(business.token)).send({ driverId: other.id, deductionBps: 1000 }).expect(409)).body.code).toBe('already_assigned');
+    expect((await h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(admin.token)).send({ driverId: other.id, deductionBps: 1000 }).expect(409)).body.code).toBe('already_assigned');
     await h.http().post(`/fleet/vehicles/${id}/status`).set(h.auth(business.token)).send({ status: 'retired' }).expect(409); // in use
 
     // the driver now has the vehicle, can see the terms, and cannot change what the business set
@@ -147,8 +148,9 @@ suite('business vehicles and the share taken from drivers', () => {
     expect((await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 100 }).expect(409)).body.code).toBe('set_by_owner');
 
     // handing it back ends the assignment; the history stays
-    await h.http().post(`/fleet/assignments/${done.assignmentId}/end`).set(h.auth(business.token)).send({ reason: 'Driver left' }).expect(204);
-    await h.http().post(`/fleet/assignments/${done.assignmentId}/end`).set(h.auth(business.token)).send({ reason: 'Again' }).expect(409);
+    await h.http().post(`/fleet/assignments/${done.assignmentId}/end`).set(h.auth(business.token)).send({ reason: 'Not allowed' }).expect(403); // only an administrator takes a vehicle back
+    await h.http().post(`/fleet/assignments/${done.assignmentId}/end`).set(h.auth(admin.token)).send({ reason: 'Driver left' }).expect(204);
+    await h.http().post(`/fleet/assignments/${done.assignmentId}/end`).set(h.auth(admin.token)).send({ reason: 'Again' }).expect(409);
     const after = (await h.http().get(`/fleet/vehicles/${id}`).set(h.auth(business.token)).expect(200)).body;
     expect(after.available).toBe(true);
     expect(after.history[0]).toMatchObject({ driver: { id: driver.id }, endedReason: 'Driver left', deductionBps: 3000 });
@@ -157,8 +159,33 @@ suite('business vehicles and the share taken from drivers', () => {
     expect((await h.http().get('/driver/profile').set(h.auth(driver.token)).expect(200)).body.vehicle).toBeNull(); // no vehicle again
 
     // the same vehicle goes to the next driver, with its record reused
-    expect((await h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(business.token)).send({ driverId: other.id, deductionBps: 1000 }).expect(200)).body.assignmentId).toBeTruthy();
+    expect((await h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(admin.token)).send({ driverId: other.id, deductionBps: 1000 }).expect(200)).body.assignmentId).toBeTruthy();
     expect((await h.pool.query(`SELECT count(*)::int AS n FROM vehicles WHERE plate = $1`, [detail.plate])).rows[0].n).toBe(1);
+  });
+
+  it('applies the business default repayment plan to a vehicle an administrator assigns, and never lets the driver change it', async () => {
+    const { admin, biz, business } = await world();
+    await h.http().post(`/fleet/businesses/${biz}/default-plan`).set(h.auth(business.token)).send({ defaultDeductionBps: 3500 }).expect(403); // a business does not set it
+    await h.http().post(`/fleet/businesses/${biz}/default-plan`).set(h.auth(admin.token)).send({ defaultDeductionBps: 9500 }).expect(400);
+    await h.http().post(`/fleet/businesses/${biz}/default-plan`).set(h.auth(admin.token)).send({ defaultDeductionBps: 3500 }).expect(204);
+    const id = (await h.http().post('/fleet/vehicles').set(h.auth(business.token)).send({ plate: plate(), makeModel: 'Toyota Sienna', colour: 'White', category: 'regular' }).expect(200)).body.id as string;
+    await h.http().post(`/fleet/vehicles/${id}/status`).set(h.auth(business.token)).send({ status: 'verified' }).expect(204);
+    const driver = await h.login('driver', 'Default Plan Driver');
+    const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, personal: h.personal(), documents: (await h.ownerDocs(driver.token)).filter((d: { kind: string }) => ['selfie', 'drivers_licence', 'lassdri'].includes(d.kind)) }).expect(200);
+    await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
+    // nothing is chosen by the driver: no vehicle, no terms. The administrator gives the vehicle and the default applies.
+    const done = (await h.http().post(`/fleet/vehicles/${id}/assign`).set(h.auth(admin.token)).send({ driverId: driver.id }).expect(200)).body;
+    const row = () => h.pool.query(`SELECT deduction_bps, deduction_set_by, assigned_by FROM vehicle_assignments WHERE id = $1`, [done.assignmentId]).then((r) => r.rows[0]);
+    expect(await row()).toMatchObject({ deduction_bps: 3500, deduction_set_by: 'owner' });
+    expect((await row()).assigned_by).toBeTruthy();
+    // the driver sees the vehicle and the terms, and cannot change them
+    const terms = (await h.http().get('/driver/vehicle-terms').set(h.auth(driver.token)).expect(200)).body;
+    expect(terms.terms).toMatchObject({ percent: 35, setBy: 'owner' });
+    expect((await h.http().post('/driver/vehicle-terms/accept').set(h.auth(driver.token)).send({ deductionBps: 1000 }).expect(409)).body.code).toBe('set_by_owner');
+    expect((await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 1000 }).expect(409)).body.code).toBe('set_by_owner');
+    // changing the default later does not touch an assignment that is already running
+    await h.http().post(`/fleet/businesses/${biz}/default-plan`).set(h.auth(admin.token)).send({ defaultDeductionBps: 1000 }).expect(204);
+    expect(await row()).toMatchObject({ deduction_bps: 3500 });
   });
 
   it('takes the owner share from each trip, shows the driver what is left, and stops at the target', async () => {

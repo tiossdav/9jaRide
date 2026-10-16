@@ -2,7 +2,6 @@ package com.ninejaride.driver
 
 import com.ninejaride.driver.state.AgreementFields
 import com.ninejaride.driver.state.AgreementRules
-import com.ninejaride.driver.state.timeInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,8 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgreementRulesTest {
-    private val business = AgreementFields("business_vehicle", bizName = "Lagos Fleet Ltd", bizDaily = "15000", bizDeadline = "18:00", revApplies = "no")
-
     @Test fun fullyPaidNeedsTheDriversOwnConfirmation() {
         val f = AgreementFields("own")
         assertNotNull(AgreementRules.problem(f, ""))
@@ -34,27 +31,15 @@ class AgreementRulesTest {
         assertFalse(AgreementRules.accepted(f.copy(owed = "1900000"), ticked))
     }
 
-    @Test fun businessTermsAreAllRequiredAndRevenueShareIsSeparate() {
-        assertNotNull(AgreementRules.problem(business.copy(bizName = ""), ""))
-        assertNotNull(AgreementRules.problem(business.copy(bizDaily = "0"), ""))
-        assertNotNull(AgreementRules.problem(business.copy(bizDeadline = "25:00"), ""))
-        assertNotNull(AgreementRules.problem(business.copy(revApplies = ""), "")) // never preselected
-        assertNotNull(AgreementRules.problem(business.copy(revApplies = "yes"), "")) // a share needs a percentage or its terms
-        assertNotNull(AgreementRules.problem(business.copy(revApplies = "yes", revPercent = "95"), ""))
-        val ok = business.copy(revApplies = "yes", revPercent = "10")
-        assertNull(AgreementRules.problem(ok, AgreementRules.sig(ok)))
-        assertNotNull(AgreementRules.problem(business, "")) // complete but not accepted
-    }
-
-    @Test fun theDailyAmountIsReadAsNaira() {
-        assertEquals(1_500_000L, AgreementRules.kobo("15,000"))
-        assertTrue(AgreementRules.dailyOk("15000"))
-        assertFalse(AgreementRules.dailyOk("abc"))
-        assertEquals("18:30", timeInput("1830"))
-        assertEquals("18", timeInput("18"))
-    }
-
-    @Test fun anArrangementWithNoAgreementNeedsNothing() {
+    @Test fun aBusinessVehicleAsksTheDriverForNothing() {
+        // an administrator assigns the vehicle and the business's default plan applies: nothing to accept while applying
+        assertNull(AgreementRules.problem(AgreementFields("business_vehicle"), ""))
         assertNull(AgreementRules.problem(AgreementFields("platform_plan"), ""))
+    }
+
+    @Test fun theOwedAmountIsReadAsNairaWhateverItsSeparators() {
+        assertEquals(1_500_000L, AgreementRules.kobo("15,000"))
+        assertEquals(200_000_000L, AgreementRules.kobo("2000000"))
+        assertEquals(0L, AgreementRules.kobo("abc"))
     }
 }

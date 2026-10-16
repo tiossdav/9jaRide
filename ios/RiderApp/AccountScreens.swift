@@ -146,7 +146,7 @@ struct TopUpScreen: View {
                                 }
                             }
                         }
-                        InputField("Or enter any amount (naira)", text: $text, placeholder: "Enter an amount, at least 1,000", keyboard: .numberPad, error: problem, maxLength: 9)
+                        InputField("Or enter any amount (naira)", text: $text, placeholder: "Enter an amount, at least 1,000", keyboard: .numberPad, error: problem, maxLength: 9, money: true)
                             .onChange(of: text) { _, v in let d = String(v.filter(\.isNumber)); if d != v { text = d }; if let k = nairaTextToKobo(d) { vm.topUpAmount = k } }
                         Txt("At least \(naira(minTopUpKobo)).", 12, 500, color: C.muted)
                         Txt("You pay securely with Paystack without leaving the app. Your balance updates as soon as the payment is confirmed.", 12.5, 500, color: C.muted)

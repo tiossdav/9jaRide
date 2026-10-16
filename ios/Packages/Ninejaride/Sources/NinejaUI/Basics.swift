@@ -125,10 +125,14 @@ public struct Btn: View {
 
     public var body: some View {
         Button(action: action) {
+            // the height is a minimum: a long label, a narrow screen or a larger text size wraps to a second line and the button grows with it,
+            // instead of the label spilling out of a button that was told to be exactly this tall
             Txt(label, size, 700, color: enabled ? look.fg : look.fg.opacity(0.5), align: .center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
-                .padding(.horizontal, fullWidth ? 0 : 22)
-                .frame(height: height)
+                .padding(.horizontal, fullWidth ? 14 : 22)
+                .padding(.vertical, 10)
+                .frame(minHeight: height)
                 .background(look.bg, in: RoundedRectangle(cornerRadius: 16))
                 .overlay { if let b = look.border { RoundedRectangle(cornerRadius: 16).stroke(b, lineWidth: 1.5) } }
         }

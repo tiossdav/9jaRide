@@ -277,9 +277,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     // the vehicle agreement the driver accepts while applying (see AgreementRules)
     var agreedSig by mutableStateOf("")
-    var bizName by mutableStateOf(""); var bizPlate by mutableStateOf(""); var bizModel by mutableStateOf(""); var bizDaily by mutableStateOf("")
-    var bizDeadline by mutableStateOf(""); var bizOther by mutableStateOf(""); var revApplies by mutableStateOf(""); var revPercent by mutableStateOf(""); var revTerms by mutableStateOf("")
-    fun agreementFields() = AgreementFields(arrangementCode, owedText, sharePercent, bizName, bizPlate, bizModel, bizDaily, bizDeadline, bizOther, revApplies, revPercent, revTerms)
+    fun agreementFields() = AgreementFields(arrangementCode, owedText, sharePercent)
 
     // the email address is proved with a code sent to it, on the personal details step
     /** The address the server confirmed. The email counts as verified only while it is exactly this. */
@@ -373,7 +371,11 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun stepOf(item: String) = when (item) { "about_you", "selfie" -> 1; "next_of_kin" -> 2; "vehicle" -> 3; else -> 4 }
     /** The steps to go through: all five, or only the ones staff flagged. */
-    val applySteps: List<Int> get() = if (updateMode) updateItems.map(::stepOf).distinct().sorted() else listOf(0, 1, 2, 3, 4)
+    /**
+     * The steps to go through: all five, or only the ones staff flagged. A business vehicle has no vehicle step (3): the driver enters nothing about it,
+     * an administrator assigns the vehicle and the business's default plan applies.
+     */
+    val applySteps: List<Int> get() = if (updateMode) updateItems.map(::stepOf).distinct().sorted() else if (arrangementCode == "business_vehicle") listOf(0, 1, 2, 4) else listOf(0, 1, 2, 3, 4)
     val isLastApplyStep: Boolean get() = applyStep == applySteps.last()
 
     // ---- the application in progress is kept on the phone, so closing the app (or the camera app taking over) loses nothing
@@ -385,8 +387,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         "arrangement" to arrangementCode, "category" to vehicleCategory, "email" to email, "contact" to contactPreference, "dob" to dateOfBirth,
         "nin" to nin, "lassdri" to lassdri, "address" to address, "kinName" to kinName, "kinPhone" to kinPhone, "kinRel" to kinRelationship,
         "kinAddress" to kinAddress, "plate" to plate, "make" to make, "colour" to colour, "ownerName" to ownerName, "ownerPhone" to ownerPhone,
-        "agreed" to agreedSig, "bizName" to bizName, "bizPlate" to bizPlate, "bizModel" to bizModel, "bizDaily" to bizDaily, "bizDeadline" to bizDeadline, "bizOther" to bizOther,
-        "revApplies" to revApplies, "revPercent" to revPercent, "revTerms" to revTerms,
+        "agreed" to agreedSig,
         "share" to sharePercent, "owed" to owedText, "licence" to licenceNumber, "licenceExp" to licenceExpiry, "insurance" to insuranceNumber, "insuranceExp" to insuranceExpiry,
         "step" to applyStep.toString(), "uploads" to uploads.entries.joinToString(",") { it.key + "=" + it.value },
     )
@@ -405,8 +406,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         dateOfBirth = g("dob"); nin = g("nin"); lassdri = g("lassdri"); address = g("address"); kinName = g("kinName"); kinPhone = g("kinPhone")
         kinRelationship = g("kinRel"); kinAddress = g("kinAddress"); plate = g("plate"); make = g("make"); colour = g("colour"); ownerName = g("ownerName")
         ownerPhone = g("ownerPhone"); sharePercent = g("share").ifEmpty { "20" }; owedText = g("owed"); licenceNumber = g("licence"); licenceExpiry = g("licenceExp"); insuranceNumber = g("insurance"); insuranceExpiry = g("insuranceExp")
-        agreedSig = g("agreed"); bizName = g("bizName"); bizPlate = g("bizPlate"); bizModel = g("bizModel"); bizDaily = g("bizDaily"); bizDeadline = g("bizDeadline"); bizOther = g("bizOther")
-        revApplies = g("revApplies"); revPercent = g("revPercent"); revTerms = g("revTerms")
+        agreedSig = g("agreed")
         uploads.clear(); g("uploads").split(",").filter { it.contains("=") }.forEach { uploads[it.substringBefore("=")] = it.substringAfter("=") }
         applyStep = g("step").toIntOrNull() ?: 0
         return true
@@ -694,10 +694,6 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         return when (AgreementRules.kind(f.arrangement)) {
             AgreementKind.FullyPaid -> com.ninejaride.driver.data.ServerAgreement(fullyPaid = true)
             AgreementKind.PaymentPlan -> com.ninejaride.driver.data.ServerAgreement()
-            AgreementKind.Business -> com.ninejaride.driver.data.ServerAgreement(business = com.ninejaride.driver.data.ServerBusinessTerms(
-                bizName.trim(), bizPlate.filter { it.isLetterOrDigit() }.uppercase(), bizModel.trim(), AgreementRules.kobo(bizDaily), bizDeadline, bizOther.trim(),
-                revApplies == "yes", revPercent.toDoubleOrNull(), revTerms.trim(),
-            ))
             AgreementKind.None -> null
         }
     }

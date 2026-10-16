@@ -51,7 +51,7 @@ struct ApplyScreen: View {
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader(heading, onBack: { vm.applyBack() },
-                             trailing: AnyView(Txt(vm.updateMode ? "Update \((vm.applySteps.firstIndex(of: step) ?? 0) + 1) of \(vm.applySteps.count)" : "Step \(step + 1) of 5", 12.5, 600, color: C.muted)))
+                             trailing: AnyView(Txt(vm.updateMode ? "Update \((vm.applySteps.firstIndex(of: step) ?? 0) + 1) of \(vm.applySteps.count)" : "Step \((vm.applySteps.firstIndex(of: step) ?? 0) + 1) of \(vm.applySteps.count)", 12.5, 600, color: C.muted)))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         switch step {
@@ -77,7 +77,7 @@ struct ApplyScreen: View {
     @ViewBuilder private var arrangementStep: some View {
         Txt("Pick the one that fits you.", 13.5, 500, color: C.muted)
         if vm.arrangements.isEmpty { Txt("Could not load the options. Check your connection and go back to try again.", 13, 600, color: C.red) }
-        ForEach(vm.arrangements) { a in ChoiceCard(a.name, detail: a.description, selected: vm.form.arrangementCode == a.code) { vm.form.arrangementCode = a.code; vm.form.agreedSig = ""; vm.saveDraft() } }
+        ForEach(vm.arrangements) { a in ArrangementCard(title: a.name, info: a.description, selected: vm.form.arrangementCode == a.code) { vm.form.arrangementCode = a.code; vm.form.agreedSig = ""; vm.saveDraft() } }
     }
 
     // 1
@@ -120,12 +120,6 @@ struct ApplyScreen: View {
         Txt("CATEGORY", 11, 500, color: C.muted, spacing: 1)
         HStack(spacing: 8) { ForEach(categories, id: \.0) { c in PillChoice(c.1, selected: vm.form.vehicleCategory == c.0) { vm.form.vehicleCategory = c.0; vm.saveDraft() } } }
         Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5, 500, color: C.muted)
-        if a?.code == "business_vehicle" {
-            CardBox {
-                Txt("Business Vehicle", 15, 700)
-                Txt("Once you are approved, the business or fleet partner assigns a vehicle to you. It sets the vehicle repayment, which is recorded separately from the 9jaRide Pro service charge, and you will see it before you start. You only need to be verified yourself; the business looks after the vehicle.", 13, 500, color: C.muted).padding(.top, 4)
-            }
-        }
         if a?.asksForVehicle == true {
             PlateField(text: Binding(get: { vm.form.plate }, set: { vm.form.plate = $0; vm.fieldErrors["plate"] = nil; vm.applyError = nil; vm.saveDraft() }), error: vm.fieldErrors["plate"])
             Txt("Three letters, three digits, two letters", 12, 500, color: C.muted)
@@ -135,7 +129,7 @@ struct ApplyScreen: View {
         }
         if a?.asksForPaymentDetails == true {
             Txt("WHAT YOU STILL OWE", 11, 500, color: C.muted, spacing: 1)
-            InputField("Amount you still owe on the vehicle (₦)", text: Binding(get: { vm.form.owedText }, set: { vm.form.owedText = String($0.filter { $0.isNumber || $0 == "." }.prefix(12)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 2000000", keyboard: .decimalPad)
+            InputField("Amount you still owe on the vehicle (₦)", text: Binding(get: { vm.form.owedText }, set: { vm.form.owedText = $0; vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 2,000,000", money: true)
             Txt("Our team checks this against your documents before approving.", 12, 500, color: C.muted)
             InputField("Share of your earnings to set aside (%)", text: Binding(get: { vm.form.sharePercent }, set: { vm.form.sharePercent = String($0.filter { $0.isNumber || $0 == "." }.prefix(5)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 20", keyboard: .decimalPad)
             Txt("This share of what you earn on each trip is saved toward the balance, apart from your wallet. Our team confirms the final share, and nothing is taken until you accept it.", 12, 500, color: C.muted)

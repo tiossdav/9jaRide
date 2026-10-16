@@ -58,16 +58,6 @@ public struct ApplicationFields: Codable, Equatable, Sendable {
     public var insuranceExpiry = ""
     /// The terms the driver ticked "I accept" for (see AgreementRules). Empty until they tick; cleared the moment a figure changes.
     public var agreedSig = ""
-    public var bizName = ""
-    public var bizPlate = ""
-    public var bizModel = ""
-    public var bizDaily = ""
-    public var bizDeadline = ""
-    public var bizOther = ""
-    /// "", "yes" or "no". Never preselected.
-    public var revApplies = ""
-    public var revPercent = ""
-    public var revTerms = ""
     /// document kind -> uploaded file id
     public var uploads: [String: String] = [:]
     public var step = 0

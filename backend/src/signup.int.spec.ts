@@ -106,11 +106,12 @@ suite('sign-up with the temporary code', () => {
     expect(r.body.items[2]).toMatchObject({ code: 'business_vehicle', asksForVehicle: false, asksForOwner: false });
     expect(r.body.items[1]).toMatchObject({ asksForVehicle: true, asksForOwner: false, asksForPaymentDetails: true });
     expect(r.body.items.filter((a: { asksForPaymentDetails: boolean }) => a.asksForPaymentDetails)).toHaveLength(1); // only payment in progress asks what is owed
-    for (const a of r.body.items as { description: string }[]) expect(a.description).toContain('Earnings: ');
-    const headline = (i: number) => r.body.items[i].description.split(PARAGRAPH)[0];
-    expect(headline(0)).toBe('I own my vehicle outright.');
-    expect(headline(1)).toBe('I am still paying for my vehicle.');
-    expect(headline(2)).toBe('I drive a vehicle provided by a business.');
+    // each is one short sentence, shown only behind the information icon (migration 042)
+    expect(r.body.items.map((a: { description: string }) => a.description)).toEqual([
+      'You own your car outright. No vehicle repayment applies.',
+      'An agreed percentage of daily earnings goes toward your outstanding car payment.',
+      'The administrator assigns your vehicle and sets the repayment plan.',
+    ]);
   });
 
 
@@ -219,7 +220,7 @@ suite('sign-up with the temporary code', () => {
       // a number the service cannot find is refused on the spot, with a message the driver can act on
       const bad = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await withNin('12345678999')).expect(400);
       expect(bad.body.code).toBe('nin_failed');
-      expect(bad.body.message).toContain('could not find');
+      expect(bad.body.message).toBe("We couldn't verify this information. Please check your details and try again.");
 
       // a service that has not answered yet leaves the check pending; the application is still accepted
       const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await withNin(uniqueNin('000'))).expect(200);

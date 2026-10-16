@@ -82,34 +82,36 @@ struct AgreementBox: View {
                 if ready { Txt("\(f.sharePercent)% of your daily earnings toward the \(naira(AgreementRules.kobo(f.owedText))) you still owe.", 14.5, 700).padding(.top, 10) }
                 AcceptBox(on: on, label: ready ? "I understand and accept that \(f.sharePercent)% of my daily earnings, after the service charge and tax, will be set aside toward the \(naira(AgreementRules.kobo(f.owedText))) I still owe." : "I understand and accept the repayment terms above.", action: accept).padding(.top, 10)
             }
-        case .business:
-            Txt("THE BUSINESS AND THE VEHICLE", 11, 500, color: C.muted, spacing: 1)
-            InputField("Business or fleet owner name", text: edit($vm.form.bizName), placeholder: "Name of the business", capitalization: .words)
-            InputField("Vehicle plate number (optional)", text: edit($vm.form.bizPlate), placeholder: "ABC-123XY", capitalization: .characters)
-            InputField("Vehicle model (optional)", text: edit($vm.form.bizModel), placeholder: "Toyota Sienna", capitalization: .words)
-            Txt("THE DAILY PAYMENT", 11, 500, color: C.muted, spacing: 1)
-            Txt("The business sets what you must pay for the vehicle each day. Currency: Nigerian naira (₦). Frequency: every day.", 13, 500, color: C.muted)
-            InputField("Amount to pay each day (₦)", text: Binding(get: { vm.form.bizDaily }, set: { vm.form.bizDaily = String($0.filter { $0.isNumber || $0 == "." }.prefix(12)); vm.applyError = nil; vm.saveDraft() }), placeholder: "e.g. 15000", keyboard: .decimalPad)
-            InputField("Pay by (time each day, like 18:00)", text: Binding(get: { vm.form.bizDeadline }, set: { vm.form.bizDeadline = AgreementRules.timeInput($0); vm.applyError = nil; vm.saveDraft() }), placeholder: "18:00", keyboard: .numberPad)
-            if AgreementRules.dailyOk(f.bizDaily) {
-                CardBox { Txt("You pay \(naira(AgreementRules.kobo(f.bizDaily))) every day" + (AgreementRules.deadlineOk(f.bizDeadline) ? " by \(f.bizDeadline)." : "."), 15, 800) }
+        }
+    }
+}
+
+/// One way to drive: the title with a small information icon. The description shows only after a tap on the icon, opens inside the card (so it can never be
+/// clipped by the screen edge), closes with a second tap on the icon or on "Close", and never changes which option is chosen.
+struct ArrangementCard: View {
+    let title: String
+    let info: String
+    let selected: Bool
+    let choose: () -> Void
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
+                Button(action: choose) {
+                    Txt(title, 15.5, 700, color: selected ? C.greenAccent : C.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                Button { open.toggle() } label: { Icon24(Ic.help, open ? C.greenAccent : C.muted, 22).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("About \(title)").accessibilityValue(open ? "shown" : "hidden")
             }
-            InputField("Any other payment obligation (optional)", text: edit($vm.form.bizOther), placeholder: "Anything else the business expects, written down")
-            Txt("BUSINESS REVENUE SHARE (SEPARATE FROM THE DAILY PAYMENT)", 11, 500, color: C.muted, spacing: 1)
-            Txt("Some businesses also take a share of what you earn. That is a separate arrangement from the daily vehicle payment above.", 13, 500, color: C.muted)
-            HStack(spacing: 8) {
-                PillChoice("No separate share", selected: f.revApplies == "no") { vm.form.revApplies = "no"; vm.applyError = nil; vm.saveDraft() }
-                PillChoice("Yes, a separate share", selected: f.revApplies == "yes") { vm.form.revApplies = "yes"; vm.applyError = nil; vm.saveDraft() }
-            }
-            if f.revApplies == "yes" {
-                InputField("Share of your earnings (%) (optional)", text: Binding(get: { vm.form.revPercent }, set: { vm.form.revPercent = String($0.filter { $0.isNumber || $0 == "." }.prefix(5)); vm.saveDraft() }), placeholder: "e.g. 10", keyboard: .decimalPad)
-                InputField("Its terms (optional)", text: edit($vm.form.revTerms), placeholder: "How and when it is taken")
-            }
-            Txt("WHAT HAPPENS IF YOU DO NOT PAY", 11, 500, color: C.muted, spacing: 1)
-            CardBox {
-                Txt(AgreementRules.businessConsequence, 13.5, 500)
-                AcceptBox(on: on, label: "I have read the terms above, and I understand and accept them.", action: accept).padding(.top, 10)
+            if open {
+                VStack(alignment: .leading, spacing: 6) {
+                    Txt(info, 13, 500, color: C.muted)
+                    Button { open = false } label: { Txt("Close", 12.5, 700, color: C.greenAccent).padding(.vertical, 4) }.buttonStyle(.plain).accessibilityLabel("Close the explanation")
+                }.padding(.trailing, 12).padding(.bottom, 12)
             }
         }
+        .padding(.leading, 16).padding(.trailing, 4)
+        .background(selected ? C.greenTint : C.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? C.greenAccent : C.border, lineWidth: 1.5))
     }
 }

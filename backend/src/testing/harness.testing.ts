@@ -131,7 +131,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
   const agreement = (arrangement = 'own', over: object = {}) => {
     if (arrangement === 'own') return { accepted: true, fullyPaid: true, ...over };
     if (arrangement === 'own_payment_plan') return { accepted: true, ...over };
-    if (arrangement === 'business_vehicle') return { accepted: true, business: { name: 'Lagos Fleet Ltd', dailyAmountKobo: 1_500_000, deadline: '18:00', revenueShare: { applies: false } }, ...over };
+    // a business vehicle has no agreement at onboarding: an administrator assigns it and the business's default plan applies
     return undefined;
   };
 

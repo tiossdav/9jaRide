@@ -43,7 +43,7 @@ suite('driver identifiers and number plates', () => {
 
     const r = await send(second.token, await application(second.token, { nin }));
     expect(r.status).toBe(409);
-    expect(r.body).toMatchObject({ code: 'duplicate_identifier', field: 'nin', message: 'This NIN is already registered.' });
+    expect(r.body).toMatchObject({ code: 'duplicate_identifier', field: 'nin', message: 'This number is already in use. Please verify the information and try again.' });
     expect(JSON.stringify(r.body)).not.toMatch(new RegExp(first.id));
     // nothing of the refused application was saved, so the second driver can fix the number and send again
     expect((await h.pool.query(`SELECT count(*)::int AS n FROM driver_applications WHERE driver_id = $1`, [second.id])).rows[0].n).toBe(0);
@@ -58,9 +58,9 @@ suite('driver identifiers and number plates', () => {
     await send(first.token, await application(first.token, { lassdri, licence })).then((r) => expect(r.status).toBe(200));
 
     const lassdriAgain = await send(second.token, await application(second.token, { lassdri: lassdri.toLowerCase().replace('-', ' ') }));
-    expect(lassdriAgain.body).toMatchObject({ code: 'duplicate_identifier', field: 'lassdri', message: 'This LASDRI number is already registered.' });
+    expect(lassdriAgain.body).toMatchObject({ code: 'duplicate_identifier', field: 'lassdri', message: 'This number is already in use. Please verify the information and try again.' });
     const licenceAgain = await send(second.token, await application(second.token, { licence: `${licence.slice(0, 3)} ${licence.slice(3, 7)}/${licence.slice(7)}`.toLowerCase() }));
-    expect(licenceAgain.body).toMatchObject({ code: 'duplicate_identifier', field: 'licenceNumber', message: "This driver's licence number is already registered." });
+    expect(licenceAgain.body).toMatchObject({ code: 'duplicate_identifier', field: 'licenceNumber', message: 'This number is already in use. Please verify the information and try again.' });
   });
 
   it('lets a driver keep their own numbers when they send the application again, and change them', async () => {

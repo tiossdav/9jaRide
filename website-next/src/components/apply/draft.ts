@@ -16,7 +16,6 @@ export interface Draft {
   emailVerified: string;
   /** The terms the driver ticked "I accept" for (see agreementRules.ts). Empty until they tick; cleared the moment a figure changes. */
   agreedSig: string;
-  bizName: string; bizPlate: string; bizModel: string; bizDaily: string; bizDeadline: string; bizOther: string; revApplies: "" | "yes" | "no"; revPercent: string; revTerms: string;
   uploads: Record<string, Upload>;
 }
 
@@ -26,7 +25,6 @@ export const EMPTY_DRAFT: Draft = {
   category: "regular", plate: "", make: "", colour: "", ownerName: "", ownerPhone: "", share: "20", owed: "",
   licenceNumber: "", licenceExpiry: "", insuranceNumber: "", insuranceExpiry: "",
   emailVerified: "", agreedSig: "",
-  bizName: "", bizPlate: "", bizModel: "", bizDaily: "", bizDeadline: "", bizOther: "", revApplies: "", revPercent: "", revTerms: "",
   uploads: {},
 };
 

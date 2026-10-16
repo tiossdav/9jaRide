@@ -102,3 +102,25 @@ public func isValidPlate(_ stored: String) -> Bool {
 public func plateProblem(_ typed: String) -> String? {
     isValidPlate(typed) ? nil : "The plate number must look like ABC-123XY: three letters, three digits, then two letters."
 }
+
+// MARK: money typed into a box
+
+/// "2500000" shown as "2,500,000". Presentation only: what is stored stays plain digits (see `moneyDigits`), so an amount sent to the server never has a comma.
+public func groupThousands(_ digits: String) -> String {
+    var out = "", count = 0
+    for ch in digits.reversed() {
+        if count > 0 && count % 3 == 0 { out.append(",") }
+        out.append(ch); count += 1
+    }
+    return String(out.reversed())
+}
+
+/// What was typed or pasted, as plain digits: separators, letters and decimals are dropped, leading zeros are removed ("007" is 7), and an empty box stays empty.
+public func moneyDigits(_ typed: String, maxLength: Int = 12) -> String {
+    // whole naira: anything after a decimal point is not part of the amount
+    let whole = typed.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+    let digits = String(whole.filter { $0.isASCII && $0.isNumber }.prefix(maxLength))
+    if digits.isEmpty { return "" }
+    let trimmed = String(digits.drop(while: { $0 == "0" }))
+    return trimmed.isEmpty ? "0" : trimmed
+}

@@ -28,6 +28,22 @@ export const moneyInput = (typed: string): string => {
   const grouped = whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return rest.length ? `${grouped}.${rest.join('').slice(0, 2)}` : grouped;
 };
+/**
+ * The onChange for a money box: formats as it is typed (see moneyInput) and puts the cursor back after the same digits it was after, so editing in the middle
+ * of an amount does not throw the cursor to the end. Presentation only: toKobo reads the figure, and the server checks it again.
+ */
+export const moneyChange = (set: (v: string) => void) => (e: { target: HTMLInputElement }) => {
+  const el = e.target;
+  const typed = el.value;
+  const before = (typed.slice(0, el.selectionStart ?? typed.length).match(/[0-9.]/g) ?? []).length;
+  const next = moneyInput(typed);
+  set(next);
+  requestAnimationFrame(() => {
+    let seen = 0, pos = 0;
+    while (pos < next.length && seen < before) { if (next[pos] !== ',') seen++; pos++; }
+    try { el.setSelectionRange(pos, pos); } catch { /* the box is gone or cannot hold a cursor */ }
+  });
+};
 /** A plate as people read it: KJA482AB shows as KJA-482AB. The stored value stays plain capitals and digits. */
 export const formatPlate = (stored?: string | null): string => {
   const p = (stored ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { post } from '../api';
 import { go, useConfirm, PlateInput } from '../bits';
-import { Modal, moneyInput, naira, toKobo, formatPlate, isValidPlate, plateProblem } from '../ui';
+import { Modal, moneyChange, naira, toKobo, formatPlate, isValidPlate, plateProblem } from '../ui';
 
 const todayPlus = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -16,7 +16,7 @@ export function AssignModal({ app, onClose, onDone }: { app: { id: string; drive
   const confirm = useConfirm();
   const k = toKobo;
   const ok = make.trim().length >= 2 && colour.trim().length >= 2 && isValidPlate(plate) && k(total) > 0 && k(deposit) >= 0 && k(deposit) <= k(total) && k(instalment) > 0 && !!startsOn;
-  const num = (set: (v: string) => void) => (e: { target: { value: string } }) => set(moneyInput(e.target.value));
+  const num = moneyChange;
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Assign a vehicle to {app.driverName}</h3>

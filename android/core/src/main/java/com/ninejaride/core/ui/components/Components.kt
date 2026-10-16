@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -105,9 +106,11 @@ fun Btn(
         BtnKind.Light -> Triple(Color.White, Color(0xFF0D520D), null)
         BtnKind.Outline -> Triple(Color.Transparent, C.Ink, C.Border)
     }
+    // The height is a MINIMUM: a long label, a narrow screen (two buttons side by side) or a larger system font wraps to a second line and the button grows
+    // with it, instead of the label spilling out of a button that was told to be exactly this tall.
     Box(
         modifier
-            .height(height)
+            .heightIn(min = height)
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .let { if (border != null) it.border(BorderStroke(1.5.dp, border), RoundedCornerShape(16.dp)) else it }
@@ -115,7 +118,8 @@ fun Btn(
             .let { if (enabled) it else it.background(Color.Transparent) },
         contentAlignment = Alignment.Center,
     ) {
-        Txt(label, size, 700, if (enabled) fg else fg.copy(alpha = 0.5f))
+        // padding keeps the text off the button's edges; centred, so a second line sits under the first
+        Txt(label, size, 700, if (enabled) fg else fg.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
