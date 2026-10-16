@@ -1,0 +1,81 @@
+"use client";
+
+import { neededDocuments, tomorrowIso } from "@/lib/applyRules";
+import type { DocKind } from "@/lib/applyRules";
+import { CameraButton } from "./Camera";
+import { availabilityStatus, DocCard, ErrorText, Field, FileRow, Notice, UploadButton } from "./ui";
+import { useAvailability } from "./draft";
+import type { StepProps } from "./Steps";
+
+const IMAGES = "image/*";
+const IMAGES_OR_PDF = "image/*,application/pdf";
+
+/** The photo of the car: from the camera only, so it shows the car as it is right now. */
+function VehicleCamera({ label, ghost, busy, onPhoto }: { label: string; ghost?: boolean; busy: boolean; onPhoto: (f: File) => void }) {
+  return (
+    <CameraButton label={label} kind={ghost ? "ghost" : "primary"} facing="environment" name="vehicle_photo.jpg" busy={busy} onPhoto={onPhoto}
+      title="Take a photo of the car" hint="Stand back so the whole car and its plate number can be read. The photo is taken with your camera; you cannot choose one from your files." />
+  );
+}
+
+interface Props extends StepProps {
+  busyKind: string | null;
+  /** Prepares and sends one picture (or PDF) as the document of this kind. */
+  onUpload: (kind: DocKind, file: File) => void;
+}
+
+export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Props) {
+  const need = neededDocuments(arr?.code ?? d.arrangement);
+  const licence = useAvailability("drivers_licence", d.licenceNumber.trim().toUpperCase(), need.includes("drivers_licence") && d.licenceNumber.trim().length >= 4);
+  const up = d.uploads;
+  const err = (k: string) => <ErrorText>{problems[k]}</ErrorText>;
+  const expiryMin = tomorrowIso();
+
+  return (
+    <>
+      {need.includes("drivers_licence") ? (
+        <DocCard title="Driver's licence" done={!!up.drivers_licence}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Licence number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
+              error={problems.licenceNumber ?? (licence === "taken" ? "This driver's licence number is already registered." : null)} status={availabilityStatus(licence)} okText="Available." />
+            <Field label="Expiry date" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
+          </div>
+          {up.drivers_licence
+            ? <FileRow name={up.drivers_licence.name} action={<UploadButton label="Replace" accept={IMAGES} onFile={(f) => onUpload("drivers_licence", f)} busy={busyKind === "drivers_licence"} />} />
+            : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Take or choose a photo" accept={IMAGES} onFile={(f) => onUpload("drivers_licence", f)} busy={busyKind === "drivers_licence"} kind="primary" />{err("drivers_licence")}</div>}
+        </DocCard>
+      ) : null}
+
+      {need.includes("lassdri") ? (
+        <DocCard title="LASDRI card" done={!!up.lassdri} note="A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.">
+          {up.lassdri
+            ? <FileRow name={up.lassdri.name} action={<UploadButton label="Replace" accept={IMAGES} onFile={(f) => onUpload("lassdri", f)} busy={busyKind === "lassdri"} />} />
+            : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Add the front of the card" accept={IMAGES} onFile={(f) => onUpload("lassdri", f)} busy={busyKind === "lassdri"} kind="primary" />{err("lassdri_file")}</div>}
+        </DocCard>
+      ) : null}
+
+      {need.includes("vehicle_photo") ? (
+        <DocCard title="Vehicle photo" done={!!up.vehicle_photo} note="A clear photo of the car showing the plate number. Take it with your camera.">
+          {up.vehicle_photo
+            ? <FileRow name={up.vehicle_photo.name} action={<VehicleCamera label="Retake" ghost busy={busyKind === "vehicle_photo"} onPhoto={(f) => onUpload("vehicle_photo", f)} />} />
+            : <div className="flex flex-wrap items-center gap-3"><VehicleCamera label="Take photo" busy={busyKind === "vehicle_photo"} onPhoto={(f) => onUpload("vehicle_photo", f)} />{err("vehicle_photo")}</div>}
+        </DocCard>
+      ) : null}
+
+      {need.includes("insurance") ? (
+        <DocCard title="Insurance policy" done={!!up.insurance}
+          note="Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, or a PDF, up to 8 MB). The expiry date must be in the future.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Policy number" value={d.insuranceNumber} onChange={(v) => set({ insuranceNumber: v })} placeholder="Policy number" error={problems.insuranceNumber} />
+            <Field label="Expiry date" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} error={problems.insuranceExpiry} />
+          </div>
+          {up.insurance
+            ? <FileRow name={up.insurance.name} action={<UploadButton label="Replace" accept={IMAGES_OR_PDF} onFile={(f) => onUpload("insurance", f)} busy={busyKind === "insurance"} />} />
+            : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Choose file" accept={IMAGES_OR_PDF} onFile={(f) => onUpload("insurance", f)} busy={busyKind === "insurance"} kind="primary" />{err("insurance")}</div>}
+        </DocCard>
+      ) : null}
+
+      {need.length === 0 ? <Notice tone="info">No documents are needed for this option.</Notice> : null}
+    </>
+  );
+}

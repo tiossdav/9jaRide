@@ -1,0 +1,114 @@
+import Image from "next/image";
+import Link from "next/link";
+import { Arrow, CarIcon, Tick } from "@/components/ui/icons";
+
+const FACTS = ["Fare shown first", "Live trip tracking", "SOS in one tap"];
+
+export function Hero() {
+  return (
+    <section className="relative min-h-[720px] overflow-hidden bg-night text-[#eaf5ee] lg:min-h-[780px]">
+      {/* the photo runs across the hero and melts into the dark on the left, under the words */}
+      <div
+        className="absolute inset-y-0 right-0 w-full overflow-hidden lg:w-[82%]"
+        style={{ WebkitMaskImage: "linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 40%)", maskImage: "linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 40%)" }}
+      >
+        <Image
+          src="/images/car-driving.jpg"
+          alt="A 9jaRide Pro driver at the wheel of a green car moving through the city"
+          fill
+          priority
+          sizes="100vw"
+          className="anim-drift object-cover"
+          style={{ objectPosition: "66% 50%" }}
+        />
+      </div>
+      <div className="absolute inset-0" style={{ background: "linear-gradient(90deg,rgba(6,19,12,.97) 0%,rgba(6,19,12,.84) 28%,rgba(6,19,12,.3) 58%,rgba(6,19,12,0) 100%)" }} />
+      <div className="absolute inset-x-0 top-0 h-[150px]" style={{ background: "linear-gradient(180deg,rgba(6,19,12,.8),rgba(6,19,12,0))" }} />
+      <div className="absolute inset-x-0 bottom-0 h-[200px]" style={{ background: "linear-gradient(0deg,#06130c 8%,rgba(6,19,12,0))" }} />
+      {/* on phones the words sit on a darker wash so they stay easy to read */}
+      <div className="absolute inset-0 bg-night/55 lg:hidden" />
+
+      <div className="relative z-[2] mx-auto max-w-[1160px] px-5 pb-28 pt-32 sm:px-7 lg:pt-[150px]">
+        <div className="anim-rise max-w-[540px]">
+          <div className="inline-flex items-center gap-[9px] rounded-full border border-neon/30 bg-neon/[.07] px-[13px] py-1.5 text-[12.5px] font-semibold text-neon-soft">
+            <span className="h-1.5 w-1.5 rounded-full bg-neon" />
+            Modern mobility, built in Nigeria
+          </div>
+          <h1 className="display mt-5 text-[40px] leading-[1.04] sm:text-[52px]" style={{ letterSpacing: "-.03em" }}>
+            Move Freely.
+            <br />
+            Move Smart.
+            <br />
+            <span className="text-neon">Move with 9jaRide.</span>
+          </h1>
+          <p className="mt-5 max-w-[460px] text-base leading-[1.6] text-[#c4d4c9]">
+            9jaRide makes getting around easier, safer and more convenient across Nigeria. See your fare before you go, follow your driver live, and get help in a tap.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-2.5">
+            <Link href="/#app" className="btn btn-neon gap-2.5 px-[26px] py-3.5 text-[15px]">
+              <CarIcon size={19} />
+              Book a Ride <Arrow />
+            </Link>
+            <Link href="/#app" className="btn btn-line px-[22px] py-[13px] text-[15px]">
+              Get the App
+            </Link>
+            <Link href="/drive/" className="px-2.5 py-[13px] text-[15px] font-semibold text-[#eaf5ee] transition-colors hover:text-neon">
+              Become a Driver &rarr;
+            </Link>
+          </div>
+          <ul className="mt-[34px] flex flex-wrap gap-x-[22px] gap-y-2 text-[13px] font-medium text-muted">
+            {FACTS.map((f) => (
+              <li key={f} className="flex items-center gap-[7px]">
+                <Tick />
+                {f}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {/* a few moments from the app, floating over the photo */}
+      <div className="anim-float-b absolute right-[110px] top-[150px] z-[3] hidden rounded-xl border border-white/15 bg-[rgba(9,29,20,.88)] px-[15px] py-3 shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:block">
+        <div className="text-[10.5px] font-bold tracking-[.1em] text-[#8ca395]">ESTIMATED FARE</div>
+        <div className="display mt-0.5 text-[22px]">
+          &#8358;2,400<span className="text-sm font-semibold text-[#8ca395]"> &ndash; 2,900</span>
+        </div>
+        <div className="mt-px text-[11.5px] font-semibold text-neon">Shown before you ride</div>
+      </div>
+      <div className="anim-float absolute bottom-[150px] right-[190px] z-[3] hidden w-[248px] rounded-xl border border-white/15 bg-[rgba(9,29,20,.88)] px-[15px] py-[13px] shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:block">
+        <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[.1em] text-[#8ca395]">
+          DRIVER ARRIVING<span className="text-xs tracking-normal text-neon">3 min</span>
+        </div>
+        <div className="mt-2.5 flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-neon text-[15px] font-extrabold text-night">T</div>
+          <div className="flex-1">
+            <div className="text-sm font-bold">
+              Tunde A. <span className="text-xs text-[#f2c14e]">&#9733; 4.9</span>
+            </div>
+            <div className="text-xs text-[#8ca395]">Black Toyota Camry &middot; KJA-482AB</div>
+          </div>
+        </div>
+        <div className="mt-3 h-1 overflow-hidden rounded-sm bg-white/10">
+          <div className="anim-eta h-full w-full bg-neon" />
+        </div>
+      </div>
+      <div className="anim-float-c absolute bottom-24 right-[500px] z-[3] hidden items-center gap-2 rounded-full border border-neon/45 bg-[rgba(9,29,20,.88)] px-3.5 py-[9px] shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:flex">
+        <span className="h-[7px] w-[7px] rounded-full bg-neon" />
+        <span className="text-[13px] font-bold">In Transit</span>
+        <span className="text-xs text-[#8ca395]">4.2 km to go</span>
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 z-[2]">
+        <div className="mx-auto max-w-[1160px] px-5 sm:px-7">
+          <div className="flex flex-wrap justify-between gap-x-[30px] gap-y-1 border-t border-white/10 py-[18px] text-[13px] font-medium text-[#8ca395]">
+            <span>Verified drivers</span>
+            <span>Cash or wallet</span>
+            <span>Scheduled rides</span>
+            <span className="hidden sm:inline">Receipts for every trip</span>
+            <span className="hidden sm:inline">Help when you need it</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

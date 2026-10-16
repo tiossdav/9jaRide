@@ -1,0 +1,201 @@
+/**
+ * The driver sign-up form talks to the SAME backend as the driver app, so a driver who applies here is in the same database and the same review
+ * queue as one who applies in the app. Nothing here is stored on the website: the sign-in lives in this tab only (sessionStorage).
+ */
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "https://api.9jaridepro.com").replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+    readonly body?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+  get isNetwork() { return this.status === 0; }
+}
+
+interface Tokens { accessToken: string; refreshToken: string; role?: string }
+
+const KEY = "9jaride.apply.session";
+export const sessionStore = {
+  get(): Tokens | null {
+    try { return JSON.parse(sessionStorage.getItem(KEY) ?? "null"); } catch { return null; }
+  },
+  set(t: Tokens) { try { sessionStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode: the form still works until the tab closes */ } },
+  clear() { try { sessionStorage.removeItem(KEY); } catch { /* nothing to clear */ } },
+};
+
+/** What the server said, in words for the person. Server faults are never shown raw. */
+function wordsFor(status: number, body: Record<string, unknown> | null, fallback: string): string {
+  // a code that could not be sent says why (the address is wrong, or email is not available right now), instead of a vague "something went wrong"
+  const named = typeof body?.code === "string" && body.code.startsWith("email_code") && typeof body?.message === "string";
+  if (status >= 500 && !named) return "Something went wrong on our side. Please try again in a moment.";
+  const m = body?.message;
+  const text = Array.isArray(m) ? String(m[0] ?? "") : typeof m === "string" ? m : "";
+  if (!text) return fallback;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+async function send(path: string, init: RequestInit, token: string | null, timeoutMs = 30_000): Promise<{ status: number; body: Record<string, unknown> | null }> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const res = await fetch(API_BASE + path, { ...init, signal: abort.signal, headers: { ...(init.headers as Record<string, string> | undefined), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    let body: Record<string, unknown> | null = null;
+    try { body = await res.json(); } catch { /* an empty answer */ }
+    return { status: res.status, body };
+  } catch {
+    throw new ApiError(0, "No connection. Check your network and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let refreshing: Promise<boolean> | null = null;
+/** Trades the refresh token for a new sign-in. One at a time, so two requests that expire together do not both spend it. */
+function refresh(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const t = sessionStore.get();
+    if (!t) return false;
+    const { status, body } = await send("/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refreshToken }) }, null);
+    if (status === 200 && body?.accessToken) { sessionStore.set({ accessToken: String(body.accessToken), refreshToken: String(body.refreshToken), role: t.role }); return true; }
+    sessionStore.clear();
+    return false;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function call<T = Record<string, unknown>>(path: string, opts: { method?: string; json?: unknown; form?: FormData; auth?: boolean } = {}): Promise<T> {
+  const init = (): RequestInit => opts.form
+    ? { method: opts.method ?? "POST", body: opts.form }
+    : { method: opts.method ?? (opts.json === undefined ? "GET" : "POST"), ...(opts.json === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.json) }) };
+  const first = sessionStore.get();
+  let r = await send(path, init(), opts.auth ? first?.accessToken ?? null : null, opts.form ? 120_000 : 30_000);
+  if (r.status === 401 && opts.auth && first && (await refresh())) r = await send(path, init(), sessionStore.get()?.accessToken ?? null, opts.form ? 120_000 : 30_000);
+  if (r.status === 401 && opts.auth) { sessionStore.clear(); throw new ApiError(401, "Your session ended. Please sign in again.", "session_ended"); }
+  if (r.status < 200 || r.status > 299) throw new ApiError(r.status, wordsFor(r.status, r.body, "That did not work. Please check what you entered."), typeof r.body?.code === "string" ? r.body.code : undefined, r.body ?? undefined);
+  return (r.body ?? {}) as T;
+}
+
+// ------------------------------------------------------------------ signing in
+
+export type CodeChannel = "sms" | "email";
+export interface CodeSent { codeLength: number; expiresInSeconds: number; resendAfterSeconds: number; sentTo: CodeChannel; maskedEmail: string | null; testMode: boolean }
+
+/** The server wants +234 numbers. The form takes the 11 digits people actually write (0803 000 0010). */
+const intlPhone = (digits: string) => "+234" + digits.slice(1);
+
+export async function requestCode(digits: string, channel: CodeChannel, purpose: "signin" | "signup"): Promise<CodeSent> {
+  const o = await call("/auth/otp/request", { json: { phone: intlPhone(digits), channel, purpose } });
+  return {
+    codeLength: Number(o.codeLength ?? 6), expiresInSeconds: Number(o.expiresInSeconds ?? 300), resendAfterSeconds: Number(o.resendAfterSeconds ?? 60), sentTo: o.sentTo === "email" ? "email" : "sms",
+    maskedEmail: typeof o.maskedEmail === "string" ? o.maskedEmail : null, testMode: o.testMode === true,
+  };
+}
+
+export type Verified = { kind: "signedIn"; role: string } | { kind: "register"; ticket: string };
+
+/** A new number comes back as "registration_required" with a ticket; an existing one is signed in. */
+export async function verifyCode(digits: string, code: string): Promise<Verified> {
+  try {
+    const o = await call("/auth/otp/verify", { json: { phone: intlPhone(digits), code } });
+    sessionStore.set({ accessToken: String(o.accessToken), refreshToken: String(o.refreshToken), role: String(o.role ?? "") });
+    return { kind: "signedIn", role: String(o.role ?? "") };
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "registration_required" && typeof e.body?.registrationTicket === "string") return { kind: "register", ticket: e.body.registrationTicket };
+    throw e;
+  }
+}
+
+export async function registerDriver(ticket: string, fullName: string, email?: string): Promise<void> {
+  const o = await call("/auth/register", { json: { registrationTicket: ticket, role: "driver", fullName, ...(email ? { email } : {}) } });
+  sessionStore.set({ accessToken: String(o.accessToken), refreshToken: String(o.refreshToken), role: String(o.role ?? "driver") });
+}
+
+export async function me(): Promise<{ name: string; phone: string; role: string }> {
+  const o = await call("/me", { auth: true });
+  return { name: String(o.name ?? ""), phone: String(o.phone ?? ""), role: String(o.role ?? "") };
+}
+
+// ------------------------------------------------------------------ the application
+
+export interface Arrangement { code: string; name: string; description: string; asksForVehicle: boolean; asksForOwner: boolean; hasPaymentPlan: boolean; asksForPaymentDetails: boolean }
+
+export async function arrangements(): Promise<Arrangement[]> {
+  const o = await call<{ items?: Record<string, unknown>[] }>("/driver/application/arrangements", { auth: true });
+  return (o.items ?? []).map((a) => ({
+    code: String(a.code), name: String(a.name), description: String(a.description ?? ""),
+    asksForVehicle: a.asksForVehicle === true, asksForOwner: a.asksForOwner === true, hasPaymentPlan: a.hasPaymentPlan === true, asksForPaymentDetails: a.asksForPaymentDetails === true,
+  }));
+}
+
+export interface ExistingApplication { status: string; reviewNote: string | null }
+
+/** Null when this driver has not applied yet. */
+export async function existingApplication(): Promise<ExistingApplication | null> {
+  const o = await call("/driver/application", { auth: true });
+  if (typeof o.status !== "string") return null;
+  return { status: o.status, reviewNote: typeof o.reviewNote === "string" ? o.reviewNote : null };
+}
+
+/** Whether a NIN, LASDRI number or licence number is free for this driver. Yes or no only; it never says who has it. */
+export async function identifierAvailable(kind: "nin" | "lassdri" | "drivers_licence", value: string): Promise<boolean> {
+  const o = await call(`/driver/application/identifier?kind=${kind}&value=${encodeURIComponent(value)}`, { auth: true });
+  return o.available !== false;
+}
+
+interface UploadedFile { id: string }
+
+export async function uploadFile(blob: Blob, filename: string): Promise<UploadedFile> {
+  const form = new FormData();
+  form.append("file", blob, filename);
+  const o = await call("/files", { form, auth: true });
+  if (typeof o.id !== "string") throw new ApiError(500, "The upload did not work. Please try again.");
+  return { id: o.id };
+}
+
+interface ApplicationPayload {
+  arrangement: string;
+  vehicle: { category: string; make?: string; colour?: string; plate?: string };
+  owner?: { name: string; phone: string };
+  /** My Car, Payment in Progress: what is still owed on the car, in kobo. The share asked for is deductionBps. */
+  payment?: { outstandingKobo: number };
+  deductionBps?: number;
+  /** What the driver accepted about the vehicle (see components/apply/agreementRules.ts). */
+  agreement?: {
+    accepted: boolean; fullyPaid?: boolean;
+    business?: { name: string; plate?: string; model?: string; dailyAmountKobo: number; deadline: string; otherObligations?: string; revenueShare: { applies: boolean; percent?: number; terms?: string } };
+  };
+  personal: {
+    email: string; contactPreference: "email"; dateOfBirth: string; nin: string; lassdri: string; address: string;
+    nextOfKin: { name: string; phone: string; relationship?: string; address: string };
+  };
+  documents: { kind: string; number?: string; fileId: string; expiresOn?: string }[];
+}
+
+// ------------------------------------------------------------------ the email address
+
+/** The address this driver has already proved, if any. */
+export async function emailStatus(): Promise<{ verifiedEmail: string | null }> {
+  const o = await call("/driver/email", { auth: true });
+  return { verifiedEmail: typeof o.verifiedEmail === "string" ? o.verifiedEmail : null };
+}
+
+export interface EmailCodeSent { alreadyVerified: boolean; expiresInSeconds: number; resendAfterSeconds: number; codeLength: number }
+
+/** Sends a code to the address. The code itself is never in the answer. */
+export async function sendEmailCode(email: string): Promise<EmailCodeSent> {
+  const o = await call("/driver/email/code", { json: { email }, auth: true });
+  return { alreadyVerified: o.alreadyVerified === true, expiresInSeconds: Number(o.expiresInSeconds ?? 300), resendAfterSeconds: Number(o.resendAfterSeconds ?? 60), codeLength: Number(o.codeLength ?? 6) };
+}
+
+export async function verifyEmailCode(email: string, code: string): Promise<{ email: string }> {
+  const o = await call("/driver/email/verify", { json: { email, code }, auth: true });
+  return { email: String(o.email ?? email) };
+}
+
+export async function submitApplication(p: ApplicationPayload): Promise<void> {
+  await call("/driver/application", { json: p, auth: true });
+}
