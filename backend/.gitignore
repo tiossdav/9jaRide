@@ -3,3 +3,6 @@ dist
 .env
 coverage
 uploads/
+.env.*
+!.env.example
+.vscode/

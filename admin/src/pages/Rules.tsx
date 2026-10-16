@@ -8,6 +8,7 @@ import { Icon, Loading, Modal, Pill, dateTime, useLoad } from '../ui';
 export interface RevenueRules { commissionBps: number; taxBase: 'excluded' | 'included'; shares: { name: string; bps: number }[] }
 export interface CancellationRules { enabled: boolean; windowDays: number; minRequests: number; tiers: { fromPct: number; toPct: number; penaltyMinutes: number }[] }
 export interface ServiceAreaRules { enabled: boolean; areas: { name: string; lat: number; lng: number; radiusKm: number }[] }
+export interface VehicleSavingsRules { defaultBps: number; maxBps: number }
 interface Version<T> { id: string; value: T; effectiveFrom: string; createdAt: string; createdBy: string; approvedBy: string | null; state: 'live' | 'scheduled' | 'pending' | 'superseded' }
 interface Payload<T> { current: T; versions: Version<T>[] }
 
@@ -21,7 +22,7 @@ const num = (s: string) => (s.trim() === '' ? NaN : Number(s));
  * A change needs a different admin to approve it, so nothing is edited in place and past trips stay explainable.
  */
 function RuleScreen<T>({ settingKey, title, intro, summary, Form, rows }: {
-  settingKey: 'revenue' | 'cancellation' | 'service_area'; title: string; intro: string; summary: (v: T) => ReactNode;
+  settingKey: 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings'; title: string; intro: string; summary: (v: T) => ReactNode;
   Form: (p: { initial: T; onSubmit: (value: T, when: Date) => Promise<unknown>; onClose: () => void }) => ReactNode; rows: (v: T) => ReactNode;
 }) {
   const { data, error, reload } = useLoad<Payload<T>>(`/admin/settings/${settingKey}`);
@@ -234,6 +235,40 @@ export function OperatingArea() {
         <>
           <div className="line"><span className="note">Status</span><span>{v.enabled ? <Pill tone="green">Limited to these areas</Pill> : <Pill>No limit</Pill>}</span></div>
           {v.areas.map((a) => <div className="line" key={a.name}><span className="note">{a.name}</span><span>{a.radiusKm} km around {a.lat.toFixed(3)}, {a.lng.toFixed(3)}</span></div>)}
+        </>
+      )} />
+  );
+}
+
+
+// ---------------------------------------------------------------- Vehicle Savings Share
+
+function VehicleSavingsForm({ initial, onSubmit, onClose }: { initial: VehicleSavingsRules; onSubmit: (v: VehicleSavingsRules, when: Date) => Promise<unknown>; onClose: () => void }) {
+  const [usual, setUsual] = useState(String(initial.defaultBps / 100));
+  const [most, setMost] = useState(String(initial.maxBps / 100));
+  const [when, setWhen] = useState(localInput(new Date(Date.now() + 24 * 3600_000)));
+  const defaultBps = Math.round(num(usual) * 100);
+  const maxBps = Math.round(num(most) * 100);
+  const valid = Number.isFinite(defaultBps) && Number.isFinite(maxBps) && defaultBps >= 100 && maxBps <= 9000 && defaultBps <= maxBps;
+  return (
+    <Shell title="Propose a change to the vehicle savings share" hint="For drivers still paying for their own car. The usual share is what the approval form starts with; no plan may take more than the most. Plans already running keep the share they agreed." onClose={onClose} when={when} setWhen={setWhen} canSave={valid}
+      onSave={() => onSubmit({ defaultBps, maxBps }, new Date(when))}>
+      <div className="grid g2">
+        <div className="field"><label htmlFor="vs-usual">Usual share of each trip (%)</label><input id="vs-usual" className="input" inputMode="decimal" value={usual} onChange={(e) => setUsual(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        <div className="field"><label htmlFor="vs-most">Most any plan may take (%)</label><input id="vs-most" className="input" inputMode="decimal" value={most} onChange={(e) => setMost(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+      </div>
+      {!valid && <div className="error">Both must be between 1% and 90%, and the usual share cannot be more than the most.</div>}
+    </Shell>
+  );
+}
+
+export function VehicleSavingsSetup() {
+  return (
+    <RuleScreen<VehicleSavingsRules> settingKey="vehicle_savings" title="Vehicle Savings Share" intro="The share of a trip's earnings a driver sets aside toward a car they are still paying for" summary={(v) => `usual ${pct(v.defaultBps)}, at most ${pct(v.maxBps)}`} Form={VehicleSavingsForm}
+      rows={(v) => (
+        <>
+          <div className="line"><span className="note">Usual share</span><span>{pct(v.defaultBps)}</span></div>
+          <div className="line"><span className="note">Most any plan may take</span><span>{pct(v.maxBps)}</span></div>
         </>
       )} />
   );

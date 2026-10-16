@@ -15,6 +15,7 @@ import { FilesService } from '../files/files.service';
 import { FleetService, MAX_DEDUCTION_BPS } from '../fleet/fleet.service';
 import { NinService } from '../nin/nin.service';
 import { PlanTerms, VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
+import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.service';
 
 export const DOCUMENT_KINDS = ['drivers_licence', 'nin', 'lassdri', 'vehicle_papers', 'insurance', 'vehicle_photo', 'road_worthiness', 'selfie'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
@@ -67,6 +68,8 @@ export interface ApplicationInput {
   owner?: { name: string; phone: string };
   /** For someone else's car: the share of earnings that goes toward it, in basis points (2000 = 20%). */
   deductionBps?: number;
+  /** My Car, Payment in Progress: what the driver says they still owe on the car, in kobo. The share they ask for is deductionBps. */
+  payment?: { outstandingKobo: number };
   personal: Personal;
   documents: { kind: DocumentKind; number?: string; fileId: string; expiresOn?: string }[];
 }
@@ -88,14 +91,15 @@ export class DriverApplicationsService {
     private readonly files: FilesService,
     private readonly nin: NinService,
     private readonly fleet: FleetService,
+    private readonly savings: VehicleSavingsService,
     @Optional() private readonly push?: PushService,
     @Optional() private readonly messages?: MessagesService,
   ) {}
 
   /** The ways a driver can come by a car, for the sign-up screen. */
   async arrangements() {
-    const { rows } = await this.pool.query(`SELECT code, name, description, needs_vehicle_details, needs_owner_details, needs_plan FROM vehicle_arrangements WHERE active ORDER BY sort_order`);
-    return rows.map((r) => ({ code: r.code, name: r.name, description: r.description, asksForVehicle: r.needs_vehicle_details, asksForOwner: r.needs_owner_details, hasPaymentPlan: r.needs_plan }));
+    const { rows } = await this.pool.query(`SELECT code, name, description, needs_vehicle_details, needs_owner_details, needs_plan, asks_payment_details FROM vehicle_arrangements WHERE active ORDER BY sort_order`);
+    return rows.map((r) => ({ code: r.code, name: r.name, description: r.description, asksForVehicle: r.needs_vehicle_details, asksForOwner: r.needs_owner_details, hasPaymentPlan: r.needs_plan, asksForPaymentDetails: r.asks_payment_details }));
   }
 
   // ------------------------------------------------------------------ driver side
@@ -123,6 +127,15 @@ export class DriverApplicationsService {
       if (ownerName.length < 2) throw new BadRequestException("enter the owner's name");
       if (!ownerPhone) throw new BadRequestException("enter the owner's phone number");
       if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 100 || input.deductionBps! > MAX_DEDUCTION_BPS) throw new BadRequestException(`say what share of your earnings goes toward the car (1% to ${MAX_DEDUCTION_BPS / 100}%)`);
+    }
+
+    // A car still being paid for: what is still owed, and the share of earnings the driver proposes to set aside. An administrator confirms both
+    // when approving, and nothing is taken until the driver accepts what was approved.
+    let owedKobo: number | null = null;
+    if (arr.asks_payment_details) {
+      owedKobo = input.payment?.outstandingKobo ?? NaN;
+      if (!Number.isSafeInteger(owedKobo) || owedKobo < 100 || owedKobo > 100_000_000_000) throw new BadRequestException('enter how much you still owe on the vehicle');
+      if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 100 || input.deductionBps! > MAX_DEDUCTION_BPS) throw new BadRequestException(`say what share of your earnings you want to set aside (1% to ${MAX_DEDUCTION_BPS / 100}%)`);
     }
 
     const p = input.personal;
@@ -173,7 +186,7 @@ export class DriverApplicationsService {
         input.vehicle.category, make, colour, plate, arr.code, ownerName, ownerPhone,
         email, p.contactPreference, p.dateOfBirth ?? null, p.nin.trim(), p.lassdri.trim().toUpperCase(), p.address.trim(),
         p.nextOfKin.name.trim(), kinPhone, p.nextOfKin.relationship?.trim() || null, p.nextOfKin.address.trim(),
-        ninCheck.status, ninCheck.reason ?? null, ninCheck.reference ?? null, arr.needs_owner_details ? input.deductionBps : null,
+        ninCheck.status, ninCheck.reason ?? null, ninCheck.reference ?? null, arr.needs_owner_details || arr.asks_payment_details ? input.deductionBps : null, owedKobo,
       ];
       let id: string;
       if (open.rows[0]) {
@@ -192,7 +205,7 @@ export class DriverApplicationsService {
         await client.query(
           `UPDATE driver_applications SET status = 'SUBMITTED', change_items = '{}', vehicle_category = $2, vehicle_make = $3, vehicle_colour = $4, vehicle_plate = $5, arrangement = $6,
                   owner_name = $7, owner_phone = $8, email = $9, contact_preference = $10, date_of_birth = $11, nin = $12, lassdri_number = $13, address = $14,
-                  next_of_kin_name = $15, next_of_kin_phone = $16, next_of_kin_relationship = $17, next_of_kin_address = $18, nin_status = $19, nin_reason = $20, nin_reference = $21, deduction_bps = $22, nin_checked_at = now(), submitted_at = now(), updated_at = now()
+                  next_of_kin_name = $15, next_of_kin_phone = $16, next_of_kin_relationship = $17, next_of_kin_address = $18, nin_status = $19, nin_reason = $20, nin_reference = $21, deduction_bps = $22, payment_outstanding_kobo = $23, nin_checked_at = now(), submitted_at = now(), updated_at = now()
             WHERE id = $1`,
           [id, ...cols],
         );
@@ -201,8 +214,8 @@ export class DriverApplicationsService {
         const created = await client.query(
           `INSERT INTO driver_applications (driver_id, vehicle_category, vehicle_make, vehicle_colour, vehicle_plate, arrangement, owner_name, owner_phone,
                   email, contact_preference, date_of_birth, nin, lassdri_number, address, next_of_kin_name, next_of_kin_phone, next_of_kin_relationship, next_of_kin_address,
-                  nin_status, nin_reason, nin_reference, deduction_bps, nin_checked_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, now()) RETURNING id`,
+                  nin_status, nin_reason, nin_reference, deduction_bps, payment_outstanding_kobo, nin_checked_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, now()) RETURNING id`,
           [driverId, ...cols],
         );
         id = created.rows[0].id;
@@ -260,6 +273,7 @@ export class DriverApplicationsService {
       arrangement: r.arrangement,
       owner: r.owner_name ? { name: r.owner_name, phone: r.owner_phone } : null,
       deductionBps: r.deduction_bps,
+      payment: r.payment_outstanding_kobo != null ? { outstandingKobo: Number(r.payment_outstanding_kobo), requestedBps: r.deduction_bps } : null,
       vehicle: { category: r.vehicle_category, make: r.vehicle_make, colour: r.vehicle_colour, plate: r.vehicle_plate },
       approvedCategory: r.approved_category,
       ninCheck: { status: r.nin_status, reason: r.nin_reason },
@@ -310,7 +324,7 @@ export class DriverApplicationsService {
    * For a platform vehicle the approver also says which car the driver gets and the payment plan, and both are created
    * in the same step, so a driver is never approved onto a car with no agreement behind it.
    */
-  async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null } } = {}): Promise<void> {
+  async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null }; savings?: { outstandingKobo: number; bps: number } } = {}): Promise<void> {
     const { assignment } = opts;
     const client = await this.pool.connect();
     try {
@@ -338,7 +352,11 @@ export class DriverApplicationsService {
           throw new ConflictException({ code: 'nin_not_verified', message: again.status === 'pending' ? 'The NIN check has not finished. Try again in a minute, or accept it by hand.' : (again.reason ?? 'The NIN could not be verified.') });
         }
       }
-      const arr = (await client.query(`SELECT needs_plan FROM vehicle_arrangements WHERE code = $1`, [app.arrangement])).rows[0];
+      const arr = (await client.query(`SELECT needs_plan, asks_payment_details FROM vehicle_arrangements WHERE code = $1`, [app.arrangement])).rows[0];
+      if (arr.asks_payment_details && !opts.savings) throw new BadRequestException('confirm what the driver still owes and the share of earnings to set aside before approving');
+      // approving a different vehicle for a driver whose payment plan is still running would leave the plan on a car they no longer drive
+      if (!arr.asks_payment_details) await this.savings.assertNoLivePlan(client, app.driver_id);
+      if (!arr.asks_payment_details && opts.savings) throw new BadRequestException('this driver did not choose payment in progress, so there is no payment plan to set up');
       if (arr.needs_plan && !assignment) throw new BadRequestException('choose the vehicle to give this driver and set up the payment plan');
       // the car: what the driver declared, what staff assign for a legacy platform vehicle, or (for a business vehicle) none yet:
       // the business gives one later from its list, or the approver picks one now
@@ -392,6 +410,8 @@ export class DriverApplicationsService {
           [app.driver_id, vehicleId, ownerId, ownerId ? (app.deduction_bps ?? 0) : 0, staffId],
         );
         if (arr.needs_plan) await this.plans.createInTx(client, app.driver_id, vehicleId, assignment!.plan, staffId);
+        // The plan is created waiting for the driver's acceptance: nothing is taken from any trip until they accept it.
+        if (arr.asks_payment_details) await this.savings.createInTx(client, { driverId: app.driver_id, vehicleId, applicationId: id, outstandingKobo: opts.savings!.outstandingKobo, bps: opts.savings!.bps }, staffId);
       }
       await client.query('COMMIT');
       await this.redis.del(`driver:${app.driver_id}:category`); // pick up the new vehicle on the next ping

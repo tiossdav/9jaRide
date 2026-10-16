@@ -3,9 +3,11 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { FilesService } from '../files/files.service';
 import { FleetService } from '../fleet/fleet.service';
+import { vehicleLines } from '../fare/vehicle-line';
 import { splitFare } from '../ledger/postings';
 import { SettingsService } from '../settings/settings.service';
 import { VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
+import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.service';
 
 /** What the driver app shows about the driver: what they gave at sign-up and onboarding, as the platform now holds it. */
 @Injectable()
@@ -16,6 +18,7 @@ export class DriverProfileService {
     private readonly plans: VehiclePlansService,
     private readonly settings: SettingsService,
     private readonly fleet: FleetService,
+    private readonly savings: VehicleSavingsService,
   ) {}
 
   async profile(driverId: string) {
@@ -40,6 +43,8 @@ export class DriverProfileService {
         email: a.email, contactPreference: a.contact_preference, dateOfBirth: a.date_of_birth, nin: a.nin, lassdri: a.lassdri_number, address: a.address,
         nextOfKin: { name: a.next_of_kin_name, phone: a.next_of_kin_phone, relationship: a.next_of_kin_relationship, address: a.next_of_kin_address },
       } : null,
+      // a car still being paid for: where the payment plan stands (null for every other arrangement)
+      vehiclePayment: await this.savings.summaryFor(driverId),
       application: a ? { id: a.id, status: a.status, arrangement: a.arrangement } : null,
       vehicle: v ? {
         id: v.id, category: v.category, categoryLabel: v.category_label ?? v.category, make: v.make, colour: v.colour, plate: v.plate,
@@ -58,19 +63,21 @@ export class DriverProfileService {
   async trips(driverId: string, limit = 30) {
     const { rows } = await this.pool.query(
       `SELECT r.id, r.short_code, r.payment_method, r.pickup_address, r.dropoff_address, r.created_at, COALESCE(r.promo_discount_kobo, 0)::bigint AS discount,
-              f.total_kobo, f.tax_kobo, f.distance_m, f.duration_s, f.created_at AS finished_at, u.full_name AS rider, COALESCE(vd.amount_kobo, 0)::bigint AS vehicle_kobo,
+              f.total_kobo, f.tax_kobo, f.distance_m, f.duration_s, f.created_at AS finished_at, u.full_name AS rider,
+              (COALESCE((SELECT x.amount_kobo FROM vehicle_deductions x WHERE x.ride_id = r.id), 0) + COALESCE((SELECT x.amount_kobo FROM vehicle_payment_contributions x WHERE x.ride_id = r.id), 0))::bigint AS vehicle_kobo,
               (f.created_at AT TIME ZONE 'Africa/Lagos')::date = (now() AT TIME ZONE 'Africa/Lagos')::date AS today
-         FROM rides r JOIN ride_fares f ON f.ride_id = r.id JOIN users u ON u.id = r.rider_id LEFT JOIN vehicle_deductions vd ON vd.ride_id = r.id
+         FROM rides r JOIN ride_fares f ON f.ride_id = r.id JOIN users u ON u.id = r.rider_id
         WHERE r.driver_id = $1 AND r.status = 'TRIP_COMPLETED' ORDER BY f.created_at DESC LIMIT $2`,
       [driverId, Math.min(limit, 100)],
     );
+    const lines = await vehicleLines(this.pool, rows.map((r) => r.id));
     const items: any[] = [];
     for (const t of rows) {
       const rules = await this.settings.effective('revenue', t.created_at);
       const { commission, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included');
       items.push({
         id: t.id, code: t.short_code, at: t.finished_at, paymentMethod: t.payment_method, pickup: t.pickup_address, dropoff: t.dropoff_address, rider: t.rider.split(' ')[0],
-        totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
+        totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
       });
     }
     const today = items.filter((i) => i.today);
@@ -93,11 +100,20 @@ export class DriverProfileService {
     const done = (await this.pool.query(`SELECT settlement_done_at FROM users WHERE id = $1`, [driverId])).rows[0]?.settlement_done_at;
     const me = await this.profile(driverId);
     const t = await this.fleet.driverTerms(driverId);
+    const savings = me.application?.arrangement === 'own_payment_plan' ? await this.savings.summaryFor(driverId) : null;
     return {
       done: done != null,
       vehicle: me.vehicle,
-      terms: await this.vehicleTerms(me.application?.arrangement ?? null, !!me.vehicle, t),
-      needsAgreement: !!t?.agreementPending,
+      terms: savings ? this.savingsTerms(savings) : await this.vehicleTerms(me.application?.arrangement ?? null, !!me.vehicle, t),
+      needsAgreement: !!t?.agreementPending || !!savings?.needsAgreement,
+    };
+  }
+
+  /** A car the driver is still paying for: the same fields the other agreements use, so the apps can show the amount and the share. */
+  private savingsTerms(p: NonNullable<Awaited<ReturnType<VehicleSavingsService['summaryFor']>>>) {
+    return {
+      kind: 'savings', percent: p.percent, owner: null, targetKobo: p.outstandingKobo, paidKobo: p.savedKobo, accepted: !p.needsAgreement,
+      canChange: false, setBy: 'admin', status: p.status, remainingKobo: p.remainingKobo,
     };
   }
 
@@ -114,7 +130,7 @@ export class DriverProfileService {
     const ok = await this.pool.query(`SELECT 1 FROM driver_applications WHERE driver_id = $1 AND status = 'APPROVED'`, [driverId]);
     if (!ok.rowCount) throw new BadRequestException('your profile has not been approved yet');
     const t = await this.fleet.driverTerms(driverId);
-    if (t?.agreementPending) throw new ConflictException({ code: 'agreement_needed', message: 'accept the vehicle payment arrangement to continue' });
+    if (t?.agreementPending || (await this.savings.agreementPending(driverId))) throw new ConflictException({ code: 'agreement_needed', message: 'accept the vehicle payment arrangement to continue' });
     await this.pool.query(`UPDATE users SET settlement_done_at = COALESCE(settlement_done_at, now()) WHERE id = $1`, [driverId]);
   }
 }

@@ -27,8 +27,16 @@ export interface ServiceAreaRules {
   areas: ServiceCircle[];
 }
 
-export type SettingKey = 'revenue' | 'cancellation' | 'service_area';
-export interface SettingValues { revenue: RevenueRules; cancellation: CancellationRules; service_area: ServiceAreaRules }
+/** The share of a driver's earnings set aside toward a car they are still paying for ("My Car, Payment in Progress"). */
+export interface VehicleSavingsRules {
+  /** What the approval form starts with, in basis points (2000 = 20%). An administrator can choose a different share for each driver. */
+  defaultBps: number;
+  /** The most any plan may take, in basis points. A plan above this cannot be approved or set. */
+  maxBps: number;
+}
+
+export type SettingKey = 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings';
+export interface SettingValues { revenue: RevenueRules; cancellation: CancellationRules; service_area: ServiceAreaRules; vehicle_savings: VehicleSavingsRules }
 
 /** Whether a point lies inside the operating area. Where a trip ends does not matter: only where it starts and where drivers are. */
 export function insideServiceArea(rules: ServiceAreaRules, lat: number, lng: number): boolean {
@@ -44,6 +52,8 @@ export const DEFAULTS: SettingValues = {
   revenue: { commissionBps: 1200, taxBase: 'excluded', shares: [{ name: 'Platform', bps: 10000 }] },
   // All of Nigeria to begin with. An admin can propose narrower areas (a city, a state) and a different admin approves them.
   service_area: { enabled: true, areas: [{ name: 'Nigeria', lat: 9.082, lng: 8.6753, radiusKm: 800 }] },
+  // Starting values only; the live ones are approved settings (see migration 040).
+  vehicle_savings: { defaultBps: 2000, maxBps: 5000 },
   cancellation: {
     enabled: false, windowDays: 7, minRequests: 10,
     tiers: [{ fromPct: 20, toPct: 34, penaltyMinutes: 2 }, { fromPct: 35, toPct: 49, penaltyMinutes: 5 }, { fromPct: 50, toPct: 100, penaltyMinutes: 10 }],
@@ -108,6 +118,12 @@ export function validate<K extends SettingKey>(key: K, raw: unknown): SettingVal
       return { name, lat, lng, radiusKm };
     });
     return { enabled: v.enabled, areas } as SettingValues[K];
+  }
+  if (key === 'vehicle_savings') {
+    const maxBps = int(v.maxBps, 'the most a plan may take', 100, 9000);
+    const defaultBps = int(v.defaultBps, 'the usual share', 100, 9000);
+    if (defaultBps > maxBps) throw bad('the usual share cannot be more than the most a plan may take');
+    return { defaultBps, maxBps } as SettingValues[K];
   }
   throw bad('unknown setting');
 }

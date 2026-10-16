@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { Client, Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import Redis from 'ioredis';
+import { PG_POOL, REDIS } from '../common/infra.module';
 
 export type PushApp = 'rider' | 'driver';
 export interface PushMessage {
@@ -34,7 +35,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   private messaging: import('firebase-admin/messaging').Messaging | null = null;
   private listener: Client | null = null;
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
 
   get enabled() { return this.messaging !== null; }
 
@@ -95,7 +96,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   /** Follows ride status changes (announced by the database) and tells the rider. */
   private async listen() {
-    const c = new Client({ connectionString: process.env.DATABASE_URL });
+    const c = new Client({ connectionString: process.env.DATABASE_URL, keepAlive: true }); // keep-alive: managed databases and NAT drop idle links
     c.on('error', (e) => { this.log.error(`push listener lost its connection: ${e}`); this.listener = null; setTimeout(() => this.listen().catch(() => undefined), 5_000); });
     await c.connect();
     await c.query('LISTEN ride_status');
@@ -107,6 +108,9 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     const [rideId, status] = payload.split(':');
     const make = RIDER_MESSAGES[status];
     if (!make) return;
+    // every instance hears the same announcement; only the first to claim it sends (a Redis outage must not silence pushes)
+    const first = await this.redis.set(`push:ride:${rideId}:${status}`, '1', 'EX', 120, 'NX').catch(() => 'OK');
+    if (first !== 'OK') return;
     const r = (await this.pool.query(`SELECT r.rider_id, d.full_name AS driver FROM rides r LEFT JOIN users d ON d.id = r.driver_id WHERE r.id = $1`, [rideId])).rows[0];
     if (!r) return;
     const m = make(String(r.driver ?? 'Your driver').split(' ')[0]);

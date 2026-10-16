@@ -1,4 +1,4 @@
-import { Global, Inject, Injectable, Module, OnApplicationShutdown } from '@nestjs/common';
+import { Global, Inject, Injectable, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool, types } from 'pg';
 
@@ -26,7 +26,21 @@ class InfraShutdown implements OnApplicationShutdown {
     {
       provide: PG_POOL,
       // Connect through the Supabase pooler in production (spec: Check 2). Keep max small per instance.
-      useFactory: () => new Pool({ connectionString: process.env.DATABASE_URL, max: 20 }),
+      useFactory: () => {
+        const num = (k: string, d: number) => Number(process.env[k]) || d;
+        const pool = new Pool({
+          connectionString: process.env.DATABASE_URL,
+          max: num('PG_POOL_MAX', 20),
+          // a network blip must fail fast, not hang a request for ever
+          connectionTimeoutMillis: num('PG_CONNECT_TIMEOUT_MS', 5_000),
+          idleTimeoutMillis: num('PG_IDLE_TIMEOUT_MS', 30_000),
+          statement_timeout: num('PG_STATEMENT_TIMEOUT_MS', 30_000),
+          keepAlive: true,
+        });
+        // an idle client that errors (database restart, dropped link) has no other listener and would crash the process
+        pool.on('error', (e) => new Logger('PgPool').error(`idle database client error: ${e}`));
+        return pool;
+      },
     },
     {
       provide: REDIS,

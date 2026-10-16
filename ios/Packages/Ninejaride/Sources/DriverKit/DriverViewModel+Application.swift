@@ -61,6 +61,7 @@ extension DriverViewModel {
         form.dateOfBirth = a.dateOfBirth.count == 10 ? "\(a.dateOfBirth.dropFirst(8))/\(a.dateOfBirth.dropFirst(5).prefix(2))/\(a.dateOfBirth.prefix(4))" : ""
         form.kinName = a.kinName; form.kinPhone = a.kinPhone.replacingOccurrences(of: "+234", with: "0"); form.kinRelationship = a.kinRelationship; form.kinAddress = a.kinAddress
         form.plate = a.plate; form.make = a.make; form.colour = a.colour; form.ownerName = a.ownerName; form.ownerPhone = a.ownerPhone.replacingOccurrences(of: "+234", with: "0")
+        if a.owedKobo > 0 { let n = Double(a.owedKobo) / 100.0; form.owedText = n.truncatingRemainder(dividingBy: 1) == 0 ? String(Int64(n)) : String(n) }
         if a.deductionBps > 0 { let p = Double(a.deductionBps) / 100.0; form.sharePercent = p.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(p)) : String(p) }
         form.uploads = [:]
         func show(_ iso: String?) -> String { guard let iso, iso.count == 10 else { return "" }; return "\(iso.dropFirst(8))/\(iso.dropFirst(5).prefix(2))/\(iso.prefix(4))" }
@@ -159,6 +160,8 @@ extension DriverViewModel {
             if a.asksForOwner && f.ownerName.trimmingCharacters(in: .whitespaces).count < 2 { return "Enter the name of the person who owns the car." }
             if a.asksForOwner && !phoneOk(f.ownerPhone) { return "Enter the owner's 11-digit phone number." }
             if a.asksForOwner, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings goes toward the car, between 1% and 90%." }
+            if a.asksForPaymentDetails && owedKobo(f) < 100 { return "Enter how much you still owe on the vehicle." }
+            if a.asksForPaymentDetails, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings to set aside, between 1% and 90%." }
             return nil
         default:
             if f.licenceNumber.trimmingCharacters(in: .whitespaces).count < 4 { return "Enter your driver's licence number." }
@@ -219,6 +222,22 @@ extension DriverViewModel {
 
     // MARK: sending
 
+    /// What the driver typed as still owed, in kobo.
+    private func owedKobo(_ f: ApplicationFields) -> Kobo { Kobo(((Double(f.owedText) ?? 0) * 100).rounded()) }
+
+    /// After an administrator changed the terms, the driver has to accept them again before anything more is set aside.
+    public func acceptSavingsTerms() {
+        Task { [weak self] in
+            guard let self else { return }
+            self.savingsError = nil
+            do {
+                try await self.api.acceptVehicleSavings()
+                self.vehicleSavings = (try? await self.api.vehicleSavings()) ?? nil
+            } catch let e as ApiException { self.savingsError = e.status >= 500 ? "We could not save that. Please try again." : e.message }
+            catch { self.savingsError = "We could not save that. Please try again." }
+        }
+    }
+
     func submitApplication() {
         guard let a = chosen else { return }
         let f = form
@@ -240,7 +259,8 @@ extension DriverViewModel {
             email: f.email.trimmingCharacters(in: .whitespaces), contactPreference: f.contactPreference, dateOfBirth: dateOrNull(f.dateOfBirth, future: false) ?? "", nin: f.nin.filter { $0.isASCII && $0.isNumber },
             lassdri: f.lassdri.trimmingCharacters(in: .whitespaces).uppercased(), address: f.address.trimmingCharacters(in: .whitespaces), kinName: f.kinName.trimmingCharacters(in: .whitespaces),
             kinPhone: intl(f.kinPhone), kinRelationship: f.kinRelationship.trimmingCharacters(in: .whitespaces), kinAddress: f.kinAddress.trimmingCharacters(in: .whitespaces), documents: docs,
-            deductionBps: a.asksForOwner ? Int(((Double(f.sharePercent) ?? 0) * 100).rounded()) : 0)
+            deductionBps: (a.asksForOwner || a.asksForPaymentDetails) ? Int(((Double(f.sharePercent) ?? 0) * 100).rounded()) : 0,
+            owedKobo: a.asksForPaymentDetails ? owedKobo(f) : 0)
         if loading.isBusy || applying { return }
         applying = true; applyError = nil // set now: a second tap before the task starts must find the first one running
         Task { [weak self] in

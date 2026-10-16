@@ -43,6 +43,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       TRUST_PROXY: "1"
       UPLOAD_DIR: /uploads
+      FILE_STORAGE: ${FILE_STORAGE:-}
       ADMIN_ORIGIN: https://${ADMIN_DOMAIN}
       WEBSITE_ORIGIN: ${WEBSITE_ORIGIN:-https://9jaridepro.com,https://www.9jaridepro.com}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL}

@@ -106,6 +106,52 @@ private fun DebtCard(d: com.ninejaride.driver.state.DebtSummary) {
     }
 }
 
+/**
+ * The driver's vehicle payment savings ("My Car, Payment in Progress"): money set aside from trip earnings toward what is still owed on their car.
+ * It is shown apart from the wallet on purpose: it cannot be spent or withdrawn. Every figure comes from the server.
+ */
+@Composable
+private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.state.VehicleSavings) {
+    val status = when (s.status) { "active" -> "Saving"; "awaiting_agreement" -> "Needs your acceptance"; "suspended" -> "Suspended"; "completed" -> "Completed"; else -> "Cancelled" }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt("VEHICLE PAYMENT SAVINGS", 12f, 700, C.Muted, Modifier.weight(1f), letterSpacing = 0.8f)
+            Txt(status, 12f, 700, if (s.status == "completed") C.Green else C.Muted)
+        }
+        Txt(naira(s.savedKobo, s.savedKobo % 100L != 0L), 26f, 800, C.Green)
+        Txt("saved toward your vehicle", 12.5f, 500, C.Muted)
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)).background(C.Raised)) {
+            Box(Modifier.fillMaxWidth((s.percentPaid / 100f).coerceIn(0f, 1f)).height(8.dp).background(C.Green))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) { Txt("Owed when approved", 11f, 500, C.Muted); Txt(naira(s.outstandingKobo, s.outstandingKobo % 100L != 0L), 14f, 700) }
+            Column(Modifier.weight(1f)) { Txt("Remaining", 11f, 500, C.Muted); Txt(naira(s.remainingKobo, s.remainingKobo % 100L != 0L), 14f, 700) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) { Txt("Share of each trip", 11f, 500, C.Muted); Txt((if (s.percent % 1.0 == 0.0) s.percent.toInt().toString() else s.percent.toString()) + "%", 14f, 700) }
+            Column(Modifier.weight(1f)) { Txt("Paid so far", 11f, 500, C.Muted); Txt("${s.percentPaid}%", 14f, 700) }
+        }
+        Txt(s.explanation.ifBlank { "This is money set aside from your trip earnings toward your vehicle. It is kept apart from your wallet: you cannot spend or withdraw it." }, 12.5f, 500, C.Muted)
+        if (s.needsAgreement) {
+            Txt("The terms of your plan were set or changed. Nothing is set aside from your trips until you accept them.", 12.5f, 600, C.Ink)
+            Btn("Accept the terms", { vm.acceptSavingsTerms() }, Modifier.fillMaxWidth(), height = 44.dp, size = 14f)
+            vm.savingsError?.let { Txt(it, 12.5f, 600, C.Red) }
+        }
+        if (s.contributions.isNotEmpty()) {
+            Divider()
+            s.contributions.take(10).forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Txt("Trip ${c.tripCode}", 13f, 600, maxLines = 1)
+                        Txt(c.at + " · " + (if (c.percent % 1.0 == 0.0) c.percent.toInt().toString() else c.percent.toString()) + "% · still to pay " + naira(c.remainingAfterKobo, c.remainingAfterKobo % 100L != 0L), 11.5f, 500, C.Muted, maxLines = 1)
+                    }
+                    Txt("+ " + naira(c.amountKobo, c.amountKobo % 100L != 0L), 13f, 700, C.Green)
+                }
+            }
+        }
+    }
+}
+
 /** E1: wallet, overview and the way into daily earnings and payouts. */
 @Composable
 fun EarningsScreen(vm: DriverViewModel) {
@@ -128,6 +174,7 @@ fun EarningsScreen(vm: DriverViewModel) {
                         Btn("Transactions", { vm.push(Dest.Transactions) }, Modifier.weight(1f), height = 44.dp, size = 14f, kind = BtnKind.Light)
                     }
                 }
+                vm.vehicleSavings?.let { VehicleSavingsCard(vm, it) }
                 vm.debt?.takeIf { it.outstandingKobo > 0 || it.history.isNotEmpty() }?.let { DebtCard(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt("EARNINGS OVERVIEW", 12f, 600, C.Muted, Modifier.weight(1f), letterSpacing = 1f)

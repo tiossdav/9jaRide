@@ -272,6 +272,9 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var ownerPhone by mutableStateOf("")
     /** For someone else's car: the share of earnings (in percent) that goes toward it. */
     var sharePercent by mutableStateOf("20")
+    /** "Payment in progress": what the driver still owes on the car, in naira as typed. */
+    var owedText by mutableStateOf("")
+    private fun owedKobo(): Long = Math.round((owedText.toDoubleOrNull() ?: 0.0) * 100)
 
     // documents: the numbers and dates typed in, and the id of the photo uploaded for each
     var licenceNumber by mutableStateOf("")
@@ -328,7 +331,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         "arrangement" to arrangementCode, "category" to vehicleCategory, "email" to email, "contact" to contactPreference, "dob" to dateOfBirth,
         "nin" to nin, "lassdri" to lassdri, "address" to address, "kinName" to kinName, "kinPhone" to kinPhone, "kinRel" to kinRelationship,
         "kinAddress" to kinAddress, "plate" to plate, "make" to make, "colour" to colour, "ownerName" to ownerName, "ownerPhone" to ownerPhone,
-        "share" to sharePercent, "licence" to licenceNumber, "licenceExp" to licenceExpiry, "insurance" to insuranceNumber, "insuranceExp" to insuranceExpiry,
+        "share" to sharePercent, "owed" to owedText, "licence" to licenceNumber, "licenceExp" to licenceExpiry, "insurance" to insuranceNumber, "insuranceExp" to insuranceExpiry,
         "step" to applyStep.toString(), "uploads" to uploads.entries.joinToString(",") { it.key + "=" + it.value },
     )
 
@@ -345,7 +348,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         arrangementCode = g("arrangement"); vehicleCategory = g("category").ifEmpty { "regular" }; email = g("email"); contactPreference = g("contact").ifEmpty { "whatsapp" }
         dateOfBirth = g("dob"); nin = g("nin"); lassdri = g("lassdri"); address = g("address"); kinName = g("kinName"); kinPhone = g("kinPhone")
         kinRelationship = g("kinRel"); kinAddress = g("kinAddress"); plate = g("plate"); make = g("make"); colour = g("colour"); ownerName = g("ownerName")
-        ownerPhone = g("ownerPhone"); sharePercent = g("share").ifEmpty { "20" }; licenceNumber = g("licence"); licenceExpiry = g("licenceExp"); insuranceNumber = g("insurance"); insuranceExpiry = g("insuranceExp")
+        ownerPhone = g("ownerPhone"); sharePercent = g("share").ifEmpty { "20" }; owedText = g("owed"); licenceNumber = g("licence"); licenceExpiry = g("licenceExp"); insuranceNumber = g("insurance"); insuranceExpiry = g("insuranceExp")
         uploads.clear(); g("uploads").split(",").filter { it.contains("=") }.forEach { uploads[it.substringBefore("=")] = it.substringAfter("=") }
         applyStep = g("step").toIntOrNull() ?: 0
         return true
@@ -382,6 +385,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         kinName = a.kinName; kinPhone = a.kinPhone.replace("+234", "0"); kinRelationship = a.kinRelationship; kinAddress = a.kinAddress
         plate = a.plate; make = a.make; colour = a.colour; ownerName = a.ownerName; ownerPhone = a.ownerPhone.replace("+234", "0")
         if (a.deductionBps > 0) sharePercent = (a.deductionBps / 100.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
+        if (a.owedKobo > 0) owedText = (a.owedKobo / 100.0).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
         uploads.clear()
         a.documents.forEach { d ->
             d.fileId?.let { uploads[d.kind] = it }
@@ -517,6 +521,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 a.asksForOwner && ownerName.trim().length < 2 -> "Enter the name of the person who owns the car."
                 a.asksForOwner && !phoneOk(ownerPhone) -> "Enter the owner's 11-digit phone number."
                 a.asksForOwner && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings goes toward the car, between 1% and 90%."
+                a.asksForPaymentDetails && owedKobo() < 100 -> "Enter how much you still owe on the vehicle."
+                a.asksForPaymentDetails && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings to set aside, between 1% and 90%."
                 else -> null
             }
             else -> when {
@@ -637,7 +643,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (a.asksForOwner) ownerName.trim() else "", "+234" + ownerPhone.filter { it.isDigit() }.drop(1),
             email.trim(), contactPreference, dateOrNull(dateOfBirth, future = false) ?: "", nin.filter { it.isDigit() }, lassdri.trim().uppercase(), address.trim(),
             kinName.trim(), "+234" + kinPhone.filter { it.isDigit() }.drop(1), kinRelationship.trim(), kinAddress.trim(), docs,
-            if (a.asksForOwner) Math.round((sharePercent.toDoubleOrNull() ?: 0.0) * 100).toInt() else 0,
+            if (a.asksForOwner || a.asksForPaymentDetails) Math.round((sharePercent.toDoubleOrNull() ?: 0.0) * 100).toInt() else 0,
+            if (a.asksForPaymentDetails) owedKobo() else 0,
         )
         viewModelScope.launch {
             if (loading.isBusy) return@launch
@@ -775,6 +782,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }
             runCatching { api.walletTransactions() }.getOrNull()?.let { transactions.clear(); transactions.addAll(it) }
             debt = runCatching { api.debt() }.getOrNull()
+            vehicleSavings = runCatching { api.vehicleSavings() }.getOrNull()
             refreshInbox()
             loadRecordingPolicy()
             // audio from an earlier trip that could not be sent (no network) goes now
@@ -861,6 +869,19 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the driver owes and how it has been paid back; null until the server has answered. */
     var debt by mutableStateOf<DebtSummary?>(null)
+
+    /** Money set aside toward the car the driver is still paying for. Kept apart from [walletKobo]: it cannot be spent or withdrawn. */
+    var vehicleSavings by mutableStateOf<VehicleSavings?>(null)
+    var savingsError by mutableStateOf<String?>(null)
+
+    /** After an admin changed the terms, the driver has to accept them again before anything more is set aside. */
+    fun acceptSavingsTerms() {
+        viewModelScope.launch {
+            savingsError = null
+            try { api.acceptVehicleSavings(); vehicleSavings = runCatching { api.vehicleSavings() }.getOrNull() }
+            catch (e: ApiException) { savingsError = if (e.status >= 500) "We could not save that. Please try again." else e.message }
+        }
+    }
     val payouts = mutableStateListOf<PayoutRecord>()
 
     fun saveBank(bank: String, number: String) {
@@ -1516,7 +1537,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             rideJob?.cancel()
             com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here
             receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
-                fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0)
+                fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0, fare.vehicle)
             paidByWallet = fare.paymentMethod == "wallet"
             paymentConfirmed = fare.paymentStatus == "PAID"
             phase = Phase.Collect

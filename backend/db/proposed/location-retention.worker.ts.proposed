@@ -1,0 +1,39 @@
+// PROPOSED, not wired into the app. Rename to src/rides/location-retention.worker.ts, add it to RidesModule providers, and set
+// LOCATION_RETENTION_DAYS (default 90) only after the privacy/legal review described in docs/DB_MIGRATION_LOCATION_POINTS.md.
+// Requires migration 040 (the two functions) and EXECUTE on them for the application role (db/roles/03_app_grants.sql does that).
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { Pool } from 'pg';
+import { PG_POOL } from '../common/infra.module';
+
+const LOCK_KEY = 727003;
+
+/** Once a day: makes sure the next months have a partition, and drops the months that have passed the retention period. */
+@Injectable()
+export class LocationRetentionWorker {
+  private readonly log = new Logger(LocationRetentionWorker.name);
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  @Cron('15 3 * * *')
+  async run(): Promise<void> {
+    const keepDays = Math.max(30, Math.floor(Number(process.env.LOCATION_RETENTION_DAYS ?? 90)) || 90);
+    const c = await this.pool.connect();
+    try {
+      // one instance at a time, and never two overlapping runs
+      if (!(await c.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])).rows[0].ok) return;
+      try {
+        const made = (await c.query('SELECT ensure_location_partitions(3) AS n')).rows[0].n;
+        const dropped = (await c.query('SELECT retire_location_partitions($1) AS n', [keepDays])).rows[0].n;
+        const stray = (await c.query('SELECT count(*)::int AS n FROM driver_location_points_default')).rows[0].n;
+        this.log.log(`location trails: ${made} partitions created, ${dropped} dropped (older than ${keepDays} days), ${stray} stray rows`);
+        if (stray > 0) this.log.warn(`${stray} location points sit in the default partition: the monthly partitions are not being created in time`);
+      } finally {
+        await c.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
+      }
+    } catch (e) {
+      this.log.error(`location retention failed: ${e}`);
+    } finally {
+      c.release();
+    }
+  }
+}

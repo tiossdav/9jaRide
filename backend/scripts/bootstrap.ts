@@ -9,7 +9,7 @@ import { insertStartingFares } from './starting-fares';
  *  - puts in the starting fares when none exist, so a ride can be booked straight away.
  */
 async function main() {
-  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  const db = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL });
   await db.connect();
   try {
     const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();

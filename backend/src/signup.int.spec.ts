@@ -91,12 +91,26 @@ suite('sign-up with the temporary code', () => {
     await h.http().post('/auth/otp/verify').send({ phone: p, code: '0000' }).expect(422);
   });
 
+  /** Paragraphs in the arrangement descriptions are separated by a blank line. */
+  const PARAGRAPH = String.fromCharCode(10, 10);
+
   it('lists the ways a driver can get a vehicle', async () => {
     const driver = await h.login('driver');
     const r = await h.http().get('/driver/application/arrangements').set(h.auth(driver.token)).expect(200);
-    expect(r.body.items.map((a: { code: string }) => a.code)).toEqual(['own', 'business_vehicle', 'third_party']);
-    expect(r.body.items[1]).toMatchObject({ code: 'business_vehicle', asksForVehicle: false, asksForOwner: false });
-    expect(r.body.items[2]).toMatchObject({ asksForVehicle: true, asksForOwner: true });
+    // the owner's wording: names and order shown by the apps and the website (migration 039)
+    expect(r.body.items.map((a: { code: string; name: string }) => [a.code, a.name])).toEqual([
+      ['own', 'My Car — Fully Paid'],
+      ['own_payment_plan', 'My Car — Payment in Progress'],
+      ['business_vehicle', 'Business Vehicle'],
+    ]);
+    expect(r.body.items[2]).toMatchObject({ code: 'business_vehicle', asksForVehicle: false, asksForOwner: false });
+    expect(r.body.items[1]).toMatchObject({ asksForVehicle: true, asksForOwner: false, asksForPaymentDetails: true });
+    expect(r.body.items.filter((a: { asksForPaymentDetails: boolean }) => a.asksForPaymentDetails)).toHaveLength(1); // only payment in progress asks what is owed
+    for (const a of r.body.items as { description: string }[]) expect(a.description).toContain('Earnings: ');
+    const headline = (i: number) => r.body.items[i].description.split(PARAGRAPH)[0];
+    expect(headline(0)).toBe('I own my vehicle outright.');
+    expect(headline(1)).toBe('I am still paying for my vehicle.');
+    expect(headline(2)).toBe('I drive a vehicle provided by a business.');
   });
 
 
@@ -177,7 +191,7 @@ suite('sign-up with the temporary code', () => {
       await expect(h.pool.query(`DELETE FROM uploaded_files WHERE id = $1`, [f])).rejects.toThrow();
     });
 
-    it('asks the owner of a borrowed car for their details', async () => {
+    it('asks the owner of a borrowed car for their details', async () => legacy(async () => {
       const driver = await h.login('driver');
       const body = async (extra: object[] = []) => ({ arrangement: 'third_party', deductionBps: 2000, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, personal: h.personal(), documents: [...(await h.ownerDocs(driver.token)), ...extra] });
       const owner = { name: 'Mr Owner', phone: '08031234567' };
@@ -194,7 +208,7 @@ suite('sign-up with the temporary code', () => {
       // who drives what is recorded, with the share the driver chose and the owner who is paid it
       const a = await h.pool.query(`SELECT a.deduction_bps, a.deduction_set_by, o.name, o.kind FROM vehicle_assignments a JOIN vehicle_owners o ON o.id = a.owner_id WHERE a.driver_id = $1 AND a.ended_at IS NULL`, [driver.id]);
       expect(a.rows[0]).toEqual({ deduction_bps: 2000, deduction_set_by: 'driver', name: 'Mr Owner', kind: 'individual' });
-    });
+    }));
 
     it('checks the NIN with a verification service instead of a photo of the card', async () => {
       const driver = await h.login('driver');
@@ -242,7 +256,7 @@ suite('sign-up with the temporary code', () => {
       await h.http().post('/driver/location').set(h.auth(driver.token)).send({ lat: 6.5, lng: 3.3 }).expect(204); // free to go online
     });
 
-    it('asks a driver in someone else\'s car to agree, lets them choose the share, and holds them offline until they do', async () => {
+    it('asks a driver in someone else\'s car to agree, lets them choose the share, and holds them offline until they do', async () => legacy(async () => {
       const driver = await h.login('driver');
       const admin = await h.staff('admin');
       const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send({ arrangement: 'third_party', deductionBps: 1500, owner: { name: 'Mr Owner', phone: '08031234567' }, vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: plate() }, personal: h.personal(), documents: [...(await h.ownerDocs(driver.token))] }).expect(200);
@@ -259,7 +273,7 @@ suite('sign-up with the temporary code', () => {
       await h.http().post('/driver/settlement/complete').set(h.auth(driver.token)).expect(204);
       await h.http().post('/driver/location').set(h.auth(driver.token)).send({ lat: 6.5, lng: 3.3 }).expect(204);
       expect((await h.pool.query(`SELECT agreed_bps, deduction_bps FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL`, [driver.id])).rows[0]).toEqual({ agreed_bps: 2500, deduction_bps: 2500 });
-    });
+    }));
 
     it('lets a driver approved for a business\'s vehicle in, then asks them to accept what the business decided', async () => {
       const driver = await h.login('driver');
@@ -287,8 +301,8 @@ suite('sign-up with the temporary code', () => {
 
     /** The earlier fixed-instalment plans are switched off for new drivers but still work for old records, so these tests turn them on for a moment. */
     const legacy = async (work: () => Promise<void>) => {
-      await h.pool.query(`UPDATE vehicle_arrangements SET active = true WHERE code = 'platform_plan'`);
-      try { await work(); } finally { await h.pool.query(`UPDATE vehicle_arrangements SET active = false WHERE code = 'platform_plan'`); }
+      await h.pool.query(`UPDATE vehicle_arrangements SET active = true WHERE code IN ('platform_plan', 'third_party')`);
+      try { await work(); } finally { await h.pool.query(`UPDATE vehicle_arrangements SET active = false WHERE code IN ('platform_plan', 'third_party')`); }
     };
     const planBase = async (token: string) => base(token, { arrangement: 'platform_plan' });
 

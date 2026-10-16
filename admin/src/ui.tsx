@@ -45,7 +45,7 @@ export const plateProblem = (stored: string): string | null => (stored && !isVal
 export const toKobo = (typed: string): number => Math.round(Number(typed.replace(/,/g, '')) * 100);
 
 /** How a driver comes by their car, in words staff use. */
-export const ARRANGEMENT: Record<string, string> = { own: 'Owns the vehicle', business_vehicle: "A business's vehicle", platform_plan: 'Platform vehicle (older payment plan)', third_party: "Someone else's vehicle" };
+export const ARRANGEMENT: Record<string, string> = { own: 'My Car — Fully Paid', own_payment_plan: 'My Car — Payment in Progress', third_party: "Someone else's car (older arrangement)", business_vehicle: 'Business Vehicle', platform_plan: 'Platform vehicle (older payment plan)' };
 export const arrangementLabel = (code?: string | null) => (code ? ARRANGEMENT[code] ?? title(code) : '-');
 export const title = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 export const initials = (name?: string | null) => (name ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();

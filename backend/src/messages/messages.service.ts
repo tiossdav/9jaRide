@@ -76,6 +76,27 @@ export class MessagesService {
   }
 
   /**
+   * A driver's vehicle payment plan reached zero: tell them, in their Inbox and by notification, once per plan (the unique key makes a retry,
+   * a double tap or a second settlement do nothing). Never throws.
+   */
+  async vehiclePlanCompleted(userId: string, planId: string): Promise<boolean> {
+    try {
+      const title = 'Your vehicle payment plan is complete';
+      const body = 'The balance you were paying toward your vehicle has been set aside in full, so nothing more will be taken from your earnings for it. Open 9jaRide Pro to see your Vehicle Payment Savings history.';
+      const made = await this.pool.query(
+        `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'vehicle_plan', $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+        [userId, title, body, `vehicle-plan-completed:${planId}`],
+      );
+      if (!made.rowCount) return false;
+      await this.push.toUser(userId, { type: 'message', title, body }, 'driver').catch((e) => this.log.warn(`plan completion notification not sent: ${e}`));
+      return true;
+    } catch (e) {
+      this.log.error(`vehicle plan completion message failed for ${userId}: ${e}`);
+      return false;
+    }
+  }
+
+  /**
    * The person's email address became known (they gave it at sign-up, or a driver gave it in their application): send the welcome email, if one has not
    * been sent. Safe to call as often as you like.
    */

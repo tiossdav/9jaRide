@@ -13,6 +13,7 @@ import Person from './pages/Person';
 import { LedgerPage, Revenue } from './pages/Insights';
 import VehicleDetail from './pages/VehicleDetail';
 import { VehiclePlanDetail, VehiclePlans } from './pages/VehiclePlans';
+import { VehicleSavings, VehicleSavingsDetail } from './pages/VehicleSavings';
 import HomeCards from './pages/HomeCards';
 import Vehicles from './pages/Vehicles';
 import { AssetTypes, StakeholderPayouts } from './pages/Catalog';
@@ -20,7 +21,7 @@ import Promos from './pages/Promos';
 import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
-import { CancellationPolicy, OperatingArea, RevenueSetup } from './pages/Rules';
+import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup } from './pages/Rules';
 import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
 import Live from './pages/Live';
@@ -64,6 +65,8 @@ export default function App() {
         <Route path="finances/wallet" element={<Wallet />} />
         <Route path="finances/vehicle-plans" element={<VehiclePlans />} />
         <Route path="finances/vehicle-plans/:id" element={<VehiclePlanDetail />} />
+        <Route path="finances/vehicle-savings" element={<VehicleSavings />} />
+        <Route path="finances/vehicle-savings/:id" element={<VehicleSavingsDetail />} />
         <Route path="finances/payouts" element={<Payouts />} />
         <Route path="finances/debts" element={<Debts />} />
         <Route path="finances/adjustments" element={<Adjustments />} />
@@ -74,6 +77,7 @@ export default function App() {
         <Route path="setup/revenue" element={<RevenueSetup />} />
         <Route path="setup/cancellation" element={<CancellationPolicy />} />
         <Route path="setup/operating-area" element={<OperatingArea />} />
+        <Route path="setup/vehicle-savings" element={<VehicleSavingsSetup />} />
         <Route path="finances/stakeholders" element={<StakeholderPayouts />} />
         <Route path="promo" element={<Promos />} />
         <Route path="support" element={<SupportQueue />} />

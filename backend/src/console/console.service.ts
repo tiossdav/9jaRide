@@ -454,7 +454,7 @@ export class ConsoleService {
       `SELECT a.kind, a.code, COALESCE(b.balance_kobo, 0)::bigint AS kobo FROM ledger_accounts a LEFT JOIN ledger_balances b ON b.account_id = a.id`,
     );
     const sum = (kind: string) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + Number(r.kobo), 0);
-    const platform = rows.filter((r) => r.kind !== 'wallet').map((r) => ({ code: r.code, kind: r.kind, kobo: Number(r.kobo) }));
+    const platform = rows.filter((r) => r.kind !== 'wallet' && r.kind !== 'vehicle_savings').map((r) => ({ code: r.code, kind: r.kind, kobo: Number(r.kobo) }));
     const [p] = await this.q(
       `SELECT count(*) FILTER (WHERE status = 'PENDING_APPROVAL')::int AS pending, COALESCE(sum(amount_kobo) FILTER (WHERE status = 'PENDING_APPROVAL'), 0)::bigint AS pending_kobo,
               COALESCE(sum(amount_kobo) FILTER (WHERE status = 'PAID'), 0)::bigint AS paid_kobo, count(*) FILTER (WHERE status = 'FAILED')::int AS failed FROM payout_requests`,
@@ -463,7 +463,7 @@ export class ConsoleService {
     const [topups] = await this.q(`SELECT COALESCE(sum(amount_kobo) FILTER (WHERE status = 'SUCCESS'), 0)::bigint AS kobo, count(*) FILTER (WHERE status = 'AMOUNT_MISMATCH')::int AS mismatch FROM payment_intents`);
     const [r] = await this.q(`SELECT started_at FROM reconciliation_runs ORDER BY started_at DESC LIMIT 1`);
     return {
-      walletsKobo: sum('wallet'), commissionKobo: sum('commission'), taxKobo: sum('tax'), bonusKobo: sum('bonus'),
+      walletsKobo: sum('wallet'), vehicleSavingsKobo: sum('vehicle_savings'), commissionKobo: sum('commission'), taxKobo: sum('tax'), bonusKobo: sum('bonus'),
       payouts: { pending: p.pending, pendingKobo: Number(p.pending_kobo), paidKobo: Number(p.paid_kobo), failed: p.failed },
       pendingAdjustments: a.n, topupsKobo: Number(topups.kobo), topupMismatches: topups.mismatch,
       lastReconciliation: r ? { startedAt: r.started_at } : null,

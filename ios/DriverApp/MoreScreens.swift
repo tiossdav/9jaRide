@@ -69,6 +69,8 @@ struct TripDetailsScreen: View {
                                     ForEach(Array(t.receipt.lines.enumerated()), id: \.offset) { _, l in MoneyLine(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
                                     DividerLine()
                                     MoneyLine("Total", naira(t.receipt.total), bold: true)
+                                    DividerLine()
+                                    EarningsBreakdown(r: t.receipt)
                                 }
                             }
                             HStack(spacing: 12) {
@@ -208,7 +210,8 @@ struct VehicleScreen: View {
                             }.padding(16).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                             LabeledBox("Plate number", v.plate); LabeledBox("Model", model); LabeledBox("Colour", v.colour)
                             if !v.category.isEmpty { LabeledBox(label: "Category", value: v.category) { Chip("Confirmed by our team") } }
-                            if !v.arrangement.isEmpty { LabeledBox("How you drive", ["platform_plan": "Platform vehicle (payment plan)", "third_party": "Someone else's vehicle"][v.arrangement] ?? "Your own vehicle") }
+                            if !v.arrangement.isEmpty { LabeledBox("How you drive", ["platform_plan": "Platform vehicle (payment plan)", "own_payment_plan": "My Car — Payment in Progress", "third_party": "Someone else's car (older arrangement)", "business_vehicle": "Business Vehicle"][v.arrangement] ?? "My Car — Fully Paid") }
+                            if let s = vm.vehicleSavings { LabeledBox("Vehicle payment", "\(naira(s.savedKobo)) of \(naira(s.outstandingKobo)) set aside" + (s.status == "completed" ? " · Completed" : "")) }
                             LabeledBox("Owner", v.ownerName.isEmpty ? (vm.profile.name.isEmpty ? "You" : vm.profile.name) : "\(v.ownerName) · \(v.ownerPhone)")
                             if let plan {
                                 Txt("VEHICLE PAYMENT PLAN", 12, 600, color: C.muted, spacing: 1)

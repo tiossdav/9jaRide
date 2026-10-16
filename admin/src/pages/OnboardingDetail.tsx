@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { openFile, post } from '../api';
 import { ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
-import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, Pill, title, useLoad } from '../ui';
+import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, moneyInput, naira, Pill, title, toKobo, useLoad } from '../ui';
 import { AssignModal } from './AssignVehicle';
 
 interface App {
   id: string; driverId: string; driverName: string; phone: string; status: string; accountStatus: string;
   arrangement: string; owner: { name: string; phone: string } | null; deductionBps: number | null;
+  payment: { outstandingKobo: number; requestedBps: number } | null;
   vehicle: { category: string; make: string | null; colour: string | null; plate: string | null };
   approvedCategory: string | null;
   ninCheck: { status: 'not_checked' | 'pending' | 'verified' | 'failed'; reason: string | null };
@@ -31,12 +32,14 @@ export default function OnboardingDetail() {
   const { me } = useOutletContext<{ me: { role: string } | null }>();
   const [assigning, setAssigning] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   if (!a) return <Loading error={error} retry={reload} />;
   const open = a.status === 'SUBMITTED';
   const platform = a.arrangement === 'platform_plan'; // the older fixed-instalment plan: the approver picks the car
   const business = a.arrangement === 'business_vehicle'; // a business gives the vehicle later; only the driver is checked now
+  const payingOff = a.arrangement === 'own_payment_plan'; // still paying for their own car: an admin confirms what is owed and the share to set aside
   const blocked = a.missingDocuments.length > 0 || a.documents.some((d) => d.expired);
   const p = a.personal;
   const selfie = a.documents.find((d) => d.kind === 'selfie');
@@ -58,9 +61,10 @@ export default function OnboardingDetail() {
             {kv('Name', p.nextOfKin.name ?? '-')}{kv('Phone number', p.nextOfKin.phone ?? '-')}{kv('Relationship', p.nextOfKin.relationship ?? '-')}{kv('Address', p.nextOfKin.address ?? '-')}</div>
           <div className="card"><h3>Vehicle</h3>
             {kv('Arrangement', arrangementLabel(a.arrangement))}
-            {business ? <div className="note" style={{ margin: '6px 0' }}>The driver will drive a business&apos;s vehicle. Only the driver is checked here; the business gives them a vehicle from its list (Fleet) once they are approved.</div>
+            {business ? <div className="note" style={{ margin: '6px 0' }}>Business Vehicle: the driver will drive a vehicle provided by a business. Only the driver is checked here; the business gives them a vehicle from its list (Fleet) once they are approved, and the configured vehicle repayment is recorded separately from the service charge.</div>
               : platform ? <div className="note" style={{ margin: '6px 0' }}>The driver asked for a platform vehicle. Choose the car and set the payment plan when you approve.</div>
               : <>{kv('Plate number', formatPlate(a.vehicle.plate))}{kv('Model', a.vehicle.make)}{kv('Colour', a.vehicle.colour)}{kv('Owner', a.owner ? `${a.owner.name} · ${a.owner.phone}` : `${a.driverName} (the driver)`)}{a.deductionBps ? kv('Share of earnings toward the car', `${a.deductionBps / 100}%`) : null}</>}
+            {a.payment && kv('Still owed (driver says)', <b>{naira(a.payment.outstandingKobo)}</b>)}{a.payment && kv('Share the driver asks to set aside', `${a.payment.requestedBps / 100}%`)}
             {kv('Category asked for', label(a.vehicle.category))}
             {a.approvedCategory && kv('Category confirmed', <b>{label(a.approvedCategory)}</b>)}</div>
         </div>
@@ -76,7 +80,7 @@ export default function OnboardingDetail() {
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3>Decision</h3>
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
-              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
+              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>
               <button className="btn outline-red" onClick={() => setAsk('reject')}>Reject</button>
             </div>
@@ -88,6 +92,7 @@ export default function OnboardingDetail() {
       {ask === 'reject' && <ReasonModal title="Reject application" confirm="Reject" danger onClose={() => setAsk(null)} onSubmit={async (reason) => { await post(`/admin/driver-applications/${a.id}/reject`, { reason }); nav('/drivers'); }} />}
       {assigning && <AssignModal app={a} onClose={() => setAssigning(false)} onDone={() => { setToast('Driver approved and vehicle assigned'); reload(); }} />}
       {approving && <InspectModal app={a} onClose={() => setApproving(false)} onDone={() => { setToast('Driver approved'); reload(); }} />}
+      {planning && <PaymentPlanModal app={a} isAdmin={me?.role === 'admin'} onClose={() => setPlanning(false)} onDone={() => { setToast('Driver approved. The plan starts when the driver accepts it.'); reload(); }} />}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
   );
@@ -111,6 +116,48 @@ function InspectModal({ app, onClose, onDone }: { app: App; onClose: () => void;
         <button className="btn" disabled={!inspected} onClick={() => confirm.ask(
           { title: `Approve ${app.driverName} as ${label(category)}?`, text: 'They can go online and take trips as soon as you confirm. This creates their vehicle record.', confirm: 'Yes, approve' },
           () => go(() => post(`/admin/driver-applications/${app.id}/approve`, { category }), () => { onDone(); onClose(); }),
+        )}>Approve driver</button>
+      </div>
+      {confirm.node}
+    </Modal>
+  );
+}
+
+/**
+ * A driver still paying for their own car. An admin checks the vehicle and the documents, and confirms what is still owed and the share of each trip
+ * to set aside. The plan is created waiting for the driver to accept it: nothing is taken from any trip before they do.
+ */
+function PaymentPlanModal({ app, isAdmin, onClose, onDone }: { app: App; isAdmin: boolean; onClose: () => void; onDone: () => void }) {
+  const rules = useLoad<{ defaultBps: number; minBps: number; maxBps: number }>('/admin/console/vehicle-savings/rules');
+  const [category, setCategory] = useState(app.vehicle.category);
+  const [owed, setOwed] = useState(moneyInput(String((app.payment?.outstandingKobo ?? 0) / 100)));
+  const [share, setShare] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+  const confirm = useConfirm();
+  const r = rules.data;
+  const shown = share ?? String((app.payment?.requestedBps ?? r?.defaultBps ?? 0) / 100);
+  const bps = Math.round(Number(shown) * 100);
+  const kobo = toKobo(owed);
+  const shareOk = !!r && Number.isFinite(bps) && bps >= r.minBps && bps <= r.maxBps;
+  const owedOk = Number.isFinite(kobo) && kobo >= 100;
+  if (!isAdmin) return (<Modal onClose={onClose}><h3 style={{ fontSize: 16, fontWeight: 700 }}>An admin must approve this</h3><div className="note">A payment plan sets money aside from the driver's earnings, so only an admin can confirm it.</div><div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn ghost" onClick={onClose}>Close</button></div></Modal>);
+  return (
+    <Modal onClose={onClose}>
+      <h3 style={{ fontSize: 16, fontWeight: 700 }}>Confirm the payment plan and approve {app.driverName}</h3>
+      <div className="note">The driver says they still owe <b>{naira(app.payment?.outstandingKobo)}</b> and asked to set aside <b>{(app.payment?.requestedBps ?? 0) / 100}%</b>. Check the vehicle documents, then confirm the figures that will apply.</div>
+      <div className="grid g2">
+        <div className="field"><label htmlFor="pp-owed">Amount still owed (₦)</label><input id="pp-owed" className="input" inputMode="decimal" value={owed} onChange={(e) => setOwed(moneyInput(e.target.value))} /></div>
+        <div className="field"><label htmlFor="pp-share">Share of each trip (%)</label><input id="pp-share" className="input" inputMode="decimal" value={shown} onChange={(e) => setShare(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="pp-help" />
+          <div id="pp-help" className={shareOk || !r ? 'note' : 'error'}>{r ? `From ${r.minBps / 100}% to ${r.maxBps / 100}% (the approved limit; usual ${r.defaultBps / 100}%)` : 'Loading the limits…'}</div></div>
+      </div>
+      <div className="field"><label htmlFor="pp-cat">Confirmed category</label>
+        <select id="pp-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I have inspected the vehicle and its documents, and checked what is still owed.</label>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={!checked || !shareOk || !owedOk} onClick={() => confirm.ask(
+          { title: `Approve ${app.driverName}?`, text: `${(bps / 100)}% of each trip's earnings will be set aside toward ${naira(kobo)}, once the driver accepts the plan. Nothing is taken before they accept.`, confirm: 'Yes, approve' },
+          () => go(() => post(`/admin/driver-applications/${app.id}/approve`, { category, savings: { outstandingKobo: kobo, bps } }), () => { onDone(); onClose(); }),
         )}>Approve driver</button>
       </div>
       {confirm.node}
