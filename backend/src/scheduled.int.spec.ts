@@ -202,7 +202,12 @@ suite('scheduled rides, cancellation, background location, app config', () => {
       expect((await status(rideId)).status).toBe('SEARCHING_DRIVER'); // still inside its 900 s window
 
       await h.pool.query(`UPDATE rides SET search_started_at = now() - interval '1000 seconds' WHERE id = $1`, [rideId]);
-      await dispatch.advance(rideId);
+      // Starting the ride kicked off an advance in the background; while it runs it holds a short lock and a second call does nothing (the live sweeper
+      // simply tries again on its next tick). On a slow machine that overlap made this test flaky, so ask again until the search has closed.
+      for (let i = 0; i < 30 && (await status(rideId)).status === 'SEARCHING_DRIVER'; i++) {
+        await dispatch.advance(rideId);
+        await sleep(150);
+      }
       expect((await status(rideId)).status).toBe('NO_DRIVER_FOUND');
     });
   });
