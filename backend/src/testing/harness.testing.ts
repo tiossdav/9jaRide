@@ -118,8 +118,26 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
     return res.body.id as string;
   }
 
-  /** Every document an owner-driver must show, each with its own uploaded proof. The licence number is new each time: one number, one driver. */
+  /**
+   * Records that this person has proved they own `email`, as a correct code would. For specs about something other than email verification:
+   * the verification itself has its own spec (email-verification.int.spec.ts), and the server refuses an unverified address.
+   */
+  async function verifyEmail(token: string, email = 'driver@example.com', keepExisting = false) {
+    const userId = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
+    await pool.query(`INSERT INTO verified_emails (user_id, email) VALUES ($1, $2) ON CONFLICT (user_id) DO ${keepExisting ? 'NOTHING' : 'UPDATE SET email = EXCLUDED.email, verified_at = now()'}`, [userId, email.toLowerCase()]);
+  }
+
+  /** What a driver accepts about the vehicle while applying, for each arrangement that has an agreement. */
+  const agreement = (arrangement = 'own', over: object = {}) => {
+    if (arrangement === 'own') return { accepted: true, fullyPaid: true, ...over };
+    if (arrangement === 'own_payment_plan') return { accepted: true, ...over };
+    if (arrangement === 'business_vehicle') return { accepted: true, business: { name: 'Lagos Fleet Ltd', dailyAmountKobo: 1_500_000, deadline: '18:00', revenueShare: { applies: false } }, ...over };
+    return undefined;
+  };
+
+  /** Every document an owner-driver must show, each with its own uploaded proof. The licence number is new each time: one number, one driver. Also verifies the usual test email. */
   async function ownerDocs(token: string, soon = 400) {
+    await verifyEmail(token, 'driver@example.com', true); // unless the spec already verified another address for this person
     const future = new Date(Date.now() + soon * 86_400_000).toISOString().slice(0, 10);
     const doc = async (kind: string, extra: object = {}) => ({ kind, fileId: await upload(token), ...extra });
     return [
@@ -133,7 +151,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live' } = {}) {
     nextOfKin: { name: 'Ngozi Test', phone: '08031230000', relationship: 'Sister', address: '4 Allen Avenue, Ikeja' },
   });
 
-  return { sent, texts, emails, channels, upload, ownerDocs, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: async () => { await app.close(); await ownerPool?.end(); } };
+  return { sent, texts, emails, channels, upload, ownerDocs, verifyEmail, agreement, personal, app, pool, ledger, provider, codes, http, auth, key, freshIp, newPhone, login, staff, wallet, platform, fund, completedRide, close: async () => { await app.close(); await ownerPool?.end(); } };
 }
 
 const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');

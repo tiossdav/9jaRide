@@ -66,7 +66,20 @@ class ApplicationForm(
     val email: String, val contactPreference: String, val dateOfBirth: String, val nin: String, val lassdri: String, val address: String,
     val kinName: String, val kinPhone: String, val kinRelationship: String, val kinAddress: String,
     val documents: List<ServerDoc>, val deductionBps: Int = 0, val owedKobo: Long = 0,
+    /** What the driver accepted about the vehicle, or null for an arrangement that has no agreement. */
+    val agreement: ServerAgreement? = null,
 )
+
+/** The business vehicle terms the driver acknowledged. The revenue share is kept apart from the daily payment on purpose. */
+class ServerBusinessTerms(
+    val name: String, val plate: String, val model: String, val dailyKobo: Long, val deadline: String, val other: String,
+    val revenueApplies: Boolean, val revenuePercent: Double?, val revenueTerms: String,
+)
+
+class ServerAgreement(val fullyPaid: Boolean = false, val business: ServerBusinessTerms? = null)
+
+/** What the server said after sending an email code. The code itself is never in the answer. */
+class EmailCodeInfo(val alreadyVerified: Boolean, val expiresInSeconds: Int, val resendAfterSeconds: Int, val codeLength: Int)
 
 /** The settlement page: where the driver is paid, and how the vehicle is paid for. */
 class ServerSettlement(
@@ -133,9 +146,35 @@ class Api(context: Context) {
                 put("nin", f.nin); put("lassdri", f.lassdri); put("address", f.address)
                 put("nextOfKin", buildJsonObject { put("name", f.kinName); put("phone", f.kinPhone); if (f.kinRelationship.isNotBlank()) put("relationship", f.kinRelationship); put("address", f.kinAddress) })
             })
+            f.agreement?.let { ag ->
+                put("agreement", buildJsonObject {
+                    put("accepted", true)
+                    if (ag.fullyPaid) put("fullyPaid", true)
+                    ag.business?.let { b ->
+                        put("business", buildJsonObject {
+                            put("name", b.name); if (b.plate.isNotBlank()) put("plate", b.plate); if (b.model.isNotBlank()) put("model", b.model)
+                            put("dailyAmountKobo", b.dailyKobo); put("deadline", b.deadline); if (b.other.isNotBlank()) put("otherObligations", b.other)
+                            put("revenueShare", buildJsonObject { put("applies", b.revenueApplies); if (b.revenueApplies) { b.revenuePercent?.let { put("percent", it) }; if (b.revenueTerms.isNotBlank()) put("terms", b.revenueTerms) } })
+                        })
+                    }
+                })
+            }
             put("documents", JsonArray(f.documents.map { d -> buildJsonObject { put("kind", d.kind); d.number?.let { put("number", it) }; put("fileId", d.fileId ?: ""); d.expiresOn?.let { put("expiresOn", it) } } }))
         }.toString(), auth = true)
     }
+
+    // ---- the email address is proved with a code before the application can go on
+    /** The address this account has already proved, or null. */
+    suspend fun emailStatus(): String? = client.call("GET", "/driver/email", auth = true).str("verifiedEmail")
+
+    suspend fun sendEmailCode(email: String): EmailCodeInfo {
+        val o = client.call("POST", "/driver/email/code", buildJsonObject { put("email", email) }.toString(), auth = true)
+        return EmailCodeInfo(o.str("alreadyVerified") == "true", (o.lng("expiresInSeconds") ?: 300).toInt(), (o.lng("resendAfterSeconds") ?: 60).toInt(), (o.lng("codeLength") ?: 6).toInt())
+    }
+
+    /** Returns the address the server confirmed. */
+    suspend fun verifyEmailCode(email: String, code: String): String =
+        client.call("POST", "/driver/email/verify", buildJsonObject { put("email", email); put("code", code) }.toString(), auth = true).str("email") ?: email
 
     private fun JsonObject.dbl2(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
 

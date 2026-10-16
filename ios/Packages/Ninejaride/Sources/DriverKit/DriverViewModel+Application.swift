@@ -147,6 +147,7 @@ extension DriverViewModel {
             if f.nin.filter({ $0.isASCII && $0.isNumber }).count != 11 { return "Your NIN is 11 digits." }
             if f.lassdri.trimmingCharacters(in: .whitespaces).count < 4 { return "Enter your LASDRI number." }
             if !emailValid { return "Enter a valid email address." }
+            if !emailIsVerified { return "Verify your email address with the code we send to it." }
             if f.uploads["selfie"] == nil { return "Add your photo. Riders and our team need to recognise you." }
             return nil
         case 2:
@@ -162,7 +163,7 @@ extension DriverViewModel {
             if a.asksForOwner, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings goes toward the car, between 1% and 90%." }
             if a.asksForPaymentDetails && owedKobo(f) < 100 { return "Enter how much you still owe on the vehicle." }
             if a.asksForPaymentDetails, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings to set aside, between 1% and 90%." }
-            return nil
+            return AgreementRules.problem(f)
         default:
             if f.licenceNumber.trimmingCharacters(in: .whitespaces).count < 4 { return "Enter your driver's licence number." }
             if dateOrNull(f.licenceExpiry) == nil { return "Choose when your licence expires. It must be in the future." }
@@ -238,6 +239,74 @@ extension DriverViewModel {
         }
     }
 
+    /// What the driver accepted, only if they ticked for the terms as they now stand.
+    private func agreementToSend() -> ServerAgreement? {
+        let f = form
+        guard AgreementRules.accepted(f) else { return nil }
+        switch AgreementRules.kind(f.arrangementCode) {
+        case .fullyPaid: return ServerAgreement(fullyPaid: true)
+        case .paymentPlan: return ServerAgreement()
+        case .business:
+            let plate = String(f.bizPlate.filter { $0.isLetter || $0.isNumber }).uppercased()
+            let pct = Double(f.revPercent)
+            return ServerAgreement(business: ServerBusinessTerms(
+                name: f.bizName.trimmingCharacters(in: .whitespaces), plate: plate, model: f.bizModel.trimmingCharacters(in: .whitespaces), dailyKobo: AgreementRules.kobo(f.bizDaily),
+                deadline: f.bizDeadline, other: f.bizOther.trimmingCharacters(in: .whitespaces), revenueApplies: f.revApplies == "yes", revenuePercent: pct, revenueTerms: f.revTerms.trimmingCharacters(in: .whitespaces)))
+        case .none: return nil
+        }
+    }
+
+    // MARK: the email address
+
+    public var emailIsVerified: Bool { !emailVerified.isEmpty && emailVerified.lowercased() == form.email.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// Asks the server whether this driver has already proved an address (a driver who comes back to the form).
+    public func loadEmailStatus() {
+        Task { [weak self] in
+            guard let self, let proved = (try? await self.api.emailStatus()) ?? nil else { return }
+            self.emailVerified = proved
+        }
+    }
+
+    private func startEmailWait(_ seconds: Int) {
+        emailWaitTask?.cancel(); emailProofWait = seconds
+        guard seconds > 0 else { return }
+        emailWaitTask = Task { [weak self] in
+            while let self, self.emailProofWait > 0, !Task.isCancelled { await self.pause(1); self.emailProofWait -= 1 }
+        }
+    }
+
+    public func sendEmailProof() {
+        let address = form.email.trimmingCharacters(in: .whitespaces).lowercased()
+        Task { [weak self] in
+            guard let self else { return }
+            self.emailProofSending = true; self.emailProofMessage = nil
+            defer { self.emailProofSending = false }
+            do {
+                let r = try await self.api.sendEmailCode(address)
+                if r.alreadyVerified { self.emailVerified = address; return }
+                self.emailProofSentTo = address; self.emailProofCode = ""; self.emailProofLength = r.codeLength
+                self.emailProofIsError = false; self.emailProofMessage = "We sent a code to \(address). It works for \(max(1, r.expiresInSeconds / 60)) minutes."
+                self.startEmailWait(r.resendAfterSeconds)
+            } catch let e as ApiException { self.emailProofIsError = true; self.emailProofMessage = e.isNetwork ? "No connection. Check your network and try again." : e.message }
+            catch { self.emailProofIsError = true; self.emailProofMessage = "We could not send the code. Please try again." }
+        }
+    }
+
+    public func verifyEmailProof() {
+        let address = form.email.trimmingCharacters(in: .whitespaces).lowercased()
+        Task { [weak self] in
+            guard let self else { return }
+            self.emailProofBusy = true; self.emailProofMessage = nil
+            defer { self.emailProofBusy = false }
+            do {
+                self.emailVerified = try await self.api.verifyEmailCode(address, code: self.emailProofCode.trimmingCharacters(in: .whitespaces))
+                self.emailProofSentTo = ""; self.emailProofCode = ""
+            } catch let e as ApiException { self.emailProofIsError = true; self.emailProofMessage = e.isNetwork ? "No connection. Check your network and try again." : e.message }
+            catch { self.emailProofIsError = true; self.emailProofMessage = "That code did not work. Please try again." }
+        }
+    }
+
     func submitApplication() {
         guard let a = chosen else { return }
         let f = form
@@ -260,7 +329,7 @@ extension DriverViewModel {
             lassdri: f.lassdri.trimmingCharacters(in: .whitespaces).uppercased(), address: f.address.trimmingCharacters(in: .whitespaces), kinName: f.kinName.trimmingCharacters(in: .whitespaces),
             kinPhone: intl(f.kinPhone), kinRelationship: f.kinRelationship.trimmingCharacters(in: .whitespaces), kinAddress: f.kinAddress.trimmingCharacters(in: .whitespaces), documents: docs,
             deductionBps: (a.asksForOwner || a.asksForPaymentDetails) ? Int(((Double(f.sharePercent) ?? 0) * 100).rounded()) : 0,
-            owedKobo: a.asksForPaymentDetails ? owedKobo(f) : 0)
+            owedKobo: a.asksForPaymentDetails ? owedKobo(f) : 0, agreement: agreementToSend())
         if loading.isBusy || applying { return }
         applying = true; applyError = nil // set now: a second tap before the task starts must find the first one running
         Task { [weak self] in

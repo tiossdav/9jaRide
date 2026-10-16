@@ -16,7 +16,7 @@ suite('driver identifiers and number plates', () => {
     const docs = await h.ownerDocs(token);
     return {
       vehicle: { category: 'comfort', make: 'Toyota', colour: 'Black', plate: over.plate ?? uniquePlate() },
-      personal: { ...h.personal(), ...(over.nin ? { nin: over.nin } : {}), ...(over.lassdri ? { lassdri: over.lassdri } : {}) },
+      agreement: h.agreement('own'), personal: { ...h.personal(), ...(over.nin ? { nin: over.nin } : {}), ...(over.lassdri ? { lassdri: over.lassdri } : {}) },
       documents: docs.map((d) => (d.kind === 'drivers_licence' ? { ...d, number: over.licence ?? uniqueLicence(), expiresOn: future } : d)),
     };
   }

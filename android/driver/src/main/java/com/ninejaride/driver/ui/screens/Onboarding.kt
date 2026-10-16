@@ -92,7 +92,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                 0 -> {
                     Txt("Pick the one that fits you.", 13.5f, 500, C.Muted)
                     if (vm.arrangements.isEmpty()) Txt("Could not load the options. Check your connection and go back to try again.", 13f, 600, C.Red)
-                    vm.arrangements.forEach { ChoiceCard(it.name, it.description, vm.arrangementCode == it.code) { vm.arrangementCode = it.code } }
+                    vm.arrangements.forEach { ChoiceCard(it.name, it.description, vm.arrangementCode == it.code) { vm.arrangementCode = it.code; vm.agreedSig = "" } }
                 }
                 1 -> {
                     Txt("PERSONAL INFORMATION", 11f, 500, C.Muted, letterSpacing = 1f)
@@ -104,6 +104,8 @@ fun ApplyScreen(vm: DriverViewModel) {
                         helper = "We check this number for you. There is no card photo to upload.", error = vm.fieldErrors["nin"])
                     InputField("LASDRI number", vm.lassdri, edit { vm.lassdri = it.uppercase(); vm.checkIdentifier("lassdri", "lassdri", vm.lassdri, vm.lassdri.trim().length >= 4) }, "Your LASDRI card number", error = vm.fieldErrors["lassdri"])
                     InputField("Email address", vm.email, edit { vm.email = it.trim() }, "you@example.com", KeyboardType.Email)
+                    androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadEmailStatus() }
+                    EmailProofBox(vm)
                     DriverPhoto(vm, pics)
                     Txt("HOW SHOULD WE REACH YOU ABOUT YOUR APPLICATION?", 11f, 500, C.Muted, letterSpacing = 1f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,6 +149,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                         InputField("Share of your earnings toward the car (%)", vm.sharePercent, edit { vm.sharePercent = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "e.g. 20", KeyboardType.Decimal,
                             helper = "This share comes off each trip you earn and goes to the owner, like a regular repayment. You can change it later.")
                     }
+                    AgreementBox(vm)
                 }
                 else -> DocumentsStep(vm, pics)
             }
@@ -230,7 +233,7 @@ private fun DocumentsStep(vm: DriverViewModel, pics: PictureSource) {
                     InputField("Licence number", vm.licenceNumber, clear { vm.licenceNumber = it.uppercase(); vm.checkIdentifier("licenceNumber", "drivers_licence", vm.licenceNumber, vm.licenceNumber.trim().length >= 4) }, "ABC12345AA01", error = vm.fieldErrors["licenceNumber"])
                     Gap(8.dp); DateField("Expiry date", vm.licenceExpiry, { vm.licenceExpiry = it; vm.applyError = null }, earliest = java.time.LocalDate.now().plusDays(1), opensAt = java.time.LocalDate.now().plusYears(1))
                 }
-                "lassdri" -> Txt("Both sides of your LASDRI card.", 12.5f, 500, C.Muted)
+                "lassdri" -> Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5f, 500, C.Muted)
                 "vehicle_photo" -> Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5f, 500, C.Muted)
                 "insurance" -> {
                     Txt("Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, or a PDF, up to 8 MB). The expiry date must be in the future.", 12.5f, 500, C.Muted)

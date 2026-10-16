@@ -90,9 +90,10 @@ suite('welcome messages by text and email', () => {
     const f = await h.login('driver', 'Femi Alabi');
     h.texts.length = 0; h.emails.length = 0;
     const docs = await h.ownerDocs(f.token);
+    await h.verifyEmail(f.token, 'Femi@Example.com');
     await h.http().post('/driver/application').set(h.auth(f.token)).send({
       arrangement: 'own', vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: `ABC${Math.floor(100 + Math.random() * 899)}XY` },
-      personal: { ...h.personal(), email: 'Femi@Example.com' }, documents: docs,
+      agreement: h.agreement('own'), personal: { ...h.personal(), email: 'Femi@Example.com' }, documents: docs,
     }).expect(200);
     // the email goes out in the background so submitting an application never waits on the mail service
     for (let i = 0; i < 50 && h.emails.filter((m) => m.to === 'femi@example.com').length < 2; i++) await new Promise((r) => setTimeout(r, 100));

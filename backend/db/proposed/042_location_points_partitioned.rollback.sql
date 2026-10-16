@@ -12,5 +12,5 @@ ALTER TABLE driver_location_points_legacy RENAME TO driver_location_points;
 ALTER TABLE driver_location_points RENAME CONSTRAINT driver_location_points_legacy_pkey TO driver_location_points_pkey;
 ALTER TABLE driver_location_points RENAME CONSTRAINT driver_location_points_legacy_driver_id_fkey TO driver_location_points_driver_id_fkey;
 ALTER INDEX driver_location_points_legacy_received RENAME TO driver_location_points_received;
-DELETE FROM schema_migrations WHERE name = '041_location_points_partitioned.sql';
+DELETE FROM schema_migrations WHERE name = '042_location_points_partitioned.sql';
 COMMIT;

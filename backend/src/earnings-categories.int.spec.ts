@@ -55,7 +55,7 @@ suite('driver earnings by vehicle category', () => {
     const driver = await h.login('driver', 'Category B Driver');
     const admin = await h.staff('admin');
     const sub = (await h.http().post('/driver/application').set(h.auth(driver.token)).send({
-      arrangement: 'own_payment_plan', deductionBps: bps, payment: { outstandingKobo: 500_000_000 }, vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, personal: h.personal(), documents: await h.ownerDocs(driver.token),
+      arrangement: 'own_payment_plan', deductionBps: bps, payment: { outstandingKobo: 500_000_000 }, vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, agreement: h.agreement('own_payment_plan'), personal: h.personal(), documents: await h.ownerDocs(driver.token),
     }).expect(200)).body;
     await h.http().post(`/admin/driver-applications/${sub.id}/approve`).set(h.auth(admin.token)).send({ savings: { outstandingKobo: 500_000_000, bps } }).expect(204);
     await h.http().post('/driver/vehicle-terms/accept').set(h.auth(driver.token)).send({}).expect(200);
@@ -66,7 +66,7 @@ suite('driver earnings by vehicle category', () => {
     const driver = await h.login('driver', 'Category A Driver');
     const admin = await h.staff('admin');
     const sub = (await h.http().post('/driver/application').set(h.auth(driver.token)).send({
-      arrangement: 'own', vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, personal: h.personal(), documents: await h.ownerDocs(driver.token),
+      arrangement: 'own', vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, agreement: h.agreement('own'), personal: h.personal(), documents: await h.ownerDocs(driver.token),
     }).expect(200)).body;
     await h.http().post(`/admin/driver-applications/${sub.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
     return driver;

@@ -2,7 +2,7 @@
 
 Status: **drafted and rehearsed on a scratch database. Not applied to production, not in `backend/db/migrations/`** (the runner reads only that folder, so nothing can apply it by accident).
 
-Files in [backend/db/proposed/](../backend/db/proposed/): `041_location_points_partitioned.sql`, `041_location_points_partitioned.rollback.sql`, `042_drop_legacy_location_points.sql`, `location-retention.worker.ts.proposed`.
+Files in [backend/db/proposed/](../backend/db/proposed/): `042_location_points_partitioned.sql`, `042_location_points_partitioned.rollback.sql`, `043_drop_legacy_location_points.sql`, `location-retention.worker.ts.proposed`.
 
 ## 1. What exists today (inspected)
 
@@ -35,7 +35,7 @@ CREATE INDEX driver_location_points_received ON driver_location_points (received
 4. Create two maintenance functions: `ensure_location_partitions(months_ahead)` and `retire_location_partitions(keep_days)`. Both are `SECURITY DEFINER` with a pinned `search_path` and `EXECUTE` revoked from PUBLIC, so the application role can call them without ever holding CREATE or DROP rights (see [DB_ROLES.md](DB_ROLES.md)).
 5. Create partitions from the oldest existing month to three months ahead.
 6. Copy every row, then assert `count(new) = count(legacy)`; any mismatch raises and the runner's single transaction rolls everything back, leaving the old table untouched.
-7. The legacy table is **kept** until `042_drop_legacy_location_points.sql`, applied later, after a release has run cleanly.
+7. The legacy table is **kept** until `043_drop_legacy_location_points.sql`, applied later, after a release has run cleanly.
 
 ### What is preserved
 * **Data:** all rows copied with `received_at`; rehearsal compared the new table to the legacy table with `EXCEPT` in both counts: 140 rows in, 140 out, 0 differing.
@@ -75,7 +75,7 @@ Not yet covered, and what to decide:
 ## 6. Rollback
 
 * **Before 040 commits:** automatic. Any error rolls back the transaction.
-* **After 040, before 041:** run `041_location_points_partitioned.rollback.sql` as the migrator. It copies rows recorded since the migration back into the legacy table (`ON CONFLICT DO NOTHING`), drops the partitioned table and functions, renames the legacy table, its constraints and its index back, and removes the migration record. `trip_trail_archive` is left in place on purpose (evidence). Rehearsed: 142 rows (140 original + 2 new) were back in the original table with the original index names, and 040 re-applied cleanly afterwards.
+* **After 040, before 041:** run `042_location_points_partitioned.rollback.sql` as the migrator. It copies rows recorded since the migration back into the legacy table (`ON CONFLICT DO NOTHING`), drops the partitioned table and functions, renames the legacy table, its constraints and its index back, and removes the migration record. `trip_trail_archive` is left in place on purpose (evidence). Rehearsed: 142 rows (140 original + 2 new) were back in the original table with the original index names, and 040 re-applied cleanly afterwards.
 * **Application rollback:** an older application image works unchanged against the new table because the name, columns and key are the same. This is the point of doing 040 and 041 as separate steps (expand, then contract): the code never has to be rolled back because of 040.
 * **After 041:** the legacy table is gone; rollback means restoring from backup. Apply 041 only after at least one release cycle and a verified backup.
 
@@ -84,6 +84,6 @@ Not yet covered, and what to decide:
 1. Decide the retention period and the hold rule (section 3, 4); update the privacy text.
 2. Back up (see [BACKUPS.md](BACKUPS.md)) and record the row count.
 3. Rehearse on a restored copy (the restore drill gives you one): apply 040, run the integration suite, run `retire_location_partitions(90)` by hand.
-4. Copy `041_*.sql` to `backend/db/migrations/` (the file is already written for the runner), add the worker, and deploy in a quiet period.
+4. Copy `042_*.sql` to `backend/db/migrations/` (the file is already written for the runner), add the worker, and deploy in a quiet period.
 5. Watch: application logs, `driver_location_points_default` empty, location uploads succeeding.
 6. After a clean release: apply `041`.

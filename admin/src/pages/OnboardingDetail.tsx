@@ -9,6 +9,9 @@ interface App {
   id: string; driverId: string; driverName: string; phone: string; status: string; accountStatus: string;
   arrangement: string; owner: { name: string; phone: string } | null; deductionBps: number | null;
   payment: { outstandingKobo: number; requestedBps: number } | null;
+  emailVerifiedAt: string | null;
+  /** What the driver accepted about the vehicle while applying, as shown to them, with when and who confirmed it. */
+  agreement: { arrangement: string; accepted: boolean; text: string; terms: Record<string, any>; acceptedAt: string | null; confirmedAt: string | null; confirmedBy: string | null } | null;
   vehicle: { category: string; make: string | null; colour: string | null; plate: string | null };
   approvedCategory: string | null;
   ninCheck: { status: 'not_checked' | 'pending' | 'verified' | 'failed'; reason: string | null };
@@ -55,7 +58,7 @@ export default function OnboardingDetail() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="card"><h3>Personal information</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 10px' }}>{selfie?.fileId ? <AuthImage fileId={selfie.fileId} alt={`${a.driverName} photo`} size={84} /> : <span className="chip red">Driver photo missing</span>}<div className="note">Driver photo</div></div>
-            {kv('Name', a.driverName)}{kv('Phone number', a.phone)}{kv('Email', p.email ?? '-')}{kv('Contact by', p.contactPreference ? title(p.contactPreference) : '-')}
+            {kv('Name', a.driverName)}{kv('Phone number', a.phone)}{kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}{kv('Contact by', p.contactPreference ? title(p.contactPreference) : '-')}
             {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}{kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}{a.ninCheck.status === 'verified' ? <span className="chip">Verified</span> : a.ninCheck.status === 'failed' ? <span className="chip red">Failed</span> : <span className="chip grey">{a.ninCheck.status === 'pending' ? 'Checking' : 'Not checked'}</span>}{open && a.ninCheck.status !== 'verified' && me?.role === 'admin' && <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} onClick={() => setAsk('nin')}>Accept by hand</button>}</span>)}{a.ninCheck.reason && a.ninCheck.status !== 'verified' && <div className="note" style={{ marginBottom: 6 }}>{a.ninCheck.reason}</div>}{kv('LASDRI number', p.lassdri ?? '-')}{kv('Address', p.address ?? '-')}</div>
           <div className="card"><h3>Next of kin</h3>
             {kv('Name', p.nextOfKin.name ?? '-')}{kv('Phone number', p.nextOfKin.phone ?? '-')}{kv('Relationship', p.nextOfKin.relationship ?? '-')}{kv('Address', p.nextOfKin.address ?? '-')}</div>
@@ -66,6 +69,7 @@ export default function OnboardingDetail() {
               : <>{kv('Plate number', formatPlate(a.vehicle.plate))}{kv('Model', a.vehicle.make)}{kv('Colour', a.vehicle.colour)}{kv('Owner', a.owner ? `${a.owner.name} · ${a.owner.phone}` : `${a.driverName} (the driver)`)}{a.deductionBps ? kv('Share of earnings toward the car', `${a.deductionBps / 100}%`) : null}</>}
             {a.payment && kv('Still owed (driver says)', <b>{naira(a.payment.outstandingKobo)}</b>)}{a.payment && kv('Share the driver asks to set aside', `${a.payment.requestedBps / 100}%`)}
             {kv('Category asked for', label(a.vehicle.category))}
+            {a.agreement && <AgreementCard ag={a.agreement} />}
             {a.approvedCategory && kv('Category confirmed', <b>{label(a.approvedCategory)}</b>)}</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -182,5 +186,25 @@ function ChangesModal({ app, onClose, onDone }: { app: App; onClose: () => void;
         ))}
       </div>
     </ReasonModal>
+  );
+}
+
+/** The terms the driver accepted while applying, exactly as they were shown, and who confirmed them. Recorded only: nothing is deducted because of this card. */
+function AgreementCard({ ag }: { ag: NonNullable<App['agreement']> }) {
+  const t = ag.terms;
+  const biz = ag.arrangement === 'business_vehicle';
+  return (
+    <div className="note" style={{ margin: '8px 0' }}>
+      <b>{ag.arrangement === 'own' ? 'Confirmed: car fully paid' : ag.arrangement === 'own_payment_plan' ? 'Repayment agreement accepted' : 'Business vehicle terms acknowledged'}</b>
+      <div style={{ margin: '6px 0' }}>{ag.text}</div>
+      {biz && <>
+        {kv('Business', t.businessName)}{kv('Vehicle', [t.vehicle?.plate && formatPlate(t.vehicle.plate), t.vehicle?.model].filter(Boolean).join(' · ') || 'not given')}
+        {kv('Daily payment', <b>{naira(t.dailyAmountKobo)} every day by {t.deadline}</b>)}
+        {kv('Revenue share (separate)', t.revenueShare?.applies ? [t.revenueShare.percent && `${t.revenueShare.percent}%`, t.revenueShare.terms].filter(Boolean).join(' · ') : 'None')}
+        {t.otherObligations && kv('Other obligations', t.otherObligations)}
+      </>}
+      {kv('Accepted by the driver', dateTime(ag.acceptedAt))}
+      {kv('Confirmed by us', ag.confirmedAt ? dateTime(ag.confirmedAt) : 'Not yet: approving the application confirms it')}
+    </div>
   );
 }

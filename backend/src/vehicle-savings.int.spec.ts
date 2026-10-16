@@ -34,7 +34,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const driver = await h.login('driver', 'Savings Driver');
     const admin = await h.staff('admin');
     const body: Record<string, unknown> = {
-      arrangement, vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, personal: h.personal(), documents: await h.ownerDocs(driver.token),
+      arrangement, vehicle: { category: 'regular', make: 'Toyota', colour: 'Blue', plate: uniquePlate() }, agreement: h.agreement(arrangement), personal: h.personal(), documents: await h.ownerDocs(driver.token),
     };
     if (arrangement === 'own_payment_plan') Object.assign(body, { deductionBps: opts.askedBps ?? 2000, payment: { outstandingKobo: opts.outstandingKobo ?? 200_000_000 } });
     if (arrangement === 'business_vehicle') { body.vehicle = { category: 'regular' }; body.documents = (await h.ownerDocs(driver.token)).filter((d: { kind: string }) => ['selfie', 'drivers_licence', 'lassdri'].includes(d.kind)); }
@@ -72,7 +72,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     expect(items.map((a: { code: string }) => a.code)).toEqual(['own', 'own_payment_plan', 'business_vehicle']);
     expect(items.find((a: { code: string }) => a.code === 'own_payment_plan')).toMatchObject({ asksForVehicle: true, asksForOwner: false, asksForPaymentDetails: true });
 
-    const body = { arrangement: 'own_payment_plan', vehicle: { category: 'regular', make: 'Kia', colour: 'Red', plate: uniquePlate() }, personal: h.personal(), documents: await h.ownerDocs(driver.token) };
+    const body = { arrangement: 'own_payment_plan', vehicle: { category: 'regular', make: 'Kia', colour: 'Red', plate: uniquePlate() }, agreement: h.agreement('own_payment_plan'), personal: h.personal(), documents: await h.ownerDocs(driver.token) };
     await h.http().post('/driver/application').set(h.auth(driver.token)).send({ ...body, deductionBps: 2000 }).expect(400); // no amount owed
     await h.http().post('/driver/application').set(h.auth(driver.token)).send({ ...body, payment: { outstandingKobo: 200_000_000 } }).expect(400); // no share
     await h.http().post('/driver/application').set(h.auth(driver.token)).send({ ...body, payment: { outstandingKobo: 200_000_000 }, deductionBps: 9500 }).expect(400); // more than 90%
@@ -83,7 +83,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
   it('shows the application to staff with what the driver says they owe, and only an admin can approve the plan', async () => {
     const driver = await h.login('driver');
     const sub = (await h.http().post('/driver/application').set(h.auth(driver.token)).send({
-      arrangement: 'own_payment_plan', deductionBps: 1500, payment: { outstandingKobo: 150_000_000 }, vehicle: { category: 'regular', make: 'Kia', colour: 'Red', plate: uniquePlate() }, personal: h.personal(), documents: await h.ownerDocs(driver.token),
+      arrangement: 'own_payment_plan', deductionBps: 1500, payment: { outstandingKobo: 150_000_000 }, vehicle: { category: 'regular', make: 'Kia', colour: 'Red', plate: uniquePlate() }, agreement: h.agreement('own_payment_plan'), personal: h.personal(), documents: await h.ownerDocs(driver.token),
     }).expect(200)).body;
     const support = await h.staff('support');
     const admin = await h.staff('admin');
