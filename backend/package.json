@@ -15,6 +15,7 @@
     "start:hosted": "ts-node scripts/check-environment.ts && npm run migrate && npm run grants && npm run bootstrap && node dist/src/main.js",
     "files:to-db": "ts-node scripts/migrate-files-to-db.ts",
     "reset:test-data": "ts-node scripts/reset-test-data.ts",
+    "reset:production-data": "ts-node scripts/reset-production-data.ts",
     "test:unit": "jest --testPathIgnorePatterns \\.int\\.spec",
     "test:cov": "jest --testPathIgnorePatterns \\.int\\.spec --coverage",
     "test:cov:all": "node scripts/run-int.js --coverage",
