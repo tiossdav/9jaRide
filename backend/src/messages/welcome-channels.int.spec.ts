@@ -96,16 +96,18 @@ suite('welcome messages by text and email', () => {
       agreement: h.agreement('own'), personal: { ...h.personal(), email: 'Femi@Example.com' }, documents: docs,
     }).expect(200);
     // the email goes out in the background so submitting an application never waits on the mail service
-    for (let i = 0; i < 50 && h.emails.filter((m) => m.to === 'femi@example.com').length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 50 && h.emails.filter((m) => m.to === 'femi@example.com').length < 1; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 300)); // and long enough to see that no second email follows
     const mine = () => h.emails.filter((m) => m.to === 'femi@example.com');
-    // two emails, each once: the welcome, and "we received your application"
-    expect(mine().map((m) => m.subject).sort()).toEqual(['We received your application', 'Welcome to 9jaRide Pro']);
+    // one email, once: the driver welcome, which already says the registration was received (no second "we received your application" email)
+    expect(mine().map((m) => m.subject)).toEqual(['Welcome to 9jaRide Pro! 🚗']);
     expect(mine().every((m) => m.role === 'driver')).toBe(true);
-    expect(mine().find((m) => m.subject === 'We received your application')!.message).not.toMatch(/approved/i); // received, never approved
+    expect(mine()[0].message).toContain('Your registration has been received.');
+    expect(mine()[0].message).not.toMatch(/approved/i); // received, never approved
     expect((await h.pool.query(`SELECT email FROM users WHERE id = $1`, [f.id])).rows[0].email).toBe('femi@example.com');
     await h.app.get(MessagesService).emailKnown(f.id);
     await h.app.get(MessagesService).applicationReceived(f.id, (await h.pool.query(`SELECT id FROM driver_applications WHERE driver_id = $1`, [f.id])).rows[0].id);
-    expect(mine()).toHaveLength(2); // asking again changes nothing
+    expect(mine()).toHaveLength(1); // asking again changes nothing
     // the notice is in their Inbox too
     const inbox = await h.http().get('/me/messages').set(h.auth(f.token)).expect(200);
     expect(inbox.body.items.map((m: { title: string }) => m.title)).toContain('We received your application');
@@ -119,7 +121,7 @@ suite('welcome messages by text and email', () => {
     expect(toRider).toHaveLength(1);
     expect(toDriver).toHaveLength(1);
     expect(toRider[0]).toMatchObject({ role: 'rider', subject: 'Welcome to 9jaRide', name: 'ada' });
-    expect(toDriver[0]).toMatchObject({ role: 'driver', subject: 'Welcome to 9jaRide Pro', name: 'femi' });
+    expect(toDriver[0]).toMatchObject({ role: 'driver', subject: 'Welcome to 9jaRide Pro! 🚗', name: 'femi' });
     expect(toRider[0].message).not.toBe(toDriver[0].message);
 
     // signing in again, asking for another code, and registering again with the same ticket send nothing more

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { post } from '../api';
+import { openFile, post } from '../api';
 import { AdjustModal } from '../adjust';
 import { AddVehicleModal } from './VehicleDetail';
-import { ReasonModal, Toast } from '../bits';
-import { arrangementLabel, dateTime, formatPlate, initials, Loading, naira, Stat, statusChip, title, useLoad } from '../ui';
+import { ReasonModal, Toast, kv, useAction } from '../bits';
+import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, initials, Loading, naira, Stat, statusChip, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
 
 interface Person {
@@ -55,6 +55,7 @@ export default function PersonPage() {
 
       <div className="grid g2" style={{ marginTop: 14 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {driver && <DriverDetails applicationId={p.application?.id ?? null} name={p.name} />}
           {driver && (
             <div className="card"><div className="cardhead"><div><h3>Vehicles</h3></div><button className="btn ghost" style={{ height: 30 }} onClick={() => setAddingVehicle(true)}>Add vehicle</button></div>
               {p.vehicles.length === 0 ? <div className="note" style={{ marginTop: 8 }}>No vehicle on file{p.application ? <>. Application: <Link to={`/onboarding/${p.application.id}`} style={{ color: 'var(--accent)' }}>{title(p.application.status)}</Link></> : ''}.</div> :
@@ -96,5 +97,57 @@ export default function PersonPage() {
       {addingVehicle && <AddVehicleModal driverId={p.id} driverName={p.name} onClose={() => setAddingVehicle(false)} onDone={() => { setToast('Vehicle added'); reload(); }} />}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
+  );
+}
+
+interface Application {
+  id: string; status: string; arrangement: string; submittedAt: string; reviewedAt: string | null; reviewNote: string | null; emailVerifiedAt: string | null;
+  ninCheck: { status: string; reason: string | null };
+  personal: { email: string | null; dateOfBirth: string | null; nin: string | null; lassdri: string | null; address: string | null; nextOfKin: { name: string | null; phone: string | null; relationship: string | null; address: string | null } };
+  agreement: { arrangement: string; text: string; acceptedAt: string | null; confirmedAt: string | null } | null;
+  documents: { kind: string; number: string | null; fileId: string | null; expiresOn: string | null; expired: boolean }[];
+}
+
+/**
+ * Everything the driver gave when they applied, on the driver's own page, so it can be read at any time and not only while the application is waiting
+ * for review: contact and identity details, next of kin, how they drive, what they accepted, and their documents (each can be opened).
+ */
+function DriverDetails({ applicationId, name }: { applicationId: string | null; name: string }) {
+  if (!applicationId) return <div className="card"><h3>Driver details</h3><div className="note" style={{ marginTop: 8 }}>No application on file for this driver.</div></div>;
+  return <DriverDetailsFor applicationId={applicationId} name={name} />;
+}
+
+function DriverDetailsFor({ applicationId, name }: { applicationId: string; name: string }) {
+  const { data: a, error } = useLoad<Application>(`/admin/driver-applications/${applicationId}`);
+  const act = useAction();
+  if (!a) return <div className="card"><h3>Driver details</h3><div className="note" style={{ marginTop: 8 }}>{error ? 'The application could not be loaded.' : 'Loading...'}</div></div>;
+  const p = a.personal;
+  const selfie = a.documents.find((d) => d.kind === 'selfie');
+  return (
+    <div className="card">
+      <div className="cardhead"><div><h3>Driver details</h3><div className="note">As given when {name} applied</div></div>
+        <Link to={`/onboarding/${a.id}`} className="btn ghost" style={{ height: 30 }}>Full application</Link></div>
+      {act.error && <div className="banner error" role="alert">{act.error}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 10px' }}>
+        {selfie?.fileId ? <AuthImage fileId={selfie.fileId} alt={`${name} photo`} size={72} /> : <span className="chip red">Driver photo missing</span>}
+        <div><span className={'chip' + (a.status === 'APPROVED' ? '' : a.status === 'REJECTED' ? ' red' : '')}>{title(a.status)}</span>
+          <div className="note" style={{ marginTop: 4 }}>Applied {dateTime(a.submittedAt)}{a.reviewedAt ? ` · reviewed ${dateTime(a.reviewedAt)}` : ''}</div></div>
+      </div>
+      {kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}
+      {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}
+      {kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}{a.ninCheck.status === 'verified' ? <span className="chip">Verified</span> : a.ninCheck.status === 'failed' ? <span className="chip red">Failed</span> : <span className="chip">Pending</span>}</span>)}
+      {kv('LASDRI number', p.lassdri ?? '-')}
+      {kv('Home address', p.address ?? '-')}
+      {kv('How they drive', arrangementLabel(a.arrangement))}
+      {kv('Next of kin', [p.nextOfKin.name, p.nextOfKin.relationship, p.nextOfKin.phone].filter(Boolean).join(' · ') || '-')}
+      {p.nextOfKin.address && kv('Next of kin address', p.nextOfKin.address)}
+      {a.agreement && kv('Accepted', <span title={a.agreement.text}>{a.agreement.arrangement === 'own' ? 'Car fully paid' : 'Repayment terms'} · {dateTime(a.agreement.acceptedAt)}{a.agreement.confirmedAt ? ' · confirmed by us' : ''}</span>)}
+      {a.reviewNote && kv('Review note', a.reviewNote)}
+      <div style={{ marginTop: 8 }}>
+        {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {d.number ?? ''}{d.expiresOn ? <span className="note">expires {d.expiresOn.slice(0, 10)}</span> : null}{d.expired && <span className="chip red">Expired</span>}
+          {d.fileId && <button className="btn ghost" style={{ minHeight: 26, padding: '2px 10px' }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
+      </div>
+    </div>
   );
 }

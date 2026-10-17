@@ -60,10 +60,13 @@ suite('sign-up with the temporary code', () => {
     expect(r.items).toHaveLength(1);
     expect(r.items[0]).toMatchObject({ kind: 'welcome', title: 'Welcome to 9jaRide', read: false });
     expect(r.items[0].body).toContain('Ada'); // the first name is filled in
+    expect(r.items[0].body).not.toContain('PLACEHOLDER');
+    expect(r.items[0].body).not.toContain('Promises made'); // the "Promises made. Promises kept." wording is the drivers' only
     const d = await welcomes(driver.token);
     expect(d.items).toHaveLength(1);
     expect(d.items[0].title).toBe('Welcome to 9jaRide Pro');
-    expect(d.items[0].body).toContain('Tunde');
+    expect(d.items[0].body).toContain('Together, we are making transportation in Lagos');
+    expect(d.items[0].body).not.toContain('PLACEHOLDER');
     expect(d.items[0].body).not.toBe(r.items[0].body); // separate wording
 
     // a double tap on sign-up (the same ticket again) and signing in again create nothing new
