@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { applicationReceivedTemplate, fillTemplate, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
 
 export interface InboxMessage { id: string; kind: string; title: string; body: string; createdAt: Date; read: boolean }
 
@@ -67,7 +67,8 @@ export class MessagesService {
       );
       if (!made.rowCount) return false;
       await this.push.toUser(userId, { type: 'message', title: t.title, body }).catch((e) => this.log.warn(`application notification not sent: ${e}`));
-      await this.deliver(made.rows[0].id as string, 'email'); // email only: no text for this one
+      // In the Inbox and as a notification only: the driver's email is the welcome email (driverWelcomeEmail), which already says the application was
+      // received. A second email with the same news would only be noise.
       return true;
     } catch (e) {
       this.log.error(`application-received message failed for ${userId}: ${e}`);
@@ -117,7 +118,7 @@ export class MessagesService {
       const sender = channel === 'sms' ? this.sms : this.email;
       if (!sender.configured) return;
       const m = (await this.pool.query(
-        `SELECT m.title, m.body, u.role, u.full_name, u.phone, u.email FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.id = $1`, [messageId])).rows[0];
+        `SELECT m.kind, m.title, m.body, u.role, u.full_name, u.phone, u.email FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.id = $1`, [messageId])).rows[0];
       if (!m) return;
       const to = channel === 'sms' ? (m.phone as string | null) : (m.email as string | null);
       if (!to) return;
@@ -130,10 +131,14 @@ export class MessagesService {
     }
   }
 
-  private async attempt(messageId: string, channel: 'sms' | 'email', m: { title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
+  private async attempt(messageId: string, channel: 'sms' | 'email', m: { kind: string; title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
     try {
       if (channel === 'sms') await this.sms.send(to, fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
-      else await this.email.send({ to, subject: m.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.body, role: m.role });
+      else {
+        // a driver's welcome EMAIL has its own, longer wording; everything else is emailed as it is shown in the Inbox
+        const mail = m.kind === 'welcome' && m.role === 'driver' ? driverWelcomeEmail() : { title: m.title, body: m.body };
+        await this.email.send({ to, subject: mail.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.kind === 'welcome' && m.role === 'driver' ? fillTemplate(mail.body, m.full_name) : mail.body, role: m.role });
+      }
       await this.pool.query(`UPDATE message_deliveries SET status = 'SENT', attempts = attempts + 1, detail = NULL, attempted_at = now() WHERE message_id = $1 AND channel = $2`, [messageId, channel]);
     } catch (e) {
       await this.pool.query(
