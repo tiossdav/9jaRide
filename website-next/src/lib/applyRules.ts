@@ -2,6 +2,15 @@
 
 export const onlyDigits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
 
+/**
+ * A Nigerian mobile number as the form keeps it: 11 digits with the leading 0. A browser may fill it in international form (+234 803 000 0010,
+ * 2348030000010); that becomes 08030000010 instead of being cut off at 11 digits and ending up wrong. Typing is unchanged.
+ */
+export const nationalPhone = (v: string) => {
+  const digits = v.replace(/\D/g, "");
+  return digits.startsWith("234") && digits.length >= 13 ? ("0" + digits.slice(3)).slice(0, 11) : digits.slice(0, 11);
+};
+
 /** An 11-digit Nigerian mobile number written the way people write it: 0803 000 0010. */
 export const phoneOk = (v: string) => /^0\d{10}$/.test(v);
 

@@ -7,6 +7,7 @@ import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { IdempotencyKey } from '../common/idempotency-key';
 import { AdjustmentsService } from './adjustments.service';
+import { ApplicationDraftsService } from '../application-drafts/application-drafts.service';
 import { DOCUMENT_KINDS, DocumentKind, DriverApplicationsService } from './driver-applications.service';
 import { PaymentExceptionsService } from './payment-exceptions.service';
 
@@ -128,11 +129,13 @@ class IdentifierQuery {
 @Controller('driver/application')
 @Roles('driver')
 export class DriverApplicationController {
-  constructor(private readonly applications: DriverApplicationsService) {}
+  constructor(private readonly applications: DriverApplicationsService, private readonly drafts: ApplicationDraftsService) {}
 
   @Post() @HttpCode(200)
-  submit(@CurrentUser() me: Principal, @Body() dto: ApplicationDto) {
-    return this.applications.submit(me.id, dto);
+  async submit(@CurrentUser() me: Principal, @Body() dto: ApplicationDto) {
+    const sent = await this.applications.submit(me.id, dto);
+    await this.drafts.remove(me.id).catch(() => undefined); // the draft has done its job; failing to delete it must not undo a submitted application
+    return sent;
   }
 
   @Get()

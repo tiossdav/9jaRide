@@ -10,13 +10,19 @@ import { DocumentsStep } from "./DocumentsStep";
 import { Done, Status, WrongKind } from "./Finish";
 import { AboutStep, ArrangementStep, KinStep, VehicleStep } from "./Steps";
 import { VERIFY_MESSAGES } from "@/lib/messages";
-import { Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
-import { clearDraft, EMPTY_DRAFT, loadDraft, saveDraft, TakenContext } from "./draft";
+import { AutofillForm, Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
+import { clearLegacyDraft, EMPTY_DRAFT, fromStored, KEPT_OFF_DEVICE, TakenContext } from "./draft";
 import type { Draft } from "./draft";
+import { DraftSync } from "@/lib/draftSync";
+import type { LoadResult, Versions } from "@/lib/draftSync";
+import { purgeExpired } from "@/lib/localDrafts";
+import { createStatusStore, ResumeChoice, SaveStatus } from "./SaveStatus";
 import { buildApplication } from "./payload";
 import { usePictures } from "./usePictures";
 import { aboutProblems, arrangementProblems, documentProblems, kinProblems, stepOfField, vehicleProblems } from "./validate";
 import type { Problems } from "./validate";
+
+const s2c = (s: DraftSync | null) => s?.pendingConflict() ?? null;
 
 type Stage = "loading" | "account" | "wrong" | "steps" | "done" | "status";
 
@@ -34,7 +40,9 @@ const TITLES = [
 
 /** The whole driver sign-up: account, then five short steps, then the thank-you. Saves into the same database as the driver app. */
 export function ApplyFlow() {
-  const [stage, setStage] = useState<Stage>("loading");
+  // "account" first: the page is built ahead of time, so what is shown before the script runs is what a new visitor needs. Someone already signed in
+  // gets "loading" the moment the script runs (and the account card is hidden until then, see data-signed-in in app/drive/apply/page.tsx).
+  const [stage, setStage] = useState<Stage>("account");
   const [accountMode, setAccountMode] = useState<"create" | "signin">("create");
   const [liveMode, setLiveMode] = useState<"create" | "signin">("create"); // what the account form is showing right now (it can switch by itself)
   const [step, setStep] = useState(0);
@@ -48,42 +56,82 @@ export function ApplyFlow() {
   const [submitting, setSubmitting] = useState(false);
   const cardTop = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
+  // Saved progress: the copy on this device and the copy on our server (see lib/draftSync.ts). The form is only written to them once what was
+  // saved before has been loaded, otherwise an empty form would overwrite it.
+  const sync = useRef<DraftSync | null>(null);
+  const [status] = useState(createStatusStore);
+  const entering = useRef(false);
+  const [syncReady, setSyncReady] = useState(false);
+  const [conflict, setConflict] = useState<Versions | null>(null);
 
-  const clearServer = useCallback(() => setServer({}), []);
-  const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer({}); setNotice(null); }, []);
+  const clearServer = useCallback(() => setServer((s) => (Object.keys(s).length ? {} : s)), []);
+  const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer((s) => (Object.keys(s).length ? {} : s)); setNotice(null); }, []);
   const { busyKind, preview, upload } = usePictures(setD, setNotice, clearServer);
   const arr = useMemo(() => options?.find((o) => o.code === d.arrangement) ?? null, [options, d.arrangement]);
   const flow = useMemo(() => stepsFor(d.arrangement), [d.arrangement]);
   const position = flow.indexOf(step); // where this step is in the steps that apply to the chosen way of driving
   const reportTaken = useCallback((field: string, t: boolean) => setTaken((x) => (x[field] === t ? x : { ...x, [field]: t })), []);
 
-  // keep what was typed in this tab
-  useEffect(() => { if (stage === "steps") saveDraft(d); }, [d, stage]);
+  // keep what was typed: on this device a moment later, and on our server a little after that
+  // (a blank form on its first step is not progress: nothing is saved until something changes)
+  useEffect(() => { if (stage === "steps" && syncReady && !(d === EMPTY_DRAFT && step === 0)) sync.current?.update(d as unknown as Record<string, unknown>, step); }, [d, step, stage, syncReady]);
+  // leaving the page: write what is pending to the device now
+  useEffect(() => () => { sync.current?.flush(); sync.current?.stop(); }, []);
+
+  /** Puts a loaded or chosen copy on screen. A step that does not exist for the chosen way of driving falls back to the first. */
+  const show = useCallback((data: Record<string, unknown>, at: number) => {
+    const draft = fromStored(data);
+    const where = stepsFor(draft.arrangement).includes(at) ? at : 0;
+    sync.current?.shown(draft as unknown as Record<string, unknown>, where);
+    setD(draft);
+    setStep(where);
+  }, []);
+  const applyLoad = useCallback((r: LoadResult) => {
+    if (r.kind === "restore") {
+      show(r.data, r.step);
+      if (Object.values(r.data).some((v) => (typeof v === "string" ? v !== "" : v && typeof v === "object" && Object.keys(v).length))) setNotice("We restored your saved progress. Carry on where you left off.");
+    } else if (r.kind === "conflict") setConflict({ device: r.device, online: r.online });
+    else setD(EMPTY_DRAFT);
+    if (r.kind !== "conflict") setSyncReady(true);
+  }, [show]);
 
   /** A driver is signed in: find out whether they have already applied, and load the options. */
   const enter = useCallback(async () => {
+    if (entering.current) return; // one at a time: a second call while the first is still loading would start a second set of requests
+    entering.current = true;
+    setStage("loading");
     try {
       const who = await me();
       if (who.role !== "driver") { sessionStore.clear(); setStage("wrong"); return; }
       const [opts, existing] = await Promise.all([loadArrangements(), existingApplication()]);
       setOptions(opts);
       if (existing) { setApp(existing); setStage("status"); return; }
-      setD(loadDraft());
-      setStep(0); setTried(false);
+      clearLegacyDraft(); void purgeExpired();
+      sync.current?.stop();
+      setSyncReady(false); setConflict(null); setStep(0); setTried(false);
+      const s = new DraftSync({ owner: who.id, form: "driver_application", offDevice: KEPT_OFF_DEVICE, onChange: (s) => {
+        status.set(s);
+        // a save found that another tab or device saved a different version: stop and ask which to carry on with
+        if (s.phase === "conflict") setConflict(s2c(sync.current));
+      } });
+      sync.current = s;
+      applyLoad(await s.load());
       setStage("steps");
     } catch (e) {
       if (e instanceof ApiError && e.code === "session_ended") { setAccountMode("signin"); setStage("account"); return; }
       setNotice((e as Error).message); setStage("account");
-    }
-  }, []);
+    } finally { entering.current = false; }
+  }, [applyLoad, status]);
 
   // already signed in on this device: carry on from where they were; otherwise start at the account step
   useEffect(() => {
     void (async () => {
       await Promise.resolve(); // a microtask later, so state is not set while the effect itself is still running
-      if (sessionStore.get()) await enter(); else setStage("account");
+      if (sessionStore.get()) await enter();
     })();
   }, [enter]);
+  // the account card was hidden for a signed-in visitor until the script took over; whatever is on screen now is right to show
+  useEffect(() => { if (stage !== "account") document.documentElement.removeAttribute("data-signed-in"); }, [stage]);
 
   const problems: Problems = useMemo(() => {
     const p = step === 0 ? arrangementProblems(d) : step === 1 ? aboutProblems(d) : step === 2 ? kinProblems(d) : step === 3 ? vehicleProblems(d, arr) : documentProblems(d, arr);
@@ -112,7 +160,7 @@ export function ApplyFlow() {
     sending.current = true; setSubmitting(true); setNotice(null);
     try {
       await submitApplication(buildApplication(d, arr));
-      clearDraft();
+      await sync.current?.finish(); sync.current = null;
       setStage("done");
       setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
     } catch (e) {
@@ -124,7 +172,29 @@ export function ApplyFlow() {
     } finally { sending.current = false; setSubmitting(false); }
   }
 
-  function signOut() { sessionStore.clear(); clearDraft(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account"); }
+  /** The online copy stays for next time; the device copy is removed unless it holds changes the server never received. */
+  async function signOut() {
+    await sync.current?.signOut(); sync.current = null; setSyncReady(false); setConflict(null);
+    sessionStore.clear(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
+  }
+
+  async function startOver() {
+    if (!window.confirm("Clear everything you have entered and start again? This also removes the copy saved online.")) return;
+    try { await sync.current?.discard(); } catch { setNotice("We could not clear the online copy. Check your connection and try again."); return; }
+    sync.current = null;
+    await enter();
+  }
+
+  function choose(c: "device" | "online") {
+    const snap = sync.current?.resolve(c);
+    if (!snap) return;
+    show(snap.data, snap.step); setConflict(null); setSyncReady(true);
+  }
+
+  function swapSaved() {
+    const snap = sync.current?.swapPrevious();
+    if (snap) show(snap.data, snap.step);
+  }
 
   // ---- the page
   // A progress bar belongs to a multi-step form and only to it: creating the account and the steps after it. Signing in, the thank-you, the
@@ -136,13 +206,15 @@ export function ApplyFlow() {
     switch (stage) {
       case "loading": return <Card><p className="text-[14px] text-muted" role="status">Loading...</p></Card>;
       case "wrong": return <WrongKind onBack={() => { setAccountMode("create"); setStage("account"); }} />;
-      case "status": return app ? <Status app={app} onSignOut={signOut} /> : null;
+      case "status": return app ? <Status app={app} onSignOut={() => void signOut()} /> : null;
       case "done": return <Done email={d.email} />;
       case "account": return <>{notice ? <div className="mb-3"><Notice tone="info">{notice}</Notice></div> : null}<AccountFlow key={accountMode} initialMode={accountMode} onModeChange={setLiveMode} onSignedIn={() => void enter()} onWrongKind={() => setStage("wrong")} /></>;
       default: {
+        if (conflict) return <ResumeChoice versions={conflict} onChoose={choose} />;
         const t = TITLES[step];
         return (
           <Card>
+            <AutofillForm onSubmit={next} label={t.title}>
             <CardHead step={position + 2} total={flow.length + 1} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
             {step === 0 ? <ArrangementStep d={d} set={set} problems={shown} options={options} /> : null}
             {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f) }} /> : null}
@@ -151,9 +223,11 @@ export function ApplyFlow() {
             {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} onUpload={(k, f) => void upload(k, f)} /> : null}
             {notice ? <Notice tone={tried ? "bad" : "info"}>{notice}</Notice> : null}
             <Buttons>
-              <Btn kind="ghost" onClick={() => (position <= 0 ? signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>
-              <Btn onClick={next} disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{position < flow.length - 1 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
+              <Btn kind="ghost" onClick={() => (position <= 0 ? void signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>
+              <Btn type="submit" disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{position < flow.length - 1 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
             </Buttons>
+            <SaveStatus store={status} onRetry={() => sync.current?.retryNow()} onStartOver={() => void startOver()} onSwap={swapSaved} />
+            </AutofillForm>
           </Card>
         );
       }
@@ -179,7 +253,7 @@ export function ApplyFlow() {
             </>
           ) : null}
         </aside>
-        <div ref={cardTop} className="min-w-0 flex-1 scroll-mt-6 lg:max-w-[640px]">{body}</div>
+        <div ref={cardTop} data-apply-body className="min-w-0 flex-1 scroll-mt-6 lg:max-w-[640px]">{body}</div>
       </div>
     </TakenContext.Provider>
   );

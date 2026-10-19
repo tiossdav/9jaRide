@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, registerDriver, requestCode, sessionStore, verifyCode } from "@/lib/driverApi";
 import type { CodeChannel, CodeSent } from "@/lib/driverApi";
-import { onlyDigits, phoneOk, spacedPhone } from "@/lib/applyRules";
-import { Btn, Buttons, Card, CardHead, Field, Notice, Pills } from "./ui";
+import { nationalPhone, onlyDigits, phoneOk, spacedPhone } from "@/lib/applyRules";
+import { AutofillForm, Btn, Buttons, Card, CardHead, Field, Notice, Pills } from "./ui";
 
 const METHODS = [{ code: "sms", label: "Text message" }, { code: "email", label: "Email" }] as const;
 
@@ -111,11 +111,12 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
 
   return (
     <Card>
+      <AutofillForm onSubmit={() => void ask(creating ? "sms" : method)} label={creating ? "Create your account" : "Sign in"}>
       <CardHead step={creating ? 1 : undefined} total={6} title={creating ? "Create your account" : "Sign in to continue"}
         intro={creating ? "We'll send a one-time code to confirm it's you." : "Use the number you applied with. We'll send you a one-time code."} />
-      {creating ? <Field label="Full name" value={name} onChange={setName} placeholder="As on your driver's licence" autoComplete="name" /> : null}
+      {creating ? <Field label="Full name" value={name} onChange={setName} placeholder="As on your driver's licence" autoComplete="name" name="name" /> : null}
       <Field
-        label="Mobile number" value={spacedPhone(phone)} onChange={(v) => setPhone(onlyDigits(v, 11))} placeholder="0803 000 0010" type="tel" inputMode="tel" autoComplete="tel"
+        label="Mobile number" value={spacedPhone(phone)} onChange={(v) => setPhone(nationalPhone(v))} placeholder="0803 000 0010" name="tel-national" type="tel" inputMode="tel" autoComplete="tel-national"
         prefix={<span className="flex h-11 items-center rounded-[10px] border border-line bg-deep px-3 text-[13.5px] font-semibold text-muted">NG +234</span>}
       />
       {!creating ? (
@@ -131,9 +132,10 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
         <button type="button" className="text-[13px] font-semibold text-neon-soft hover:text-neon" onClick={() => { setMode(creating ? "signin" : "create"); setError(null); setOfferSignIn(false); }}>
           {creating ? "Already applied? Sign in" : "New here? Create an account"}
         </button>
-        <Btn onClick={() => void ask(creating ? "sms" : method)} disabled={busy}>{busy ? "Sending..." : "Send code"}</Btn>
+        <Btn type="submit" disabled={busy}>{busy ? "Sending..." : "Send code"}</Btn>
       </Buttons>
       {creating ? <p className="text-[12px] leading-[1.5] text-quiet">If this number already has an account, we&rsquo;ll tell you to sign in instead. By continuing you agree to the <a className="text-neon-soft underline" href="/terms/">Terms</a> and <a className="text-neon-soft underline" href="/privacy/">Privacy Policy</a>.</p> : null}
+      </AutofillForm>
     </Card>
   );
 }

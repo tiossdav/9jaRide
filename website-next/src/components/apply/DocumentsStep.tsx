@@ -37,9 +37,9 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
       {need.includes("drivers_licence") ? (
         <DocCard title="Driver's licence" done={!!up.drivers_licence}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Licence number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
+            <Field label="Licence number" name="licence_number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
               error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(licence)} okText="Available." />
-            <Field label="Expiry date" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
+            <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
           </div>
           {up.drivers_licence
             ? <FileRow name={up.drivers_licence.name} action={<UploadButton label="Replace" accept={IMAGES} onFile={(f) => onUpload("drivers_licence", f)} busy={busyKind === "drivers_licence"} />} />
@@ -67,8 +67,8 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
         <DocCard title="Insurance policy" done={!!up.insurance}
           note="Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, or a PDF, up to 8 MB). The expiry date must be in the future.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Policy number" value={d.insuranceNumber} onChange={(v) => set({ insuranceNumber: v })} placeholder="Policy number" error={problems.insuranceNumber} />
-            <Field label="Expiry date" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} error={problems.insuranceExpiry} />
+            <Field label="Policy number" name="insurance_number" value={d.insuranceNumber} onChange={(v) => set({ insuranceNumber: v })} placeholder="Policy number" error={problems.insuranceNumber} />
+            <Field label="Expiry date" name="insurance_expiry" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} error={problems.insuranceExpiry} />
           </div>
           {up.insurance
             ? <FileRow name={up.insurance.name} action={<UploadButton label="Replace" accept={IMAGES_OR_PDF} onFile={(f) => onUpload("insurance", f)} busy={busyKind === "insurance"} />} />
