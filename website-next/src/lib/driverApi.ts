@@ -114,9 +114,9 @@ export async function registerDriver(ticket: string, fullName: string, email?: s
   sessionStore.set({ accessToken: String(o.accessToken), refreshToken: String(o.refreshToken), role: String(o.role ?? "driver") });
 }
 
-export async function me(): Promise<{ name: string; phone: string; role: string }> {
+export async function me(): Promise<{ id: string; name: string; phone: string; role: string }> {
   const o = await call("/me", { auth: true });
-  return { name: String(o.name ?? ""), phone: String(o.phone ?? ""), role: String(o.role ?? "") };
+  return { id: String(o.id ?? ""), name: String(o.name ?? ""), phone: String(o.phone ?? ""), role: String(o.role ?? "") };
 }
 
 // ------------------------------------------------------------------ the application
@@ -197,4 +197,19 @@ export async function verifyEmailCode(email: string, code: string): Promise<{ em
 
 export async function submitApplication(p: ApplicationPayload): Promise<void> {
   await call("/driver/application", { json: p, auth: true });
+}
+
+/** The saved copy of the form kept on our server, so progress follows the driver to another tab or device. The version only goes up. */
+export interface ServerDraft { data: Record<string, unknown>; step: number; version: number; updatedAt: string }
+export async function getDraft(): Promise<ServerDraft | null> {
+  const o = await call<{ draft: ServerDraft | null }>("/driver/application/draft", { auth: true });
+  return o.draft ?? null;
+}
+/** Saves a new version. baseVersion is the version this copy was made from (0 if none); if the server has a newer one, this throws code "draft_conflict" carrying it in body.current. */
+export async function putDraft(p: { data: Record<string, unknown>; step: number; baseVersion: number; saveId: string }): Promise<ServerDraft> {
+  const o = await call<{ draft: ServerDraft }>("/driver/application/draft", { method: "PUT", json: p, auth: true });
+  return o.draft;
+}
+export async function deleteDraft(): Promise<void> {
+  await call("/driver/application/draft", { method: "DELETE", auth: true });
 }

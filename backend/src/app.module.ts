@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AdminModule } from './admin/admin.module';
+import { ApplicationDraftsModule } from './application-drafts/application-drafts.module';
 import { AppConfigModule } from './app-config/app-config.module';
 import { AuthModule } from './auth/auth.module';
 import { TeamModule } from './team/team.module';
@@ -29,6 +30,6 @@ import { MapsModule } from './maps/maps.controller';
 
 @Module({
   controllers: [HealthController],
-  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ConsoleModule, FilesModule, FleetModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule],
+  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule],
 })
 export class AppModule {}

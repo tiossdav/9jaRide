@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from "react";
 import { formatMoneyInput } from "@/lib/money";
 import type { Availability } from "./draft";
 
@@ -65,8 +66,46 @@ interface FieldProps {
   money?: "whole" | "decimal";
   disabled?: boolean;
   readOnly?: boolean;
+  /** Pressing Enter in this box does this instead of submitting the step (for a box with its own button, like the email code). */
+  onEnter?: () => void;
   /** Why a disabled or read-only box cannot be edited. */
   why?: ReactNode;
+}
+
+/**
+ * The form around a step. Browsers fill in saved details (and password managers fill in theirs) and do not always tell the page: some set the value
+ * without an input event, some do it late, after the page has loaded. React only knows what it was told, so a filled-in box can look empty to the
+ * form's state and then fail validation or be sent blank. This puts every box's real value back through React's own change path:
+ *   - a moment after the form appears (browsers fill late),
+ *   - when the browser reports that it autofilled a box (see "onautofillstart" in globals.css),
+ *   - and just before the step is checked or sent.
+ * A box whose value React already has is untouched: React only calls onChange when the box differs from what it last saw, so this causes no extra renders.
+ * Browser checks are off (noValidate): the page shows its own messages. Pressing Enter does what the main button does.
+ */
+export function AutofillForm({ onSubmit, children, label }: { onSubmit: () => void; children: ReactNode; label?: string }) {
+  const form = useRef<HTMLFormElement>(null);
+  const latest = useRef(onSubmit);
+  useLayoutEffect(() => { latest.current = onSubmit; });
+  const sync = useCallback(() => {
+    const f = form.current;
+    if (!f) return;
+    for (const el of Array.from(f.elements)) {
+      const typed = el instanceof HTMLInputElement && !["checkbox", "radio", "file", "button", "submit", "reset", "hidden"].includes(el.type);
+      if (typed || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    }
+  }, []);
+  useEffect(() => {
+    const timers = [150, 600, 1500, 3500].map((ms) => setTimeout(sync, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [sync]);
+  // flushSync: the page must hold what the boxes hold before the step is checked, not a render later
+  return (
+    <form ref={form} noValidate aria-label={label} className="flex flex-col gap-[18px]"
+      onAnimationStart={(e) => { if (e.animationName === "onautofillstart") sync(); }}
+      onSubmit={(e: FormEvent) => { e.preventDefault(); flushSync(sync); latest.current(); }}>
+      {children}
+    </form>
+  );
 }
 
 /** A date box opens its calendar when any part of it is pressed, not only the small icon. */
@@ -76,10 +115,17 @@ const CalendarIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 );
 
-export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, why }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, onEnter, why }: FieldProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const isDate = type === "date";
+  // A browser can fill this box while the page is still only HTML, before this code runs. React then takes what is in the box as its starting point and
+  // never reports it, so the box would show the text while the form's state stays empty. Hand it over once, when the box comes alive and the state is empty.
+  useEffect(() => {
+    const el = box.current;
+    if (el && value === "" && el.value !== "") onChange(el.value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
+  }, []);
   /** The calendar icon: opens the date picker, or at least focuses the box where the browser has no picker to open. */
   const openFromIcon = () => { const el = box.current; if (!el) return; try { el.showPicker?.(); } catch { /* refused */ } el.focus(); };
   return (
@@ -91,7 +137,8 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
         {prefix}
         <div className="relative flex min-w-0 flex-1">
           <input
-            ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete} maxLength={maxLength}
+            ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength}
+            onKeyDown={onEnter ? (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } } : undefined}
             value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onClick={isDate ? openCalendar : undefined}
             onChange={(e) => {
               if (!money) { onChange(e.target.value); return; }

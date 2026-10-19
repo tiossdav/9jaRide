@@ -28,13 +28,37 @@ export const EMPTY_DRAFT: Draft = {
   uploads: {},
 };
 
-const KEY = "9jaride.apply.draft";
+/** National identity numbers. They are saved on our server with the rest of the draft, but never in this browser's storage. */
+export const KEPT_OFF_DEVICE: (keyof Draft)[] = ["nin", "lassdri"];
 
-export function loadDraft(): Draft {
-  try { return { ...EMPTY_DRAFT, ...JSON.parse(sessionStorage.getItem(KEY) ?? "{}") }; } catch { return { ...EMPTY_DRAFT }; }
+/** Rebuilds a draft from anything read back (the browser's copy or the server's): known fields only, strings only, so damaged or foreign data cannot get in. */
+export function fromStored(raw: unknown): Draft {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out: Draft = { ...EMPTY_DRAFT, uploads: {} };
+  for (const key of Object.keys(EMPTY_DRAFT) as (keyof Draft)[]) {
+    if (key === "uploads") continue;
+    const v = src[key];
+    if (typeof v === "string") (out as unknown as Record<string, string>)[key] = v;
+  }
+  const up = src.uploads;
+  if (up && typeof up === "object" && !Array.isArray(up)) {
+    for (const [kind, u] of Object.entries(up as Record<string, unknown>)) {
+      const f = u as { id?: unknown; name?: unknown } | null;
+      if (f && typeof f.id === "string" && typeof f.name === "string") out.uploads[kind] = { id: f.id, name: f.name };
+    }
+  }
+  return out;
 }
-export function saveDraft(d: Draft) { try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch { /* private mode */ } }
-export function clearDraft() { try { sessionStorage.removeItem(KEY); } catch { /* nothing */ } }
+
+/** What may be written to this browser: the draft without the identity numbers. */
+export function forDevice(d: Draft): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...d };
+  for (const k of KEPT_OFF_DEVICE) delete copy[k];
+  return copy;
+}
+
+/** Tab-scoped copies from before drafts moved to the device and server. Removed on sight: they held the identity numbers in plain text. */
+export function clearLegacyDraft() { try { sessionStorage.removeItem("9jaride.apply.draft"); } catch { /* nothing to clear */ } }
 
 /** Lets the form know when a number was reported as already registered, so Continue can wait until it is changed. */
 export const TakenContext = createContext<(field: string, taken: boolean) => void>(() => undefined);

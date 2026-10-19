@@ -36,6 +36,25 @@ body {
 
 /* Date boxes sit on a dark background: tell the browser so its calendar icon is drawn light (it was dark on dark, so invisible) and easy to press. */
 input[type="date"] { color-scheme: dark; }
+
+/* A returning driver's page waits for its script before showing anything (see app/drive/apply/page.tsx). */
+html[data-signed-in] [data-apply-body] { visibility: hidden; }
+
+/* Browser autofill paints its own light background and text, which clashes with the dark boxes and can make the filled text unreadable. Keep the
+   look, and let the form hear about it: the animation starts when a browser fills a box, which is the one signal that works even when the browser
+   sets the value without an input event (see AutofillForm in components/apply/ui.tsx). The two selectors are separate because a browser that does
+   not know one of them would drop the whole rule. */
+@keyframes onautofillstart { from { opacity: 0.99; } to { opacity: 1; } }
+input:-webkit-autofill, textarea:-webkit-autofill, select:-webkit-autofill {
+  animation-name: onautofillstart; animation-duration: 1ms;
+  -webkit-text-fill-color: #eaf5ee; caret-color: #eaf5ee;
+  box-shadow: 0 0 0 1000px var(--color-deep) inset; transition: background-color 600000s 0s;
+}
+input:autofill, textarea:autofill, select:autofill {
+  animation-name: onautofillstart; animation-duration: 1ms;
+  -webkit-text-fill-color: #eaf5ee; caret-color: #eaf5ee;
+  box-shadow: 0 0 0 1000px var(--color-deep) inset;
+}
 input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.85; padding: 4px; border-radius: 6px; }
 input[type="date"]::-webkit-calendar-picker-indicator:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
 
