@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@sentry/browser": "^8.55.2",
     "next": "16.4.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"

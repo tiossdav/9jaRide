@@ -15,6 +15,7 @@
     "e2e:debug": "playwright test --debug"
   },
   "dependencies": {
+    "@sentry/browser": "^8.55.2",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

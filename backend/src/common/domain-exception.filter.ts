@@ -3,6 +3,7 @@ import { InsufficientFundsError } from '../ledger/ledger.service';
 import { CategoryUnavailableError, NoPricingError, QuoteInvalidError } from '../fare/fare.service';
 import { InvalidWebhookSignatureError } from '../payments/payments.service';
 import { PayoutStateError, SelfApprovalError } from '../payments/payouts.service';
+import { reportError } from './monitoring';
 
 /** Map domain errors to honest HTTP answers, and never leak internals (stack traces, SQL) on an unexpected failure. */
 @Catch()
@@ -29,6 +30,8 @@ export class DomainExceptionFilter implements ExceptionFilter {
     if (e instanceof RangeError) return send(400, 'invalid_value', e.message);
 
     this.log.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
+    const req = host.switchToHttp().getRequest();
+    reportError(e, req?.method && req?.route?.path ? `${req.method} ${req.route.path}` : undefined); // only the unexpected failures reach here
     return send(500, 'internal_error', 'something went wrong on our side');
   }
 }
