@@ -4,8 +4,10 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import { configureApp } from "./app.setup";
 import { assertEnvironmentSafe } from "./common/environment.guard";
+import { flushMonitoring, initMonitoring } from "./common/monitoring";
 
 async function bootstrap() {
+  initMonitoring(); // error alerts (Sentry), only when SENTRY_DSN is set
   assertEnvironmentSafe(); // a staging service pointed at the wrong database or a live payment key stops here
   // rawBody keeps the exact bytes of each request: the Paystack webhook signature is computed over them.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -26,6 +28,7 @@ async function bootstrap() {
   if (origins.length) app.enableCors({ origin: origins, credentials: false });
   configureApp(app);
   app.enableShutdownHooks();
+  process.once("SIGTERM", () => void flushMonitoring()); // let the last error reports out when a deploy stops the old version
   await app.listen(process.env.PORT || 3000, "0.0.0.0");
 }
 bootstrap();

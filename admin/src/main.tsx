@@ -5,6 +5,9 @@ import App from './App';
 import WorkingOverlay from './WorkingOverlay';
 import './styles.css';
 import './refine.css';
+import { initMonitoring } from './monitoring';
+
+initMonitoring(); // error alerts, only when VITE_SENTRY_DSN is set
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
