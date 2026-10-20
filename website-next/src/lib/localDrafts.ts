@@ -32,16 +32,19 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+/** Some browsers (private windows, in-app browsers, a blocked profile) never answer an open request. The form must not wait for one. */
+const within = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("storage did not answer")), ms))]);
+
 async function run<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open();
+  const db = await within(open(), 3000);
   try {
-    return await new Promise<T>((resolve, reject) => {
+    return await within(new Promise<T>((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const req = work(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(req.result);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error ?? new Error("aborted")); // a full disk or an over-quota browser ends here
-    });
+    }), 4000);
   } finally { db.close(); }
 }
 

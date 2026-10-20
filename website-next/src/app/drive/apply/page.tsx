@@ -12,7 +12,7 @@ export default function ApplyPage() {
     <>
       <ApplyHeader />
       {/* Before the page script runs: if this tab already has a sign-in, hide the sign-up card (the script shows "loading" instead), so a returning driver never sees a sign-up form flash by. */}
-      <script dangerouslySetInnerHTML={{ __html: `try{if(sessionStorage.getItem("9jaride.apply.session"))document.documentElement.setAttribute("data-signed-in","1")}catch(e){}` }} />
+      <script dangerouslySetInnerHTML={{ __html: `try{if(sessionStorage.getItem("9jaride.apply.session")||localStorage.getItem("9jaride.apply.signedin"))document.documentElement.setAttribute("data-signed-in","1")}catch(e){}` }} />
       <main id="main" className="min-h-[calc(100vh-61px)]">
         <ApplyFlow />
       </main>

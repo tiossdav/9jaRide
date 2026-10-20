@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, arrangements as loadArrangements, existingApplication, me, sessionStore, submitApplication } from "@/lib/driverApi";
+import { ApiError, arrangements as loadArrangements, endSession, existingApplication, me, sessionStore, signedInBefore, submitApplication, withRetry } from "@/lib/driverApi";
 import type { Arrangement, ExistingApplication } from "@/lib/driverApi";
 import { AccountFlow } from "./AccountFlow";
 import { DocumentsStep } from "./DocumentsStep";
@@ -22,9 +22,16 @@ import { usePictures } from "./usePictures";
 import { aboutProblems, arrangementProblems, documentProblems, kinProblems, stepOfField, vehicleProblems } from "./validate";
 import type { Problems } from "./validate";
 
+/** "Loading..." that says more when it is taking long, so a slow connection or a waking database is never a silent wait. It keeps its own clock so the page around it is not redrawn every second. */
+function Waiting() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t); }, []);
+  return <p className="text-[14px] text-muted" role="status">{slow ? "Still loading. Your connection looks slow; this can take a few more seconds." : "Loading..."}</p>;
+}
+
 const s2c = (s: DraftSync | null) => s?.pendingConflict() ?? null;
 
-type Stage = "loading" | "account" | "wrong" | "steps" | "done" | "status";
+type Stage = "loading" | "problem" | "account" | "wrong" | "steps" | "done" | "status";
 
 /** The steps after the account, by their position: how you will drive, about you, next of kin, your vehicle, documents. */
 const STEP_LABELS = ["How you'll drive", "About you", "Next of kin", "Your vehicle", "Documents"];
@@ -53,6 +60,7 @@ export function ApplyFlow() {
   const [server, setServer] = useState<Problems>({});
   const [taken, setTaken] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const cardTop = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
@@ -101,11 +109,15 @@ export function ApplyFlow() {
     entering.current = true;
     setStage("loading");
     try {
-      const who = await me();
-      if (who.role !== "driver") { sessionStore.clear(); setStage("wrong"); return; }
-      const [opts, existing] = await Promise.all([loadArrangements(), existingApplication()]);
+      // all three at once (a driver who is signed in waits for the slowest, not the sum), and each is tried again if the connection or the database was only briefly away
+      const [who, opts, existing] = await withRetry(() => Promise.all([me(), loadArrangements(), existingApplication()]));
+      if (who.role !== "driver") { await endSession(); setStage("wrong"); return; }
       setOptions(opts);
-      if (existing) { setApp(existing); setStage("status"); return; }
+      if (existing) { sync.current?.stop(); sync.current = null; setApp(existing); setStage("status"); return; }
+      if (sync.current && sync.current.owner === who.id) {
+        // the same driver signed back in (the sign-in had expired while they were filling the form): keep the form exactly as it is, including what was typed since the last save
+        sync.current.retryNow(); setSyncReady(true); setStage("steps"); return;
+      }
       clearLegacyDraft(); void purgeExpired();
       sync.current?.stop();
       setSyncReady(false); setConflict(null); setStep(0); setTried(false);
@@ -118,8 +130,9 @@ export function ApplyFlow() {
       applyLoad(await s.load());
       setStage("steps");
     } catch (e) {
-      if (e instanceof ApiError && e.code === "session_ended") { setAccountMode("signin"); setStage("account"); return; }
-      setNotice((e as Error).message); setStage("account");
+      if (e instanceof ApiError && e.code === "session_ended") { setAccountMode("signin"); setNotice("Your sign-in expired. Sign in again to carry on; your progress is kept."); setStage("account"); return; }
+      // anything else is a problem reaching us, not a sign-out: say so, and let them try again without starting over
+      setProblem((e as Error).message || "Something went wrong while loading your application."); setStage("problem");
     } finally { entering.current = false; }
   }, [applyLoad, status]);
 
@@ -127,7 +140,7 @@ export function ApplyFlow() {
   useEffect(() => {
     void (async () => {
       await Promise.resolve(); // a microtask later, so state is not set while the effect itself is still running
-      if (sessionStore.get()) await enter();
+      if (sessionStore.get() || signedInBefore()) await enter();
     })();
   }, [enter]);
   // the account card was hidden for a signed-in visitor until the script took over; whatever is on screen now is right to show
@@ -175,7 +188,7 @@ export function ApplyFlow() {
   /** The online copy stays for next time; the device copy is removed unless it holds changes the server never received. */
   async function signOut() {
     await sync.current?.signOut(); sync.current = null; setSyncReady(false); setConflict(null);
-    sessionStore.clear(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
+    await endSession(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
   }
 
   async function startOver() {
@@ -184,6 +197,9 @@ export function ApplyFlow() {
     sync.current = null;
     await enter();
   }
+
+  /** The sign-in expired while the form was open: go to sign-in without losing the form (see the same-driver case in enter()). */
+  function signInAgain() { setAccountMode("signin"); setNotice("Your sign-in expired. Sign in again to carry on; your progress is kept."); setStage("account"); }
 
   function choose(c: "device" | "online") {
     const snap = sync.current?.resolve(c);
@@ -204,7 +220,16 @@ export function ApplyFlow() {
   const current = stage === "steps" ? 1 + position : 0;
   const body = (() => {
     switch (stage) {
-      case "loading": return <Card><p className="text-[14px] text-muted" role="status">Loading...</p></Card>;
+      case "loading": return <Card><Waiting /></Card>;
+      case "problem": return (
+        <Card>
+          <CardHead title="We could not load your application" intro={<>{problem} Nothing you entered is lost.</>} />
+          <Buttons>
+            <Btn kind="ghost" onClick={signInAgain}>Sign in again</Btn>
+            <Btn onClick={() => void enter()}>Try again</Btn>
+          </Buttons>
+        </Card>
+      );
       case "wrong": return <WrongKind onBack={() => { setAccountMode("create"); setStage("account"); }} />;
       case "status": return app ? <Status app={app} onSignOut={() => void signOut()} /> : null;
       case "done": return <Done email={d.email} />;
@@ -226,7 +251,7 @@ export function ApplyFlow() {
               <Btn kind="ghost" onClick={() => (position <= 0 ? void signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>
               <Btn type="submit" disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{position < flow.length - 1 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
             </Buttons>
-            <SaveStatus store={status} onRetry={() => sync.current?.retryNow()} onStartOver={() => void startOver()} onSwap={swapSaved} />
+            <SaveStatus store={status} onRetry={() => sync.current?.retryNow()} onSignIn={signInAgain} onStartOver={() => void startOver()} onSwap={swapSaved} />
             </AutofillForm>
           </Card>
         );

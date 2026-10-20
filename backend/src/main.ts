@@ -25,7 +25,7 @@ async function bootstrap() {
     .flatMap((v) => (v ?? "").split(","))
     .map((v) => v.trim())
     .filter(Boolean);
-  if (origins.length) app.enableCors({ origin: origins, credentials: false });
+  if (origins.length) app.enableCors({ origin: origins, credentials: true }); // credentials: the website's sign-in cookie (auth/web-session.ts); the admin portal and apps still use headers
   configureApp(app);
   app.enableShutdownHooks();
   process.once("SIGTERM", () => void flushMonitoring()); // let the last error reports out when a deploy stops the old version
