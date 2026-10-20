@@ -113,6 +113,19 @@ export function useConfirm() {
   return { ask: (o: ConfirmOptions, action: () => Promise<unknown> | void) => setOpen({ o, action }), node };
 }
 
+/** What the outside check of the driver's licence found, in plain words. The name flag is a hint for the reviewer and never blocks anything. */
+export interface LicenceCheck { status: 'not_checked' | 'pending' | 'verified' | 'not_found' | 'error' | 'invalid_format' | 'off'; nameMatch: 'match' | 'partial' | 'mismatch' | null; expiry: string | null; birthdate: string | null; checkedAt: string | null; last4: string | null }
+export function LicenceChips({ c }: { c: LicenceCheck | null | undefined }) {
+  if (!c) return null;
+  const verdict = c.status === 'verified' ? <span className="chip" title="The licence number exists in the official record">Found in the official record</span>
+    : c.status === 'not_found' ? <span className="chip red">Not found in the official record</span>
+    : c.status === 'pending' ? <span className="chip grey">Checking the licence</span>
+    : c.status === 'error' || c.status === 'invalid_format' ? <span className="chip red">Licence check did not complete</span>
+    : <span className="chip grey">Licence not checked</span>;
+  return <>{verdict}{c.status === 'verified' && c.nameMatch === 'mismatch' && <span className="chip red" title="The name on the account does not match the name on the official record">Name does not match the record</span>}
+    {c.status === 'verified' && c.nameMatch === 'partial' && <span className="chip grey" title="Only one of the two names on the official record matches the account name">Name partly matches</span>}</>;
+}
+
 export const kv =(label: string, value: ReactNode) => <div className="line"><span className="note">{label}</span><span>{value}</span></div>;
 
 /**
