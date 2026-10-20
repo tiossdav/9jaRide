@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser, Principal, Public, Roles } from './auth.types';
+import { clearSessionCookie, forWebsite, isWebsite, readSessionCookie } from './web-session';
 
 class RequestOtpDto {
   @IsString() @MaxLength(20) phone!: string;
@@ -29,7 +30,8 @@ class RegisterDto extends RegistrationDto {
 }
 
 class RefreshDto {
-  @IsString() @MaxLength(200) refreshToken!: string;
+  /** Left out by the website, whose refresh token travels in an HttpOnly cookie (see web-session.ts). */
+  @IsOptional() @IsString() @MaxLength(200) refreshToken?: string;
 }
 
 class ChangePasswordDto {
@@ -53,25 +55,39 @@ export class AuthController {
   }
 
   @Public() @Post('auth/otp/verify') @HttpCode(200)
-  async verifyOtp(@Body() dto: VerifyOtpDto) {
+  async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.verifyOtp(dto.phone, dto.code);
-    return { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
+    const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
+    return isWebsite(req) ? forWebsite(res, body) : body;
   }
 
   @Public() @Post('auth/register') @HttpCode(200)
-  async register(@Body() dto: RegisterDto) {
+  async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName, email: dto.email });
-    return { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
+    const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
+    return isWebsite(req) ? forWebsite(res, body) : body;
   }
 
   @Public() @Post('auth/refresh') @HttpCode(200)
-  refresh(@Body() dto: RefreshDto) {
-    return this.auth.refresh(dto.refreshToken);
+  async refresh(@Body() dto: RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const website = isWebsite(req);
+    const token = dto.refreshToken ?? (website ? readSessionCookie(req) : undefined);
+    if (!token) throw new UnauthorizedException('invalid or expired token');
+    try {
+      const pair = await this.auth.refresh(token);
+      return website && dto.refreshToken === undefined ? forWebsite(res, pair) : pair;
+    } catch (e) {
+      if (website && dto.refreshToken === undefined) clearSessionCookie(res); // a cookie the server no longer accepts is removed, so the page asks for a fresh sign-in once
+      throw e;
+    }
   }
 
   @Public() @Post('auth/logout') @HttpCode(204)
-  async logout(@Body() dto: RefreshDto) {
-    await this.auth.logout(dto.refreshToken);
+  async logout(@Body() dto: RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const website = isWebsite(req);
+    const token = dto.refreshToken ?? (website ? readSessionCookie(req) : undefined);
+    if (token) await this.auth.logout(token);
+    if (website) clearSessionCookie(res);
   }
 
   @Post('auth/logout-all') @HttpCode(204)

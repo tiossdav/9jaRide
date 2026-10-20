@@ -52,8 +52,9 @@ const jsonLd = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // suppressHydrationWarning: a tiny script on the apply page adds data-signed-in to <html> before React starts (app/drive/apply/page.tsx); that one attribute is expected to differ
   return (
-    <html lang="en-NG" className={`${bricolage.variable} ${figtree.variable} ${jakarta.variable}`}>
+    <html lang="en-NG" suppressHydrationWarning className={`${bricolage.variable} ${figtree.variable} ${jakarta.variable}`}>
       <body>
         <Monitoring />
         <a

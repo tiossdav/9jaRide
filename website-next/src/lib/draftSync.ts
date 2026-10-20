@@ -65,6 +65,9 @@ export class DraftSync {
   private previous: LocalDraft["previous"];
   private state: SyncState = { phase: "idle", onlineAt: null, deviceOk: true, hasPrevious: false };
 
+  /** Whose draft this is: signing back in as the same person keeps the form (and what was typed since the last save) instead of reloading it. */
+  get owner() { return this.o.owner; }
+
   constructor(private readonly o: SyncOptions) {
     this.api = o.api ?? { get: getDraft, put: putDraft, del: deleteDraft };
     this.store = o.store ?? { read: readLocal, write: writeLocal, remove: removeLocal };
@@ -86,7 +89,7 @@ export class DraftSync {
   private async read(): Promise<LoadResult> {
     const [local, server] = await Promise.all([
       this.store.read(this.o.owner, this.o.form),
-      this.api.get().then((d) => ({ ok: true as const, d }), (e: unknown) => ({ ok: false as const, e })),
+      Promise.race([this.api.get(), new Promise<never>((_, reject) => setTimeout(() => reject(new ApiError(0, "The saved copy did not answer.")), 10_000))]).then((d) => ({ ok: true as const, d }), (e: unknown) => ({ ok: false as const, e })),
     ]);
     this.previous = local?.previous;
     this.set({ hasPrevious: !!this.previous });

@@ -24,7 +24,7 @@ const clock = (ms: number) => new Date(ms).toLocaleString("en-NG", { day: "numer
  * One quiet line that says where the progress is kept. "Saved online" appears only once the server confirmed the latest change; until then the line
  * says it is saving, or that it is on this device only, and why.
  */
-export function SaveStatus({ store, onRetry, onStartOver, onSwap }: { store: StatusStore; onRetry: () => void; onStartOver: () => void; onSwap: () => void }) {
+export function SaveStatus({ store, onRetry, onSignIn, onStartOver, onSwap }: { store: StatusStore; onRetry: () => void; onSignIn: () => void; onStartOver: () => void; onSwap: () => void }) {
   const state = useSyncExternalStore(store.subscribe, store.get, store.get);
   let text: string;
   let retry = false;
@@ -34,13 +34,14 @@ export function SaveStatus({ store, onRetry, onStartOver, onSwap }: { store: Sta
     case "saving": text = "Saving..."; break;
     case "offline": text = "No connection. Kept on this device and will be saved online when you are back."; retry = true; break;
     case "error": text = "Kept on this device, but we could not save it online yet. We will try again."; retry = true; break;
-    case "signin": text = "Your session ended. Sign in again to save online; what you typed is kept on this device."; break;
+    case "signin": text = "Your sign-in expired. Sign in again to save online; what you typed is kept."; break;
     default: return null;
   }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted" role="status" aria-live="polite">
       <span>{text}</span>
       {retry ? <button type="button" className="text-neon underline-offset-2 hover:underline" onClick={onRetry}>Try now</button> : null}
+      {state.phase === "signin" ? <button type="button" className="text-neon underline-offset-2 hover:underline" onClick={onSignIn}>Sign in again</button> : null}
       {state.hasPrevious ? <button type="button" className="text-neon underline-offset-2 hover:underline" onClick={onSwap}>Switch to the other saved version</button> : null}
       <button type="button" className="underline-offset-2 hover:text-white hover:underline" onClick={onStartOver}>Start over</button>
     </div>

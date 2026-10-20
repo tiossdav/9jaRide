@@ -16,14 +16,23 @@ export class ApiError extends Error {
   get isNetwork() { return this.status === 0; }
 }
 
-interface Tokens { accessToken: string; refreshToken: string; role?: string }
+interface Tokens { accessToken: string; role?: string }
+
+/**
+ * Sign-in on this site. The refresh token (what keeps a driver signed in for days) is an HttpOnly cookie set by our API: scripts on the page cannot read it,
+ * and it survives closing the browser. What the page holds is only the short-lived access token (this tab only), plus a plain "this browser has signed in"
+ * flag so the page knows to look for the cookie's session instead of showing a sign-up form. The flag is not a credential.
+ */
+const HINT = "9jaride.apply.signedin";
+export const signedInBefore = () => { try { return localStorage.getItem(HINT) === "1"; } catch { return false; } };
+const setHint = (on: boolean) => { try { if (on) localStorage.setItem(HINT, "1"); else localStorage.removeItem(HINT); } catch { /* private mode: the tab still works */ } };
 
 const KEY = "9jaride.apply.session";
 export const sessionStore = {
   get(): Tokens | null {
     try { return JSON.parse(sessionStorage.getItem(KEY) ?? "null"); } catch { return null; }
   },
-  set(t: Tokens) { try { sessionStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode: the form still works until the tab closes */ } },
+  set(t: Tokens) { setHint(true); try { sessionStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode: the form still works until the tab closes */ } },
   clear() { try { sessionStorage.removeItem(KEY); } catch { /* nothing to clear */ } },
 };
 
@@ -42,7 +51,7 @@ async function send(path: string, init: RequestInit, token: string | null, timeo
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
-    const res = await fetch(API_BASE + path, { ...init, signal: abort.signal, headers: { ...(init.headers as Record<string, string> | undefined), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    const res = await fetch(API_BASE + path, { ...init, credentials: "include", signal: abort.signal, headers: { ...(init.headers as Record<string, string> | undefined), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     let body: Record<string, unknown> | null = null;
     try { body = await res.json(); } catch { /* an empty answer */ }
     return { status: res.status, body };
@@ -53,18 +62,38 @@ async function send(path: string, init: RequestInit, token: string | null, timeo
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
-/** Trades the refresh token for a new sign-in. One at a time, so two requests that expire together do not both spend it. */
-function refresh(): Promise<boolean> {
+type Refreshed = "ok" | "ended" | "unreachable";
+let refreshing: Promise<Refreshed> | null = null;
+/**
+ * Asks for a new access token using the sign-in cookie (nothing readable is sent). One at a time, so two requests that expire together do not both spend it.
+ * "ended" means the server no longer accepts the sign-in (expired, signed out elsewhere): only then is the person asked to sign in again. "unreachable" is a
+ * bad connection or a server hiccup, which must never be taken for a sign-out.
+ */
+function refresh(): Promise<Refreshed> {
   refreshing ??= (async () => {
-    const t = sessionStore.get();
-    if (!t) return false;
-    const { status, body } = await send("/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refreshToken }) }, null);
-    if (status === 200 && body?.accessToken) { sessionStore.set({ accessToken: String(body.accessToken), refreshToken: String(body.refreshToken), role: t.role }); return true; }
-    sessionStore.clear();
-    return false;
+    const { status, body } = await send("/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, null, 15_000).catch(() => ({ status: 0, body: null }));
+    if (status === 200 && body?.accessToken) { sessionStore.set({ accessToken: String(body.accessToken), role: sessionStore.get()?.role ?? "driver" }); return "ok" as const; }
+    if (status === 401 || status === 403) { sessionStore.clear(); setHint(false); return "ended" as const; }
+    return "unreachable" as const;
   })().finally(() => { refreshing = null; });
   return refreshing;
+}
+
+/** Ends this browser's sign-in for good: the server forgets it and the cookie is removed. */
+export async function endSession(): Promise<void> {
+  await send("/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, null, 8_000).catch(() => undefined);
+  sessionStore.clear(); setHint(false);
+}
+
+/** Runs a read again when it failed for a reason that passes (no connection, a server hiccup, a database waking up). A refusal is not retried. */
+export async function withRetry<T>(run: () => Promise<T>, delays: number[] = [700, 1800]): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await run(); } catch (e) {
+      const transient = e instanceof ApiError && (e.status === 0 || e.status >= 500) && e.code !== "session_ended";
+      if (!transient || i >= delays.length) throw e;
+      await new Promise((r) => setTimeout(r, delays[i]));
+    }
+  }
 }
 
 async function call<T = Record<string, unknown>>(path: string, opts: { method?: string; json?: unknown; form?: FormData; auth?: boolean } = {}): Promise<T> {
@@ -72,9 +101,15 @@ async function call<T = Record<string, unknown>>(path: string, opts: { method?: 
     ? { method: opts.method ?? "POST", body: opts.form }
     : { method: opts.method ?? (opts.json === undefined ? "GET" : "POST"), ...(opts.json === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.json) }) };
   const first = sessionStore.get();
-  let r = await send(path, init(), opts.auth ? first?.accessToken ?? null : null, opts.form ? 120_000 : 30_000);
-  if (r.status === 401 && opts.auth && first && (await refresh())) r = await send(path, init(), sessionStore.get()?.accessToken ?? null, opts.form ? 120_000 : 30_000);
-  if (r.status === 401 && opts.auth) { sessionStore.clear(); throw new ApiError(401, "Your session ended. Please sign in again.", "session_ended"); }
+  const timeout = opts.form ? 120_000 : opts.json === undefined && !opts.method ? 15_000 : 30_000; // a read that has not answered in 15 s is retried, not waited for
+  let r = await send(path, init(), opts.auth ? first?.accessToken ?? null : null, timeout);
+  if (r.status === 401 && opts.auth) {
+    // no token (the tab was closed and reopened) or an expired one: the sign-in cookie can still bring the session back
+    const again = await refresh();
+    if (again === "unreachable") throw new ApiError(0, "No connection. Check your network and try again.");
+    if (again === "ok") r = await send(path, init(), sessionStore.get()?.accessToken ?? null, timeout);
+  }
+  if (r.status === 401 && opts.auth) { sessionStore.clear(); throw new ApiError(401, "Your sign-in expired. Please sign in again.", "session_ended"); }
   if (r.status < 200 || r.status > 299) throw new ApiError(r.status, wordsFor(r.status, r.body, "That did not work. Please check what you entered."), typeof r.body?.code === "string" ? r.body.code : undefined, r.body ?? undefined);
   return (r.body ?? {}) as T;
 }
@@ -101,7 +136,7 @@ export type Verified = { kind: "signedIn"; role: string } | { kind: "register"; 
 export async function verifyCode(digits: string, code: string): Promise<Verified> {
   try {
     const o = await call("/auth/otp/verify", { json: { phone: intlPhone(digits), code } });
-    sessionStore.set({ accessToken: String(o.accessToken), refreshToken: String(o.refreshToken), role: String(o.role ?? "") });
+    sessionStore.set({ accessToken: String(o.accessToken), role: String(o.role ?? "") });
     return { kind: "signedIn", role: String(o.role ?? "") };
   } catch (e) {
     if (e instanceof ApiError && e.code === "registration_required" && typeof e.body?.registrationTicket === "string") return { kind: "register", ticket: e.body.registrationTicket };
@@ -111,7 +146,7 @@ export async function verifyCode(digits: string, code: string): Promise<Verified
 
 export async function registerDriver(ticket: string, fullName: string, email?: string): Promise<void> {
   const o = await call("/auth/register", { json: { registrationTicket: ticket, role: "driver", fullName, ...(email ? { email } : {}) } });
-  sessionStore.set({ accessToken: String(o.accessToken), refreshToken: String(o.refreshToken), role: String(o.role ?? "driver") });
+  sessionStore.set({ accessToken: String(o.accessToken), role: String(o.role ?? "driver") });
 }
 
 export async function me(): Promise<{ id: string; name: string; phone: string; role: string }> {
