@@ -6,6 +6,7 @@ import { CurrentUser, Principal, Public, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { IdempotencyKey } from '../common/idempotency-key';
 import { PG_POOL } from '../common/infra.module';
+import { NoRateLimit } from '../common/rate-limit';
 import { LedgerService } from '../ledger/ledger.service';
 import { walletCode } from '../ledger/postings';
 import { DebtService } from './debt.service';
@@ -115,7 +116,8 @@ export class DriverDebtController {
 export class WebhookController {
   constructor(private readonly payments: PaymentsService) {}
 
-  @Public() @Post('webhooks/paystack') @HttpCode(200)
+  // The payment provider's own calls are never turned away by a ceiling meant for people: a refused webhook is a payment that is not credited.
+  @Public() @NoRateLimit() @Post('webhooks/paystack') @HttpCode(200)
   async paystack(@Req() req: RawBodyRequest<Request>, @Headers('x-paystack-signature') signature?: string) {
     if (!req.rawBody) throw new BadRequestException('empty body');
     // A forged call gets 401 (see the exception filter); a processing failure gets 5xx so Paystack retries.

@@ -28,7 +28,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
@@ -58,6 +58,10 @@ services:
         value: test
       - key: OTP_ALLOW_TEST_IN_PRODUCTION
         value: "true"
+      # The NIN check: on a live service with nothing connected every NIN waits for staff to confirm it by hand. This test copy uses the stand-in that
+      # accepts any 11 digits (numbers ending 999 fail and 000 stay pending once, for trying the other outcomes), so testers are not held up.
+      - key: NIN_PROVIDER
+        value: stub
       - key: ADMIN_ORIGIN
         value: https://ninejaride-admin.onrender.com
       - key: WEBSITE_ORIGIN        # the staging website may call the API (CORS)
@@ -85,6 +89,11 @@ services:
       - type: rewrite              # the portal's own pages (/trips, /drivers...) all load index.html
         source: /*
         destination: /index.html
+    headers:                       # the same protections as the live sites (deploy/hostinger/nginx-security-headers.conf)
+      - { path: /*, name: X-Content-Type-Options, value: nosniff }
+      - { path: /*, name: X-Frame-Options, value: DENY }
+      - { path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin }
+      - { path: /*, name: Permissions-Policy, value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" }
 
   # The public website (static files), staging copy: the driver sign-up form here talks to the staging API above
   - type: web
@@ -95,6 +104,12 @@ services:
     staticPublishPath: out
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "22"
       - key: NEXT_PUBLIC_API_BASE
         value: https://ninejaride-api.onrender.com
+    headers:                       # the same protections as the live site (deploy/hostinger/nginx-security-headers.conf)
+      - { path: /*, name: X-Content-Type-Options, value: nosniff }
+      - { path: /*, name: X-Frame-Options, value: DENY }
+      - { path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin }
+      - { path: /*, name: Permissions-Policy, value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" }
+      - { path: /_next/static/*, name: Cache-Control, value: "public, max-age=31536000, immutable" }

@@ -15,8 +15,9 @@ android {
         applicationId = "com.naijaridepro.rider"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Every release uploaded to a store needs a higher versionCode than the one before it: give it with -PversionCode=N (and -PversionName=x.y.z).
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
 
         // The rider app talks to the real backend by default (the booking flow needs live prices and drivers).
         // Phone on USB:  adb reverse tcp:3000 tcp:3000  then use http://localhost:3000.  Emulator: http://10.0.2.2:3000.
@@ -24,11 +25,26 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
     }
 
+    // A release build is signed with the company's own key when it is given (the environment, or -P properties; never a file in the repository).
+    // Without one it is left unsigned, so a debug key can never end up on a build that goes out by mistake.
+    val keystorePath = System.getenv("RELEASE_KEYSTORE") ?: (project.findProperty("releaseKeystore") as String?)
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: (project.findProperty("releaseKeystorePassword") as String?)
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: (project.findProperty("releaseKeyAlias") as String?)
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: (project.findProperty("releaseKeyPassword") as String?)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -46,4 +62,13 @@ android {
 
 dependencies {
     implementation(project(":core"))
+}
+
+// A release build must not point at the emulator, this computer, or a plain-HTTP address: the app could not reach the server, or would send sign-in
+// tokens in the clear. Debug builds are not affected.
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        val base = (project.findProperty("apiBase") as String?) ?: "http://localhost:3000"
+        check(base.startsWith("https://")) { "A release build needs -PapiBase=https://your-api-address (it was '$base')." }
+    }
 }

@@ -101,7 +101,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                         latest = java.time.LocalDate.now().minusYears(18), opensAt = java.time.LocalDate.now().minusYears(30))
                     InputField("Home address", vm.address, edit { vm.address = it }, "House number, street, area, city")
                     InputField("NIN (National Identification Number)", vm.nin, edit { vm.nin = it.filter { c -> c.isDigit() }.take(11); vm.checkIdentifier("nin", "nin", vm.nin, vm.nin.length == 11) }, "11 digits", KeyboardType.Number,
-                        helper = "We check this number for you. There is no card photo to upload.", error = vm.fieldErrors["nin"])
+                        helper = "Our team checks this number. There is no card photo to upload.", error = vm.fieldErrors["nin"])
                     InputField("LASDRI number", vm.lassdri, edit { vm.lassdri = it.uppercase(); vm.checkIdentifier("lassdri", "lassdri", vm.lassdri, vm.lassdri.trim().length >= 4) }, "Your LASDRI card number", error = vm.fieldErrors["lassdri"])
                     InputField("Email address", vm.email, edit { vm.email = it.trim() }, "you@example.com", KeyboardType.Email)
                     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadEmailStatus() }
@@ -233,7 +233,7 @@ private fun DocumentsStep(vm: DriverViewModel, pics: PictureSource) {
                 "lassdri" -> Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5f, 500, C.Muted)
                 "vehicle_photo" -> Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5f, 500, C.Muted)
                 "insurance" -> {
-                    Txt("Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, or a PDF, up to 8 MB). The expiry date must be in the future.", 12.5f, 500, C.Muted)
+                    Txt("Required. A clear photo of your current motor insurance policy or certificate for this car. The expiry date must be in the future.", 12.5f, 500, C.Muted)
                     Gap(8.dp)
                     InputField("Policy number", vm.insuranceNumber, clear { vm.insuranceNumber = it }, "Policy number")
                     Gap(8.dp); DateField("Expiry date", vm.insuranceExpiry, { vm.insuranceExpiry = it; vm.applyError = null }, earliest = java.time.LocalDate.now().plusDays(1), opensAt = java.time.LocalDate.now().plusYears(1))

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { CurrentUser, Principal } from '../auth/auth.types';
-import { StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { NotificationsService } from './notifications.service';
 import { PricingAdminService } from './pricing-admin.service';
 import { VehiclesAdminService } from './vehicles-admin.service';
@@ -83,7 +83,8 @@ export class ConsoleController {
 
   @Get('trips/:id') trip(@Param('id', ParseUUIDPipe) id: string) { return this.console.trip(id); }
   @Get('drivers') drivers(@Query() q: PeopleQuery) { return this.console.drivers({ search: q.search, status: q.status, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
-  @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }
+  // shows a person's identity numbers, address and next of kin: every look by a team member is written to the audit trail
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }
   @Get('vehicles') vehicles(@Query() q: PeopleQuery) { return this.console.vehicles({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
   @Roles('finance', 'admin') @Get('finance') finance() { return this.console.finance(); }
   @Roles('admin') @Get('activity') activity(@Query() q: PeopleQuery) { return this.console.activity({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }

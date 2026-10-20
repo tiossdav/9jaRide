@@ -1,19 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { uploadFile } from "@/lib/driverApi";
 import type { DocKind } from "@/lib/applyRules";
-import { isPdf, MAX_UPLOAD_BYTES, PictureError, preparePicture } from "@/lib/image";
+import { PictureError, preparePicture } from "@/lib/image";
+import { inspectFile } from "@/lib/uploadRules";
 import type { Draft } from "./draft";
 
+/** What went wrong with one document, to be shown beside that document (not in a box at the bottom that vanishes when the person types). */
+export interface UploadProblem { kind: string; message: string }
+
 /**
- * Preparing and sending the pictures: each is shrunk in the browser, uploaded, and its id kept in the draft. One upload at a time.
- * `onProblem` gets the words to show when one fails; `onChanged` is called after one succeeds.
+ * Preparing and sending the pictures: each is checked, shrunk in the browser, uploaded, and its id kept in the draft. One upload at a time.
+ *
+ *  - The check looks at the file itself (its first bytes and size), not its name or the type the browser reports: the file picker's "accept" setting
+ *    is only a suggestion.
+ *  - A document is marked as added only after the server has answered with its id. If sending a replacement fails, the document that was there stays.
+ *  - Choosing the very same file again for the same document does nothing (the server also gives back the same id for the same bytes).
+ *  - "One at a time" is a flag held outside the page's state, so two quick picks cannot both get through before the page redraws.
  */
-export function usePictures(setDraft: Dispatch<SetStateAction<Draft>>, onProblem: (message: string | null) => void, onChanged: () => void) {
+export function usePictures(uploads: Draft["uploads"], setDraft: Dispatch<SetStateAction<Draft>>, onChanged: () => void) {
   const [busyKind, setBusyKind] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [problem, setProblem] = useState<UploadProblem | null>(null);
+  const working = useRef(false);
+  const stored = useRef(uploads);
+  const lastFile = useRef<Record<string, string>>({}); // per document: the file that was last stored for it
+  useEffect(() => { stored.current = uploads; }, [uploads]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const keep = useCallback((kind: string, id: string, name: string) => {
@@ -21,25 +35,30 @@ export function usePictures(setDraft: Dispatch<SetStateAction<Draft>>, onProblem
     onChanged();
   }, [setDraft, onChanged]);
 
-  /** Runs one upload; refuses a second while one is going, and shows what went wrong. */
-  const guarded = useCallback(async (kind: string, failure: string, work: () => Promise<void>) => {
-    if (busyKind) return;
-    setBusyKind(kind); onProblem(null);
-    try { await work(); } catch (e) { onProblem((e as Error).message || failure); } finally { setBusyKind(null); }
-  }, [busyKind, onProblem]);
+  const upload = useCallback(async (kind: DocKind | "selfie", file: File) => {
+    if (working.current) return;
+    const signature = `${file.name}|${file.size}|${file.lastModified}`;
+    if (stored.current[kind] && lastFile.current[kind] === signature) {
+      setProblem({ kind, message: "You already added this photo. Choose a different one to replace it." });
+      return;
+    }
+    working.current = true; setBusyKind(kind); setProblem(null);
+    try {
+      const verdict = await inspectFile(file, kind === "insurance");
+      if (!verdict.ok) throw new PictureError(verdict.message);
+      // a PDF goes as it is (insurance only); a picture is turned the right way up, shrunk and sent as a JPEG
+      const blob: Blob = verdict.kind === "pdf" ? file : await preparePicture(file);
+      const { id } = await uploadFile(blob, verdict.kind === "pdf" ? "insurance.pdf" : `${kind}.jpg`);
+      keep(kind, id, file.name || `${kind}.${verdict.kind === "pdf" ? "pdf" : "jpg"}`);
+      lastFile.current[kind] = signature;
+      if (kind === "selfie") setPreview(URL.createObjectURL(blob));
+    } catch (e) {
+      setProblem({ kind, message: (e as Error).message || "That photo could not be used. Please try another." });
+    } finally { working.current = false; setBusyKind(null); }
+  }, [keep]);
 
-  const upload = useCallback((kind: DocKind | "selfie", file: File) => guarded(kind, "That photo could not be used. Please try another.", async () => {
-    let blob: Blob = file, name = `${kind}.jpg`;
-    if (kind === "insurance" && isPdf(file)) { // a PDF goes as it is, up to the server's limit
-      if (file.size > MAX_UPLOAD_BYTES) throw new PictureError("That file is too big (8 MB at most).");
-      name = "insurance.pdf";
-    } else blob = await preparePicture(file);
-    const { id } = await uploadFile(blob, name);
-    keep(kind, id, file.name || name);
-    if (kind === "selfie") setPreview(URL.createObjectURL(blob));
-  }), [guarded, keep]);
+  const remove = useCallback((kind: string) => setDraft((d) => { const next = { ...d.uploads }; delete next[kind]; return { ...d, uploads: next }; }), [setDraft]);
+  const clearProblem = useCallback(() => setProblem(null), []);
 
-  const remove = useCallback((kind: string) => setDraft((d) => { const uploads = { ...d.uploads }; delete uploads[kind]; return { ...d, uploads }; }), [setDraft]);
-
-  return { busyKind, preview, upload, remove };
+  return { busyKind, preview, problem, clearProblem, upload, remove };
 }

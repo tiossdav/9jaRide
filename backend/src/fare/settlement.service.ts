@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { PoolClient } from 'pg';
 import { Measured } from './fare.calc';
 import { FareService, StoredFare } from './fare.service';
 import { FleetService } from '../fleet/fleet.service';
-import { LedgerService } from '../ledger/ledger.service';
+import { InsufficientFundsError, LedgerService, TripRules } from '../ledger/ledger.service';
 import { splitFare } from '../ledger/postings';
 import { PromoService } from '../promo/promo.service';
 import { SettingsService } from '../settings/settings.service';
@@ -15,6 +16,8 @@ import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.servic
  */
 @Injectable()
 export class SettlementService {
+  private readonly log = new Logger(SettlementService.name);
+
   constructor(private readonly fares: FareService, private readonly ledger: LedgerService, private readonly settings: SettingsService, private readonly promo: PromoService, private readonly fleet: FleetService, private readonly savings: VehicleSavingsService) {}
 
   async settleCompletedTrip(rideId: string, measured: Measured): Promise<StoredFare> {
@@ -62,7 +65,7 @@ export class SettlementService {
 
       // Both paths post under idempotency key `trip:<rideId>`, so replaying settlement cannot pay twice.
       const posted = ride.payment_method === 'wallet'
-        ? await this.ledger.completeWalletTrip(client, rideId, ride.rider_id, ride.driver_id, fare.totalKobo, fare.taxKobo, rules)
+        ? await this.payFromWalletOrCash(client, rideId, ride, fare, rules)
         : await this.ledger.completeCashTrip(client, rideId, ride.driver_id, fare.totalKobo, fare.taxKobo, rules);
       if (posted && owed) await this.fleet.recordDeduction(client, rideId, ride.driver_id, driverShare, owed);
       // The contribution is written only when this call moved the money (the ledger transaction was new), so a replay adds nothing.
@@ -75,5 +78,27 @@ export class SettlementService {
     // told only after the whole trip has committed
     if (finished.plan) await this.savings.notifyCompleted(finished.plan.driverId, finished.plan.planId);
     return stored;
+  }
+
+  /**
+   * A wallet trip is charged to the rider's wallet. If the final fare is more than the wallet can pay (a longer trip than was quoted, a balance spent in between),
+   * failing the completion would leave the driver stuck at the end of a trip that cannot be finished, with nobody paid. So the trip is settled as a CASH trip
+   * instead: the rider's wallet is left alone, the hold on it is let go, and the driver collects the fare. The ride's payment method then says cash, and the
+   * answer to the driver says so, so the app tells them to collect it. (A savepoint undoes the failed attempt without losing the rest of the settlement.)
+   */
+  private async payFromWalletOrCash(client: PoolClient, rideId: string, ride: { rider_id: string; driver_id: string }, fare: { totalKobo: number; taxKobo: number }, rules: TripRules): Promise<boolean> {
+    await client.query('SAVEPOINT wallet_settle');
+    try {
+      const posted = await this.ledger.completeWalletTrip(client, rideId, ride.rider_id, ride.driver_id, fare.totalKobo, fare.taxKobo, rules);
+      await client.query('RELEASE SAVEPOINT wallet_settle');
+      return posted;
+    } catch (e) {
+      if (!(e instanceof InsufficientFundsError)) throw e;
+      await client.query('ROLLBACK TO SAVEPOINT wallet_settle');
+      this.log.warn(`ride ${rideId}: the rider's wallet cannot pay the final fare (${e.message}); settling it as a cash trip`);
+      await client.query(`UPDATE rides SET payment_method = 'cash', updated_at = now() WHERE id = $1`, [rideId]);
+      await this.ledger.releaseHold(client, rideId);
+      return this.ledger.completeCashTrip(client, rideId, ride.driver_id, fare.totalKobo, fare.taxKobo, rules);
+    }
   }
 }

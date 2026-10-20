@@ -1,13 +1,15 @@
 "use client";
 
-import { neededDocuments, tomorrowIso } from "@/lib/applyRules";
+import { latestExpiryIso, neededDocuments, tomorrowIso } from "@/lib/applyRules";
 import { VERIFY_MESSAGES } from "@/lib/messages";
 import type { DocKind } from "@/lib/applyRules";
 import { CameraButton } from "./Camera";
 import { availabilityStatus, DocCard, ErrorText, Field, FileRow, Notice, UploadButton } from "./ui";
 import { useAvailability } from "./draft";
 import type { StepProps } from "./Steps";
+import type { UploadProblem } from "./usePictures";
 
+// What the file box offers. It is only a suggestion: the real check is made on the file itself (lib/uploadRules.ts) and again by the server.
 const IMAGES = "image/*";
 const IMAGES_OR_PDF = "image/*,application/pdf";
 
@@ -32,15 +34,18 @@ function LicenceChoices({ have, busy, onFile }: { have: boolean; busy: boolean; 
 
 interface Props extends StepProps {
   busyKind: string | null;
+  /** What went wrong with the last upload, if anything: shown beside that document and kept until the next try. */
+  uploadProblem: UploadProblem | null;
   /** Prepares and sends one picture (or PDF) as the document of this kind. */
   onUpload: (kind: DocKind, file: File) => void;
 }
 
-export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Props) {
+export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, onUpload }: Props) {
   const need = neededDocuments(arr?.code ?? d.arrangement);
   const licence = useAvailability("drivers_licence", d.licenceNumber.trim().toUpperCase(), need.includes("drivers_licence") && d.licenceNumber.trim().length >= 4);
   const up = d.uploads;
   const err = (k: string) => <ErrorText>{problems[k]}</ErrorText>;
+  const sent = (k: string) => (uploadProblem?.kind === k ? <ErrorText>{uploadProblem.message}</ErrorText> : null);
   const expiryMin = tomorrowIso();
 
   return (
@@ -50,11 +55,12 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Licence number" name="licence_number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
               error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(licence)} okText="Available." />
-            <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
+            <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} max={latestExpiryIso("drivers_licence")} error={problems.licenceExpiry} />
           </div>
           {up.drivers_licence
             ? <div className="flex flex-col gap-2.5"><FileRow name={up.drivers_licence.name} action={null} /><div className="flex flex-wrap gap-2"><LicenceChoices have busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} /></div></div>
             : <div className="flex flex-wrap items-center gap-3"><LicenceChoices have={false} busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} />{err("drivers_licence")}</div>}
+          {sent("drivers_licence")}
         </DocCard>
       ) : null}
 
@@ -63,6 +69,7 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
           {up.lassdri
             ? <FileRow name={up.lassdri.name} action={<UploadButton label="Replace" accept={IMAGES} onFile={(f) => onUpload("lassdri", f)} busy={busyKind === "lassdri"} />} />
             : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Add the front of the card" accept={IMAGES} onFile={(f) => onUpload("lassdri", f)} busy={busyKind === "lassdri"} kind="primary" />{err("lassdri_file")}</div>}
+          {sent("lassdri")}
         </DocCard>
       ) : null}
 
@@ -71,6 +78,7 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
           {up.vehicle_photo
             ? <FileRow name={up.vehicle_photo.name} action={<VehicleCamera label="Retake" ghost busy={busyKind === "vehicle_photo"} onPhoto={(f) => onUpload("vehicle_photo", f)} />} />
             : <div className="flex flex-wrap items-center gap-3"><VehicleCamera label="Take photo" busy={busyKind === "vehicle_photo"} onPhoto={(f) => onUpload("vehicle_photo", f)} />{err("vehicle_photo")}</div>}
+          {sent("vehicle_photo")}
         </DocCard>
       ) : null}
 
@@ -79,11 +87,12 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
           note="Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, or a PDF, up to 8 MB). The expiry date must be in the future.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Policy number" name="insurance_number" value={d.insuranceNumber} onChange={(v) => set({ insuranceNumber: v })} placeholder="Policy number" error={problems.insuranceNumber} />
-            <Field label="Expiry date" name="insurance_expiry" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} error={problems.insuranceExpiry} />
+            <Field label="Expiry date" name="insurance_expiry" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} max={latestExpiryIso("insurance")} error={problems.insuranceExpiry} />
           </div>
           {up.insurance
             ? <FileRow name={up.insurance.name} action={<UploadButton label="Replace" accept={IMAGES_OR_PDF} onFile={(f) => onUpload("insurance", f)} busy={busyKind === "insurance"} />} />
             : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Choose file" accept={IMAGES_OR_PDF} onFile={(f) => onUpload("insurance", f)} busy={busyKind === "insurance"} kind="primary" />{err("insurance")}</div>}
+          {sent("insurance")}
         </DocCard>
       ) : null}
 

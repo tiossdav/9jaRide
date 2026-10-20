@@ -1,6 +1,6 @@
 // PROPOSED, not wired into the app. Rename to src/rides/location-retention.worker.ts, add it to RidesModule providers, and set
 // LOCATION_RETENTION_DAYS (default 90) only after the privacy/legal review described in docs/DB_MIGRATION_LOCATION_POINTS.md.
-// Requires migration 040 (the two functions) and EXECUTE on them for the application role (db/roles/03_app_grants.sql does that).
+// Requires migration 045 (the two functions) and EXECUTE on them for the application role (db/roles/03_app_grants.sql does that).
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Pool } from 'pg';

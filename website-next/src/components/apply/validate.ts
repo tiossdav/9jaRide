@@ -1,6 +1,6 @@
 import type { Arrangement } from "@/lib/driverApi";
 import { VERIFY_MESSAGES } from "@/lib/messages";
-import { emailOk, isAdult, isFuture, neededDocuments, owedOk, phoneOk, plateOk, PLATE_MESSAGE, shareOk, toIsoDate } from "@/lib/applyRules";
+import { emailOk, isAdult, isFuture, isTooFarAway, neededDocuments, owedOk, phoneOk, plateOk, PLATE_MESSAGE, shareOk, toIsoDate } from "@/lib/applyRules";
 import { agreementProblems } from "./agreementRules";
 import type { Draft } from "./draft";
 
@@ -60,6 +60,7 @@ export function documentProblems(d: Draft, a: Arrangement | null): Problems {
     if (d.licenceNumber.trim().length < 4) p.licenceNumber = "Enter your driver's licence number.";
     const exp = toIsoDate(d.licenceExpiry);
     if (!exp || !isFuture(exp)) p.licenceExpiry = "Choose when your licence expires. It must be in the future.";
+    else if (isTooFarAway(exp, "drivers_licence")) p.licenceExpiry = "That expiry date is too far away. Check the date on your licence.";
     if (!d.uploads.drivers_licence) p.drivers_licence = "Add a photo of your driver's licence.";
   }
   if (need.includes("lassdri") && !d.uploads.lassdri) p.lassdri_file = "Add a photo of the front of your LASDRI card.";
@@ -68,6 +69,7 @@ export function documentProblems(d: Draft, a: Arrangement | null): Problems {
     if (d.insuranceNumber.trim().length < 3) p.insuranceNumber = "Enter the insurance policy number.";
     const exp = toIsoDate(d.insuranceExpiry);
     if (!exp || !isFuture(exp)) p.insuranceExpiry = "Choose when the insurance expires. It must be in the future.";
+    else if (isTooFarAway(exp, "insurance")) p.insuranceExpiry = "That expiry date is too far away. Check the date on your policy.";
     if (!d.uploads.insurance) p.insurance = "Add your insurance policy.";
   }
   return p;
@@ -75,5 +77,5 @@ export function documentProblems(d: Draft, a: Arrangement | null): Problems {
 
 /** The step (0 to 4) a server complaint about a field belongs to, so the person is taken back to it. */
 export const stepOfField = (field: string): number =>
-  ({ nin: 1, lassdri: 1, email: 1, dob: 1, address: 1, plate: 3, make: 3, colour: 3, owner: 3, ownerName: 3, ownerPhone: 3, share: 3, owed: 3, agreed: 3, licenceNumber: 4, drivers_licence: 4 } as Record<string, number>)[field] ?? 4;
+  ({ nin: 1, lassdri: 1, email: 1, dob: 1, address: 1, plate: 3, make: 3, colour: 3, owner: 3, ownerName: 3, ownerPhone: 3, share: 3, owed: 3, agreed: 3, licenceNumber: 4, licenceExpiry: 4, insuranceNumber: 4, insuranceExpiry: 4, drivers_licence: 4, documents: 4 } as Record<string, number>)[field] ?? 4;
 

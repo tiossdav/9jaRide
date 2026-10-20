@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PushService } from '../push/push.service';
 import { MessagesService } from '../messages/messages.service';
 import Redis from 'ioredis';
@@ -10,6 +10,8 @@ import { TokensService } from '../auth/tokens.service';
 import { EmailVerificationService } from '../auth/email-verification.service';
 import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
+import { EXPIRY_YEARS, OLDEST_BIRTH_DAY, addYears, dayOf, lagosToday, youngestBirthDay } from '../common/dates';
+import { hit, tooManyRequests } from '../common/rate-limit';
 import { normalisePlate, parsePlate } from '../common/plate';
 import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { IdentifierKind, claimIdentifiers, identifierAvailable } from '../common/identifiers';
@@ -52,6 +54,10 @@ export function requiredDocuments(arrangement: string): DocumentKind[] {
   return car;
 }
 const NEEDS_EXPIRY: DocumentKind[] = ['drivers_licence', 'insurance', 'road_worthiness'];
+/** The form field a bad expiry date is reported against, so the website and apps can take the person to it. */
+const EXPIRY_FIELD: Partial<Record<DocumentKind, string>> = { drivers_licence: 'licenceExpiry', insurance: 'insuranceExpiry', road_worthiness: 'roadWorthinessExpiry' };
+/** Only these may be a PDF (a scanned policy or certificate); every other document is a photo. */
+const MAY_BE_PDF: DocumentKind[] = ['insurance', 'vehicle_papers', 'road_worthiness'];
 
 export interface Personal {
   email: string;
@@ -112,6 +118,11 @@ export class DriverApplicationsService {
 
   /** Submit, or resubmit after staff asked for changes. A driver can have one open application at a time. */
   async submit(driverId: string, input: ApplicationInput): Promise<{ id: string }> {
+    // Already waiting for review? Say so first, before any check that costs anything (the NIN look-up may be charged): this is what a second send
+    // after a lost answer meets, and the apps and the website treat it as "it got through".
+    const waiting = await this.pool.query(`SELECT 1 FROM driver_applications WHERE driver_id = $1 AND status = 'SUBMITTED'`, [driverId]);
+    if (waiting.rowCount) throw new ConflictException({ code: 'application_pending', message: 'your application is already being reviewed' });
+
     const arr = (await this.pool.query(`SELECT * FROM vehicle_arrangements WHERE code = $1 AND active`, [input.arrangement ?? 'own'])).rows[0];
     if (!arr) throw new BadRequestException('choose how you will get your vehicle');
     if (!REQUESTABLE_CATEGORIES.includes(input.vehicle.category)) throw new BadRequestException('choose Regular or Comfort');
@@ -161,25 +172,50 @@ export class DriverApplicationsService {
     if (p.address.trim().length < 5) throw new BadRequestException('enter your home address');
     const kinPhone = normalisePhone(p.nextOfKin.phone);
     if (p.nextOfKin.name.trim().length < 2 || !kinPhone || p.nextOfKin.address.trim().length < 5) throw new BadRequestException("enter your next of kin's name, phone number and address");
-    if (p.dateOfBirth && new Date(p.dateOfBirth) > new Date(Date.now() - 18 * 365.25 * 86_400_000)) throw new BadRequestException('drivers must be at least 18');
+
+    // Days go by the calendar in Lagos, whatever time zone the server is set to. These checks are the server's own: the website and the apps make the
+    // same ones so a mistake is caught beside the field, but nothing sent here is taken on trust.
+    const today = lagosToday();
+    const born = dayOf(p.dateOfBirth);
+    if (!born || born < OLDEST_BIRTH_DAY) throw new BadRequestException({ code: 'invalid_dob', field: 'dob', message: 'enter your date of birth' });
+    if (born > youngestBirthDay(today)) throw new BadRequestException({ code: 'too_young', field: 'dob', message: 'drivers must be at least 18' });
 
     const kinds = new Set<string>();
+    const expires = new Map<string, string>();
     for (const d of input.documents) {
-      if (kinds.has(d.kind)) throw new BadRequestException(`document ${d.kind} was sent twice`);
+      if (kinds.has(d.kind)) throw new BadRequestException(`${documentLabel(d.kind)} was sent twice`);
       kinds.add(d.kind);
-      if (NEEDS_EXPIRY.includes(d.kind) && !d.expiresOn) throw new BadRequestException(`${d.kind} needs an expiry date`);
-      if (d.kind === 'drivers_licence' && !d.number?.trim()) throw new BadRequestException('enter the driver licence number');
+      const field = EXPIRY_FIELD[d.kind];
+      if (NEEDS_EXPIRY.includes(d.kind) && !d.expiresOn) throw new BadRequestException({ code: 'expiry_missing', field, message: `${documentLabel(d.kind)}: enter the expiry date` });
+      if (d.expiresOn !== undefined && d.expiresOn !== null) {
+        const day = dayOf(d.expiresOn);
+        if (!day) throw new BadRequestException({ code: 'invalid_expiry', field, message: `${documentLabel(d.kind)}: check the expiry date` });
+        const years = EXPIRY_YEARS[d.kind];
+        if (years !== undefined && day <= today) throw new BadRequestException({ code: 'expired_document', field, message: `${documentLabel(d.kind)}: it has expired, or expires today. Add one that is still valid` });
+        if (years !== undefined && day > addYears(today, years)) throw new BadRequestException({ code: 'expiry_too_far', field, message: `${documentLabel(d.kind)}: check the expiry date, it is too far away` });
+        expires.set(d.kind, day);
+      }
+      if (d.kind === 'drivers_licence' && !d.number?.trim()) throw new BadRequestException({ code: 'licence_number_missing', field: 'licenceNumber', message: 'enter the driver licence number' });
     }
-    if (!(await this.files.ownedBy(driverId, input.documents.map((d) => d.fileId)))) throw new BadRequestException('one of the uploaded files is not yours or does not exist');
-    const photo = input.documents.find((d) => d.kind === 'selfie');
-    if (photo) {
-      const m = (await this.pool.query(`SELECT mime_type FROM uploaded_files WHERE id = $1`, [photo.fileId])).rows[0]?.mime_type as string | undefined;
-      if (!m?.startsWith('image/')) throw new BadRequestException('the driver photo must be a picture (JPG or PNG)');
+    // Everything this arrangement needs must be there. A re-sent application replaces the whole set of documents, so a partial one would silently drop some.
+    const missing = requiredDocuments(arr.code).filter((k) => !kinds.has(k));
+    if (missing.length) throw new BadRequestException({ code: 'documents_missing', field: 'documents', items: missing, message: `add: ${missing.map(documentLabel).join(', ')}` });
+
+    // Every picture must be this driver's own, each document needs a picture of its own, and only a policy or certificate may be a PDF.
+    const types = await this.files.typesOf(driverId, input.documents.map((d) => d.fileId));
+    if (!types) throw new BadRequestException({ code: 'file_not_yours', field: 'documents', message: 'one of the uploaded files is not yours or does not exist. Add it again' });
+    const usedFor = new Map<string, DocumentKind>();
+    for (const d of input.documents) {
+      const other = usedFor.get(d.fileId);
+      if (other) throw new BadRequestException({ code: 'same_file_twice', field: 'documents', message: `${documentLabel(other)} and ${documentLabel(d.kind)} are the same picture. Each document needs its own` });
+      usedFor.set(d.fileId, d.kind);
+      if (types.get(d.fileId) === 'application/pdf' && !MAY_BE_PDF.includes(d.kind)) throw new BadRequestException({ code: 'wrong_file_type', field: 'documents', message: `${documentLabel(d.kind)}: add a photo (JPEG, PNG or WebP), not a PDF` });
     }
 
     // The NIN is checked before anything is saved: a wrong number is the driver's to fix now, not a reviewer's to chase later.
+    // (An answer already given for exactly these details is reused for a few minutes, so a repeated send does not ask, and pay, again.)
     const who = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1`, [driverId])).rows[0]?.full_name ?? '';
-    const ninCheck = await this.nin.check({ nin: p.nin.trim(), fullName: who, dateOfBirth: p.dateOfBirth });
+    const ninCheck = await this.nin.checkOnce(driverId, { nin: p.nin.trim(), fullName: who, dateOfBirth: born });
     if (ninCheck.status === 'failed') throw new BadRequestException({ code: 'nin_failed', message: ninCheck.reason ?? VERIFY_MESSAGES.notConfirmed });
 
     const client = await this.pool.connect();
@@ -199,7 +235,7 @@ export class DriverApplicationsService {
       );
       const cols = [
         input.vehicle.category, make, colour, plate, arr.code, ownerName, ownerPhone,
-        email, p.contactPreference, p.dateOfBirth ?? null, p.nin.trim(), p.lassdri.trim().toUpperCase(), p.address.trim(),
+        email, p.contactPreference, born, p.nin.trim(), p.lassdri.trim().toUpperCase(), p.address.trim(),
         p.nextOfKin.name.trim(), kinPhone, p.nextOfKin.relationship?.trim() || null, p.nextOfKin.address.trim(),
         ninCheck.status, ninCheck.reason ?? null, ninCheck.reference ?? null, arr.needs_owner_details || arr.asks_payment_details ? input.deductionBps : null, owedKobo,
       ];
@@ -243,7 +279,7 @@ export class DriverApplicationsService {
       for (const d of input.documents) {
         await client.query(
           `INSERT INTO application_documents (application_id, kind, file_ref, number, file_id, expires_on) VALUES ($1, $2, $3, $4, $5, $6)`,
-          [id, d.kind, `file:${d.fileId}`, d.number?.trim() || null, d.fileId, d.expiresOn ?? null],
+          [id, d.kind, `file:${d.fileId}`, d.number?.trim() || null, d.fileId, expires.get(d.kind) ?? null],
         );
       }
       // the email the driver gave is kept on their account, and their welcome email goes out now if it has not already (once only)
@@ -260,15 +296,13 @@ export class DriverApplicationsService {
     }
   }
 
-  private readonly lookups = new Map<string, number[]>();
-
-  /** Is this number free for this driver? Limited, so the list of registered numbers cannot be read out one guess at a time. */
+  /**
+   * Is this number free for this driver? Limited to 30 a minute per driver, so the list of registered numbers cannot be read out one guess at a time.
+   * The count lives in the cache (not in this process), so a restart does not reset it and a second server would share it.
+   */
   async identifierAvailable(driverId: string, kind: IdentifierKind, value: string): Promise<boolean> {
-    const now = Date.now();
-    const hits = (this.lookups.get(driverId) ?? []).filter((t) => now - t < 60_000);
-    if (hits.length >= 30) throw new HttpException('too many checks, wait a moment', HttpStatus.TOO_MANY_REQUESTS);
-    hits.push(now);
-    this.lookups.set(driverId, hits);
+    const { count, retryAfter } = await hit(this.redis, `lookup:${driverId}`, 60);
+    if (count > 30) throw tooManyRequests(retryAfter, 'too many checks, wait a moment');
     return identifierAvailable(this.pool, driverId, kind, value);
   }
 
@@ -311,11 +345,18 @@ export class DriverApplicationsService {
     };
   }
 
-  async queue(status = 'SUBMITTED') {
+  /**
+   * The applications in one state. They are worked oldest first (whoever has waited longest is seen first), but a list that simply stops at a fixed number hides the
+   * newest sign-ups for as long as a backlog lasts, so a caller can ask for the newest first, or for the next page (`offset`).
+   */
+  async queue(status = 'SUBMITTED', opts: { order?: 'oldest' | 'newest'; limit?: number; offset?: number } = {}) {
+    const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 200), 1), 500);
+    const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
+    const direction = opts.order === 'newest' ? 'DESC' : 'ASC'; // one of two fixed words, never the caller's text
     const { rows } = await this.pool.query(
       `SELECT a.*, u.full_name, u.phone FROM driver_applications a JOIN users u ON u.id = a.driver_id
-        WHERE a.status = $1 ORDER BY a.submitted_at LIMIT 200`,
-      [status],
+        WHERE a.status = $1 ORDER BY a.submitted_at ${direction}, a.id ${direction} LIMIT $2 OFFSET $3`,
+      [status, limit, offset],
     );
     return rows.map((r) => ({ ...this.presentSummary(r), driverName: r.full_name, phone: r.phone }));
   }
@@ -458,13 +499,29 @@ export class DriverApplicationsService {
   }
 
   private async decide(id: string, staffId: string, status: 'REJECTED' | 'CHANGES_REQUESTED', note: string, items: string[] = []) {
-    const res = await this.pool.query(
-      `UPDATE driver_applications SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now(), change_items = $5
-        WHERE id = $1 AND status = 'SUBMITTED'`,
-      [id, status, note, staffId, items],
-    );
-    if (res.rowCount) {
-      const who = (await this.pool.query(`SELECT driver_id FROM driver_applications WHERE id = $1`, [id])).rows[0]?.driver_id;
+    const client = await this.pool.connect();
+    let decided = false;
+    let who: string | undefined;
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `UPDATE driver_applications SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now(), change_items = $5
+          WHERE id = $1 AND status = 'SUBMITTED' RETURNING driver_id`,
+        [id, status, note, staffId, items],
+      );
+      decided = !!res.rowCount;
+      who = res.rows[0]?.driver_id;
+      // A rejected applicant lets go of the NIN, LASDRI number and licence number they claimed, so the person those numbers really belong to is not
+      // blocked from applying with them. (Asking for changes keeps the claim: the same driver is still sorting out the same application.)
+      if (decided && status === 'REJECTED' && who) await client.query(`DELETE FROM driver_identifiers WHERE driver_id = $1`, [who]);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+    if (decided) {
       if (who) void this.push?.toUser(who, status === 'REJECTED'
         ? { type: 'application', title: 'Application not approved', body: 'Open 9jaRide Pro to see why.' }
         : { type: 'application', title: 'Your application needs an update', body: 'Open 9jaRide Pro to see what to change. Everything else is saved.' }, 'driver');

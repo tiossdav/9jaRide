@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger, PayloadTooLargeException } from '@nestjs/common';
 import { InsufficientFundsError } from '../ledger/ledger.service';
 import { CategoryUnavailableError, NoPricingError, QuoteInvalidError } from '../fare/fare.service';
 import { InvalidWebhookSignatureError } from '../payments/payments.service';
@@ -17,6 +17,8 @@ export class DomainExceptionFilter implements ExceptionFilter {
     if (e instanceof HttpException) {
       const body = e.getResponse();
       const status = e.getStatus();
+      // the upload library's own "File too large" is a bare phrase the apps would show as it is
+      if (e instanceof PayloadTooLargeException && /^file too large$/i.test(e.message)) return send(413, 'file_too_large', 'that file is too big (8 MB at most)');
       if (typeof body === 'object' && body !== null) return res.status(status).json({ statusCode: status, ...(body as object) });
       return send(status, 'error', String(body));
     }

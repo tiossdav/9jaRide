@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { ApplicationDraftsService } from './application-drafts/application-drafts.service';
 import { bootApp } from './testing/harness.testing';
 
 // The saved-progress copy of the driver application form: owner-only, versioned so an older save cannot overwrite a newer one, safe to retry.
@@ -110,5 +111,50 @@ suite('application drafts', () => {
     await save(d.token, first()).expect(200);
     await h.pool.query(`UPDATE application_drafts SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, [d.id]);
     expect((await read(d.token)).body.draft).toBeNull();
+  });
+
+  it('treats an expired draft as gone when saving too: a new save starts afresh instead of meeting a ghost', async () => {
+    const d = await h.login('driver');
+    await save(d.token, first({ data: { address: 'the old address', nin: '12345678901' } })).expect(200);
+    await h.pool.query(`UPDATE application_drafts SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, [d.id]);
+    // the form read "nothing saved" (above), so it saves from version 0; it must not be told about a conflict with the expired copy, nor be handed its contents
+    const fresh = await save(d.token, first({ baseVersion: 0, data: { address: 'the new address' } })).expect(200);
+    expect(fresh.body.draft).toMatchObject({ version: 1, data: { address: 'the new address' } });
+    expect(JSON.stringify(fresh.body)).not.toContain('12345678901');
+  });
+
+  it('names the pictures it does not know, so the form can take exactly those off and carry on', async () => {
+    const d = await h.login('driver');
+    const mine = await h.upload(d.token);
+    const refused = await save(d.token, first({ data: { uploads: { selfie: { id: mine, name: 'me.png' }, drivers_licence: { id: randomUUID(), name: 'licence.png' }, insurance: { id: randomUUID(), name: 'policy.pdf' } } } })).expect(422);
+    expect(refused.body).toMatchObject({ code: 'draft_files_missing' });
+    expect([...refused.body.kinds].sort()).toEqual(['drivers_licence', 'insurance']);
+    await save(d.token, first({ data: { uploads: { selfie: { id: mine, name: 'me.png' } } } })).expect(200); // the corrected list goes through
+  });
+
+  it('leaves a picture off what it reads back when the server no longer has it', async () => {
+    const d = await h.login('driver');
+    const mine = await h.upload(d.token);
+    await save(d.token, first({ data: { uploads: { selfie: { id: mine, name: 'me.png' } } } })).expect(200);
+    // as after a clean-up: the stored copy still names a picture that is not there
+    await h.pool.query(
+      `UPDATE application_drafts SET data = jsonb_set(data, '{uploads,drivers_licence}', jsonb_build_object('id', $2::text, 'name', 'licence.png')) WHERE user_id = $1`,
+      [d.id, randomUUID()],
+    );
+    const seen = (await read(d.token).expect(200)).body.draft;
+    expect(Object.keys(seen.data.uploads)).toEqual(['selfie']);
+  });
+
+  it('removes copies long past their end by itself, and keeps the rest', async () => {
+    const service = h.app.get(ApplicationDraftsService);
+    const old = await h.login('driver');
+    const justEnded = await h.login('driver');
+    const live = await h.login('driver');
+    for (const u of [old, justEnded, live]) await save(u.token, first()).expect(200);
+    await h.pool.query(`UPDATE application_drafts SET expires_at = now() - interval '3 days' WHERE user_id = $1`, [old.id]);
+    await h.pool.query(`UPDATE application_drafts SET expires_at = now() - interval '1 hour' WHERE user_id = $1`, [justEnded.id]);
+    expect(await service.purgeExpired()).toBeGreaterThanOrEqual(1);
+    const left = await h.pool.query(`SELECT user_id FROM application_drafts WHERE user_id = ANY($1::uuid[])`, [[old.id, justEnded.id, live.id]]);
+    expect(left.rows.map((r) => r.user_id as string).sort()).toEqual([justEnded.id, live.id].sort());
   });
 });

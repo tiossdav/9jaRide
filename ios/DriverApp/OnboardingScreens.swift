@@ -90,7 +90,7 @@ struct ApplyScreen: View {
             vm.form.nin = String(v.filter(\.isNumber).prefix(11)); vm.applyError = nil
             vm.checkIdentifier(field: "nin", kind: "nin", value: vm.form.nin, ready: vm.form.nin.count == 11); vm.saveDraft()
         }), placeholder: "11 digits", keyboard: .numberPad, error: vm.fieldErrors["nin"])
-        Txt("We check this number for you. There is no card photo to upload.", 12, 500, color: C.muted)
+        Txt("Our team checks this number. There is no card photo to upload.", 12, 500, color: C.muted)
         InputField("LASDRI number", text: Binding(get: { vm.form.lassdri }, set: { v in
             vm.form.lassdri = v.uppercased(); vm.applyError = nil
             vm.checkIdentifier(field: "lassdri", kind: "lassdri", value: vm.form.lassdri, ready: vm.form.lassdri.trimmingCharacters(in: .whitespaces).count >= 4); vm.saveDraft()
@@ -183,7 +183,7 @@ struct ApplyScreen: View {
                 case "lassdri": Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "vehicle_photo": Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "insurance":
-                    Txt("Required. A photo of your current motor insurance policy or certificate for this car (a JPEG, PNG or WebP photo, up to 8 MB). The expiry date must be in the future.", 12.5, 500, color: C.muted).padding(.top, 8)
+                    Txt("Required. A clear photo of your current motor insurance policy or certificate for this car. The expiry date must be in the future.", 12.5, 500, color: C.muted).padding(.top, 8)
                     InputField("Policy number", text: edit($vm.form.insuranceNumber), placeholder: "Policy number").padding(.top, 8)
                     DateField("Expiry date", text: edit($vm.form.insuranceExpiry), range: future).padding(.top, 8)
                 default: EmptyView()

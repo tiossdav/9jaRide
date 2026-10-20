@@ -264,6 +264,12 @@ export class FleetService {
     if (driver.status !== 'active') throw new ConflictException({ code: 'driver_suspended', message: 'that driver is suspended' });
     await this.savings.assertNoLivePlan(client, driverId); // a business vehicle never runs beside a personal vehicle payment plan
 
+    // A plate has one record. If another driver registered this plate as a vehicle of their own (an application they sent), that record is theirs: taking it over
+    // below would silently strip them of their vehicle. A business vehicle's own record, handed on from one driver to the next, is the normal case and is fine.
+    const held = (await client.query(`SELECT driver_id, arrangement FROM vehicles WHERE plate = $1 FOR UPDATE`, [f.plate])).rows[0];
+    if (held && held.driver_id !== driverId && held.arrangement !== 'business_vehicle') {
+      throw new ConflictException({ code: 'plate_in_use', message: 'that plate is registered to another driver as their own vehicle, so it cannot be given to this driver' });
+    }
     // the driver's earlier vehicle stops being theirs, and its assignment ends
     await client.query(`UPDATE vehicle_assignments SET ended_at = now(), ended_reason = 'replaced by another vehicle' WHERE driver_id = $1 AND ended_at IS NULL`, [driverId]);
     await client.query(`UPDATE vehicles SET active = false WHERE driver_id = $1 AND active`, [driverId]);

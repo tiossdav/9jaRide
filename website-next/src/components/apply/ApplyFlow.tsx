@@ -13,6 +13,7 @@ import { VERIFY_MESSAGES } from "@/lib/messages";
 import { AutofillForm, Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
 import { clearLegacyDraft, EMPTY_DRAFT, fromStored, KEPT_OFF_DEVICE, TakenContext } from "./draft";
 import type { Draft } from "./draft";
+import { forgetAvailability } from "@/lib/availability";
 import { DraftSync } from "@/lib/draftSync";
 import type { LoadResult, Versions } from "@/lib/draftSync";
 import { purgeExpired } from "@/lib/localDrafts";
@@ -74,7 +75,7 @@ export function ApplyFlow() {
 
   const clearServer = useCallback(() => setServer((s) => (Object.keys(s).length ? {} : s)), []);
   const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer((s) => (Object.keys(s).length ? {} : s)); setNotice(null); }, []);
-  const { busyKind, preview, upload } = usePictures(setD, setNotice, clearServer);
+  const { busyKind, preview, problem: uploadProblem, clearProblem, upload } = usePictures(d.uploads, setD, clearServer);
   const arr = useMemo(() => options?.find((o) => o.code === d.arrangement) ?? null, [options, d.arrangement]);
   const flow = useMemo(() => stepsFor(d.arrangement), [d.arrangement]);
   const position = flow.indexOf(step); // where this step is in the steps that apply to the chosen way of driving
@@ -109,8 +110,9 @@ export function ApplyFlow() {
     entering.current = true;
     setStage("loading");
     try {
-      // all three at once (a driver who is signed in waits for the slowest, not the sum), and each is tried again if the connection or the database was only briefly away
-      const [who, opts, existing] = await withRetry(() => Promise.all([me(), loadArrangements(), existingApplication()]));
+      // all three at once (a driver who is signed in waits for the slowest, not the sum), and each is tried again by itself if the connection or the
+      // database was only briefly away: one request that hiccups is not a reason to send the other two again
+      const [who, opts, existing] = await Promise.all([withRetry(() => me()), withRetry(() => loadArrangements()), withRetry(() => existingApplication())]);
       if (who.role !== "driver") { await endSession(); setStage("wrong"); return; }
       setOptions(opts);
       if (existing) { sync.current?.stop(); sync.current = null; setApp(existing); setStage("status"); return; }
@@ -119,13 +121,20 @@ export function ApplyFlow() {
         sync.current.retryNow(); setSyncReady(true); setStage("steps"); return;
       }
       clearLegacyDraft(); void purgeExpired();
+      forgetAvailability(); // what was found out about numbers belongs to the driver who was here before
       sync.current?.stop();
       setSyncReady(false); setConflict(null); setStep(0); setTried(false);
-      const s = new DraftSync({ owner: who.id, form: "driver_application", offDevice: KEPT_OFF_DEVICE, onChange: (s) => {
-        status.set(s);
-        // a save found that another tab or device saved a different version: stop and ask which to carry on with
-        if (s.phase === "conflict") setConflict(s2c(sync.current));
-      } });
+      const s = new DraftSync({ owner: who.id, form: "driver_application", offDevice: KEPT_OFF_DEVICE,
+        onChange: (s) => {
+          status.set(s);
+          // a save found that another tab or device saved a different version: stop and ask which to carry on with
+          if (s.phase === "conflict") setConflict(s2c(sync.current));
+        },
+        // the server does not know a picture the form says was uploaded: take it off the form, so the person adds it again, instead of every save failing
+        onMissingFiles: (kinds) => {
+          setD((x) => { const uploads = { ...x.uploads }; for (const k of kinds) delete uploads[k]; return { ...x, uploads }; });
+          setNotice("One of the pictures you added could not be found on our side. Please add it again.");
+        } });
       sync.current = s;
       applyLoad(await s.load());
       setStage("steps");
@@ -154,7 +163,7 @@ export function ApplyFlow() {
 
   const blockedByTaken = step === 1 ? taken.nin || taken.lassdri : step === 4 ? taken.drivers_licence : false;
 
-  function goTo(n: number) { setStep(n); setTried(false); setNotice(null); setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }
+  function goTo(n: number) { setStep(n); setTried(false); setNotice(null); clearProblem(); setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }
 
   function next() {
     setTried(true);
@@ -179,6 +188,11 @@ export function ApplyFlow() {
     } catch (e) {
       const err = e as ApiError;
       if (err.code === "session_ended") { setAccountMode("signin"); setStage("account"); setNotice("Your session ended. Sign in to carry on; what you typed is kept."); return; }
+      // The first send got through but its answer never came back, and this was the second: the application is with us, so show where it stands, not an error.
+      if (err.code === "application_pending") {
+        const existing = await existingApplication().catch(() => null);
+        if (existing) { await sync.current?.finish(); sync.current = null; setApp(existing); setStage("status"); return; }
+      }
       const field = typeof err.body?.field === "string" ? (err.body.field as string) : err.code === "nin_failed" ? "nin" : undefined;
       if (field) { setServer({ [field]: err.message }); goTo(stepOfField(field)); setTried(true); }
       setNotice(err.message || "We could not send your application. Please try again.");
@@ -188,7 +202,7 @@ export function ApplyFlow() {
   /** The online copy stays for next time; the device copy is removed unless it holds changes the server never received. */
   async function signOut() {
     await sync.current?.signOut(); sync.current = null; setSyncReady(false); setConflict(null);
-    await endSession(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
+    await endSession(); forgetAvailability(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
   }
 
   async function startOver() {
@@ -242,10 +256,10 @@ export function ApplyFlow() {
             <AutofillForm onSubmit={next} label={t.title}>
             <CardHead step={position + 2} total={flow.length + 1} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
             {step === 0 ? <ArrangementStep d={d} set={set} problems={shown} options={options} /> : null}
-            {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f) }} /> : null}
+            {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f), problem: uploadProblem?.kind === "selfie" ? uploadProblem.message : null }} /> : null}
             {step === 2 ? <KinStep d={d} set={set} problems={shown} /> : null}
             {step === 3 ? <VehicleStep d={d} set={set} problems={shown} arr={arr} /> : null}
-            {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} onUpload={(k, f) => void upload(k, f)} /> : null}
+            {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} uploadProblem={uploadProblem} onUpload={(k, f) => void upload(k, f)} /> : null}
             {notice ? <Notice tone={tried ? "bad" : "info"}>{notice}</Notice> : null}
             <Buttons>
               <Btn kind="ghost" onClick={() => (position <= 0 ? void signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>

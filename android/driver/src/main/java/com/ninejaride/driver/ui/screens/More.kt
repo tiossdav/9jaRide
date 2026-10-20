@@ -1,5 +1,7 @@
 package com.ninejaride.driver.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -374,9 +377,12 @@ fun HelpScreen(vm: DriverViewModel) {
     }
 }
 
-/** D13: what stops an account being deleted. */
+private const val SUPPORT_EMAIL = "support@9jaridepro.com"
+
+/** D13: what stops an account being deleted, and how to ask for it. */
 @Composable
 fun DeleteAccountScreen(vm: DriverViewModel) {
+    val ctx = LocalContext.current
     val checks = vm.deleteBlockers
     val blocked = checks.any { !it.ok }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
@@ -398,10 +404,11 @@ fun DeleteAccountScreen(vm: DriverViewModel) {
                     if (c.action != null) Btn(c.action, { vm.push(Dest.FundWallet) }, Modifier.width(84.dp), height = 38.dp, size = 13.5f)
                 }
             }
-            Txt("When you delete, we remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5f, 500, C.Muted)
+            Txt("Our support team deletes your account once you ask, after confirming it is you. We then remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5f, 500, C.Muted)
         }
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn("Delete account", { vm.confirm("Delete your account?", "This removes your account and cannot be undone.", "Yes, delete", true, vm::logout) }, Modifier.fillMaxWidth(), kind = BtnKind.Danger, enabled = !blocked)
+            // Nothing is removed by a button in the app: it writes to support, who confirm and delete (the same way the rider app does).
+            Btn("Ask support to delete my account", { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL?subject=Delete my account"))) }, Modifier.fillMaxWidth(), kind = BtnKind.Danger, enabled = !blocked)
             Btn("Back to profile", vm::pop, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
         }
     }

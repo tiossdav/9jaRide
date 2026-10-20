@@ -54,14 +54,29 @@ class ApiClient(context: Context, private val baseUrl: String, private val appVe
     /** This installation's own id, made once. Sent with every request. */
     private val deviceId: String = prefs.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
 
-    // Tokens sit in app-private storage. Move them to the Android Keystore before a public release.
+    // The tokens are kept encrypted with a key held in the Android Keystore (see TokenVault): a copy of the app's files is no use without the phone.
+    // A token saved as plain text by an older version is read as it is and put back sealed the first time the app starts with this version.
     var session: Session?
-        get() = prefs.getString("access", null)?.let { Session(it, prefs.getString("refresh", "") ?: "", prefs.getString("role", "") ?: "") }
+        get() {
+            val access = prefs.getString("access", null)?.let { TokenVault.open(it) } ?: return null // not openable (its key is gone): signed out, sign in again
+            val refresh = prefs.getString("refresh", null)?.let { TokenVault.open(it) } ?: ""
+            return Session(access, refresh, prefs.getString("role", "") ?: "")
+        }
         set(value) {
             prefs.edit().apply {
-                if (value == null) clear() else { putString("access", value.accessToken); putString("refresh", value.refreshToken); putString("role", value.role) }
+                if (value == null) clear() else {
+                    putString("access", TokenVault.seal(value.accessToken) ?: value.accessToken)
+                    putString("refresh", TokenVault.seal(value.refreshToken) ?: value.refreshToken)
+                    putString("role", value.role)
+                }
             }.apply()
         }
+
+    init {
+        // seal what an older version left as plain text (the getter above keeps reading it either way)
+        val plain = prefs.getString("access", null)
+        if (plain != null && !plain.startsWith(TokenVault.PREFIX)) session = session
+    }
 
     private fun rawCall(method: String, path: String, body: String?, token: String?, extraHeaders: Map<String, String>, multipart: okhttp3.RequestBody? = null, patient: Boolean = false): Pair<Int, JsonObject> {
         val req = Request.Builder().url(baseUrl + path)

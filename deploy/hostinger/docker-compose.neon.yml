@@ -7,9 +7,10 @@
 # deliberately (rollback only): docker compose --profile legacy-db up -d postgres
 services:
   api:
-    # TEMPORARY: the code now on the server runs migrations with the same login as the app, which the restricted app login may not do.
-    # Start the server directly; run migrations by hand as the migrator (docs/NEON.md). Delete this line after deploying the newer code,
-    # whose `start:hosted` runs migrations with MIGRATION_DATABASE_URL and applies the grants.
+    # On purpose: the server is started directly. Migrations and the database permissions are NOT run when a container starts; the deploy tool
+    # (ops/deploy/9jaride-deploy.sh) runs both first, as the migrator login, and only then replaces the API. So a start never changes the database,
+    # and an older image can be put back (rollback) without a migration running underneath it. `9jaride-deploy grants` repeats the permissions step
+    # on its own (safe to repeat), for a table that was added by a release deployed before the tool did this.
     command: ["node", "dist/src/main.js"]
     # The API no longer waits for, or starts, the old local Postgres (it is stopped; the data lives in Neon).
     depends_on:

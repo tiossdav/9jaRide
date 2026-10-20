@@ -17,7 +17,7 @@ Until Neon is live, the server's existing nightly local dump (14 days, same disk
 ## 2. Neon
 
 ### Why it fits and what to configure
-Pure Postgres 16 with PostGIS, history window up to 7 days on the Launch plan ([PRODUCTION_PLAN.md](PRODUCTION_PLAN.md) section 2 has the price comparison; compute is billed per hour at $0.106 per compute unit: 0.25 unit about $19/month, 0.5 about $39, 1 about $77, plus storage at $0.35/GB, verified 13 Oct 2026).
+Pure Postgres with PostGIS (the project runs **Postgres 18**; the local development database is still 16, see [TESTING.md](../TESTING.md)), history window up to 7 days on the Launch plan ([PRODUCTION_PLAN.md](PRODUCTION_PLAN.md) section 2 has the price comparison; compute is billed per hour at $0.106 per compute unit: 0.25 unit about $19/month, 0.5 about $39, 1 about $77, plus storage at $0.35/GB, verified 13 Oct 2026).
 
 Settings that this application needs (each one is a failure if wrong):
 1. **Use the direct (non-pooled) connection string for the API** (`ep-xxxx.region.aws.neon.tech`, not `-pooler`). The pooled endpoint is PgBouncer in transaction mode, which breaks `LISTEN ride_status` (push notifications) and the session advisory locks (payment reconciliation).
@@ -102,6 +102,14 @@ Verified afterwards (read-only): the API runs as `jaride_app` on the Neon **dire
 * The old local Postgres container `hostinger-postgres-1` is **stopped** and its restart policy set to `no`; its data volume `hostinger_pgdata` is kept untouched. `docker-compose.neon.yml` now removes the API's dependency on it, so `update.sh` will not start it again.
 * The nightly cron now runs `/usr/local/sbin/9jaride-neon-dump` (`ops/neon/nightly-dump.sh`) at 02:30 UTC: a Postgres 18 client dumps Neon to `/root/db-backups/neon-DATE.dump`, checks size and that the ledger is present, keeps 14 days, logs to `/var/log/9jaride-neon-dump.log`. First run on the server: 13 seconds, 1.2 MB. The old cron line is commented out, not deleted. Set `HEALTHCHECK_URL` in the cron environment to be alerted when it fails or stops running.
 * Going back to the old database is now a deliberate act: `docker start hostinger-postgres-1`, `cp -p .env.pre-neon .env`, `docker compose --env-file .env up -d api`. It holds data only up to the moment of the switch.
+
+### Rights on new tables (added 20 Oct 2026)
+The API connects to Neon as the restricted `jaride_app` login; migrations run as the migrator login and create tables the app login cannot use until they are
+granted. `9jaride-deploy deploy ... --with-migrations` now applies the grants (`npm run grants`, from `backend/db/roles/03_app_grants.sql`) straight after the
+migrations, and `9jaride-deploy grants` does only that step by hand (safe to repeat, changes no data). Why it matters: `/health` reads very little, so a release can pass
+the health check while a feature that uses a new table fails with `permission denied`. **A release that added tables (migration 043, `application_drafts`, is the latest
+to do so) and was deployed without this step needs `9jaride-deploy grants` once.** Check in the Neon SQL editor, which changes nothing:
+`select has_table_privilege('jaride_app', 'public.application_drafts', 'INSERT');` must return `true`. See [RELEASE_AND_ROLLBACK.md](RELEASE_AND_ROLLBACK.md).
 
 ### Correction (13 Oct 2026)
 Section 1 says the recordings key is at stake. In fact **recording is currently switched off in production**: `RECORDINGS_ENCRYPTION_KEY` is empty on the server, so no recordings exist to lose. The warning applies from the day you generate and set that key; at that point back up `.env` and decide where encrypted recordings live.

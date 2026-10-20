@@ -86,10 +86,11 @@ export function WhyDashboard() {
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setS((x) => ({ ...x, clock: new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos" }) }));
-    if (reduce) return;
+    // the clock is left empty in the pre-built page; it is filled in just after the page comes alive (a timer, so the update is not made while the effect runs)
+    const first = setTimeout(() => setS((x) => ({ ...x, clock: new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos" }) })), 0);
+    if (reduce) return () => clearTimeout(first);
     const t = setInterval(() => setS(step), 1200);
-    return () => clearInterval(t);
+    return () => { clearTimeout(first); clearInterval(t); };
   }, []);
 
   const lit = pin !== null ? pin : s.tag;

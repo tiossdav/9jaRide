@@ -1,5 +1,6 @@
 import { Logger, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { RateLimitGuard } from '../common/rate-limit';
 import { MessagesModule } from '../messages/messages.module';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
@@ -36,7 +37,9 @@ const otpSender: OtpSender = termii
     EmailVerificationService,
     TokensService,
     { provide: OTP_SENDER, useValue: otpSender },
+    // Order matters: sign-in is checked first (so the rate limit can count per person), then the ceiling on how often a route may be called.
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
   exports: [AuthService, TokensService, EmailVerificationService],
 })

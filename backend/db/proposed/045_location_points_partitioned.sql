@@ -7,7 +7,7 @@
 --
 -- Nothing in the application changes: the table keeps its name and columns, the primary key stays (driver_id, recorded_at),
 -- so INSERT ... ON CONFLICT (driver_id, recorded_at) and every SELECT work as before. An older app version works unchanged
--- against the new table, which is what makes an image rollback safe (expand step; the legacy copy is dropped by 041 later).
+-- against the new table, which is what makes an image rollback safe (expand step; the legacy copy is dropped by 046 later).
 
 -- ---------------------------------------------------------------- 1. move the old table out of the way
 ALTER TABLE driver_location_points RENAME TO driver_location_points_legacy;
@@ -147,4 +147,4 @@ BEGIN
   IF a <> b THEN RAISE EXCEPTION 'location points copy mismatch: % in the old table, % in the new one', a, b; END IF;
 END $$;
 -- Any error above rolls the whole migration back (the runner wraps each file in one transaction): the old table is untouched.
--- The legacy table stays until 044_drop_legacy_location_points.sql, applied only after a release has run cleanly on the new one.
+-- The legacy table stays until 046_drop_legacy_location_points.sql, applied only after a release has run cleanly on the new one.

@@ -1,8 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { LedgerService } from '../ledger/ledger.service';
 import { planPayoutPaid, planPayoutRequest, planPayoutReversal } from '../ledger/postings';
+import { namesAgree, payoutLimitMessage, payoutLimits } from './payout-checks';
 import {
   BankDestination,
   PAYOUT_MIN_KOBO,
@@ -54,7 +55,14 @@ export class PayoutsService {
     return this.ledger.withTransaction(async (client) => {
       const driver = await client.query(`SELECT 1 FROM users WHERE id = $1 AND role = 'driver'`, [driverId]);
       if (!driver.rowCount) throw new Error(`${driverId} is not a driver`);
+      // One request at a time per driver, so two taps at the same moment cannot both pass the ceilings below.
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`payout:${driverId}`]);
       await this.ledger.ensureWallet(client, driverId);
+
+      // A retry of a request that already went through is answered with that request, whatever the ceilings say now.
+      const known = await client.query(`SELECT id, driver_id, amount_kobo FROM payout_requests WHERE idempotency_key = $1`, [input.idempotencyKey]);
+      if (known.rowCount) return this.replay(known.rows[0], driverId, amountKobo);
+      await this.enforceLimits(client, driverId, amountKobo);
 
       const inserted = await client.query(
         `INSERT INTO payout_requests (driver_id, amount_kobo, bank_code, account_number, account_name, idempotency_key, requested_by)
@@ -63,11 +71,7 @@ export class PayoutsService {
       );
       if (!inserted.rowCount) {
         const existing = await client.query(`SELECT id, driver_id, amount_kobo FROM payout_requests WHERE idempotency_key = $1`, [input.idempotencyKey]);
-        const row = existing.rows[0];
-        if (row.driver_id !== driverId || Number(row.amount_kobo) !== amountKobo) {
-          throw new PayoutStateError('idempotency key was already used for a different payout');
-        }
-        return { id: row.id as string, duplicate: true };
+        return this.replay(existing.rows[0], driverId, amountKobo);
       }
       const id = inserted.rows[0].id as string;
       await this.ledger.post(client, {
@@ -78,6 +82,28 @@ export class PayoutsService {
       });
       return { id, duplicate: false };
     });
+  }
+
+  private replay(row: { id: string; driver_id: string; amount_kobo: string | number }, driverId: string, amountKobo: number): { id: string; duplicate: boolean } {
+    if (row.driver_id !== driverId || Number(row.amount_kobo) !== amountKobo) throw new PayoutStateError('idempotency key was already used for a different payout');
+    return { id: row.id, duplicate: true };
+  }
+
+  /**
+   * How many withdrawals a driver may have waiting, and how much they may ask for in a day (see payout-checks.ts). Without these, one stolen sign-in could fill the
+   * approvers' queue, or cut one large withdrawal into many small ones that are each easy to wave through. Called with the driver's requests held in turn.
+   */
+  private async enforceLimits(client: PoolClient, driverId: string, amountKobo: number): Promise<void> {
+    const limits = payoutLimits();
+    if (!limits.maxOpen && !limits.dailyKobo) return;
+    const { rows } = await client.query(
+      `SELECT count(*) FILTER (WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'PROCESSING'))::int AS open,
+              COALESCE(sum(amount_kobo) FILTER (WHERE status NOT IN ('REJECTED', 'FAILED') AND created_at > now() - interval '24 hours'), 0)::bigint AS asked
+         FROM payout_requests WHERE driver_id = $1`,
+      [driverId],
+    );
+    const message = payoutLimitMessage(limits, rows[0].open, Number(rows[0].asked), amountKobo);
+    if (message) throw new UnprocessableEntityException({ code: 'payout_limit', message });
   }
 
   /** Second approver. Re-approving is a no-op; approving your own request is refused here and again by the database. */
@@ -207,8 +233,11 @@ export class PayoutsService {
     });
   }
 
-  private static readonly COLUMNS = `id, driver_id, amount_kobo, bank_code, account_number, account_name, status,
-    requested_by, approved_by, approved_at, rejected_reason, failure_reason, created_at, settled_at`;
+  private static readonly FIELDS = ['id', 'driver_id', 'amount_kobo', 'bank_code', 'account_number', 'account_name', 'status',
+    'requested_by', 'approved_by', 'approved_at', 'rejected_reason', 'failure_reason', 'created_at', 'settled_at'];
+  private static readonly COLUMNS = PayoutsService.FIELDS.join(', ');
+  /** The same columns for a query that joins other tables (payout_requests is `p`). */
+  private static readonly COLUMNS_P = PayoutsService.FIELDS.map((f) => `p.${f}`).join(', ');
 
   private present(r: any) {
     return {
@@ -237,12 +266,29 @@ export class PayoutsService {
     return rows.map((r) => this.present(r));
   }
 
+  /**
+   * For the staff who approve. Beside each request, what an approver needs to spot a stolen sign-in: whose request it is, whether this driver has ever been paid
+   * to this account before, whether the name on the account looks like the driver's own, and how much the driver has asked for in the 24 hours up to this
+   * request (so one large withdrawal cut into small ones is seen as one). These inform the decision; they refuse nothing.
+   */
   async listByStatus(status?: string) {
     const { rows } = await this.pool.query(
-      `SELECT ${PayoutsService.COLUMNS} FROM payout_requests WHERE ($1::text IS NULL OR status = $1) ORDER BY created_at DESC LIMIT 200`,
+      `SELECT ${PayoutsService.COLUMNS_P}, u.full_name AS driver_name,
+              NOT EXISTS (SELECT 1 FROM payout_requests o WHERE o.driver_id = p.driver_id AND o.bank_code = p.bank_code AND o.account_number = p.account_number
+                             AND o.status = 'PAID' AND o.created_at < p.created_at) AS new_account,
+              COALESCE((SELECT sum(o.amount_kobo) FROM payout_requests o WHERE o.driver_id = p.driver_id AND o.status NOT IN ('REJECTED', 'FAILED')
+                           AND o.created_at > p.created_at - interval '24 hours' AND o.created_at <= p.created_at), 0)::bigint AS asked_24h
+         FROM payout_requests p JOIN users u ON u.id = p.driver_id
+        WHERE ($1::text IS NULL OR p.status = $1) ORDER BY p.created_at DESC LIMIT 200`,
       [status ?? null],
     );
-    return rows.map((r) => this.present(r));
+    return rows.map((r) => ({
+      ...this.present(r),
+      driverName: r.driver_name as string,
+      newAccount: r.new_account as boolean,
+      nameMatchesDriver: namesAgree(r.driver_name ?? '', r.account_name),
+      askedIn24hKobo: Number(r.asked_24h),
+    }));
   }
 
   /** Ask the provider what happened to a payout and apply it. Used by the webhook and by reconciliation. */

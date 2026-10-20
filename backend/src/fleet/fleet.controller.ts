@@ -79,7 +79,9 @@ export class FleetController {
   @Get('vehicles')
   async list(@CurrentUser() me: Principal, @Query() q: ListQuery) { return this.fleet.list(await this.fleet.scopeFor(me), q); }
 
-  @Get('drivers') @Roles('admin', 'business')
+  // Every approved driver's name and phone number, to choose who gets a vehicle. Only the administrator who gives vehicles out needs it: a business
+  // no longer assigns (see the assign route below), and must not be able to read out the platform's drivers.
+  @Get('drivers') @Roles('admin')
   drivers(@Query() q: SearchQuery) { return this.fleet.drivers(q.search); }
 
   @Get('owners')

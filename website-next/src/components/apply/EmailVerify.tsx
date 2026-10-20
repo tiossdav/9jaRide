@@ -21,11 +21,15 @@ export function EmailVerify({ email, verified, onVerified }: { email: string; ve
   const message = said && said.for === address ? said : null;
   const [wait, setWait] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sending = useRef(false);
 
-  // the server may already know an address is verified (a driver who comes back): asked once, when this appears
+  // the server may already know an address is verified (a driver who comes back): asked when this appears, unless the form already shows it as verified.
+  // The step can appear many times as the person goes back and forth; the answer is kept for a minute (lib/driverApi.ts), so that is not many requests.
   const report = useRef(onVerified);
   useEffect(() => { report.current = onVerified; });
+  const shownVerified = useRef(isVerified);
   useEffect(() => {
+    if (shownVerified.current) return;
     let live = true;
     void emailStatus().then((s) => { if (live && s.verifiedEmail) report.current(s.verifiedEmail); }).catch(() => undefined);
     return () => { live = false; };
@@ -41,6 +45,8 @@ export function EmailVerify({ email, verified, onVerified }: { email: string; ve
   }, []);
 
   async function send() {
+    if (sending.current) return; // a second tap while a code is on its way must not send a second one
+    sending.current = true;
     setBusy("send"); setMessage(null);
     try {
       const r = await sendEmailCode(address);
@@ -51,15 +57,17 @@ export function EmailVerify({ email, verified, onVerified }: { email: string; ve
     } catch (e) {
       if (e instanceof ApiError && e.code === "email_code_cooldown" && typeof e.body?.retryAfterSeconds === "number") countdown(e.body.retryAfterSeconds);
       setMessage({ for: address, tone: "bad", text: (e as Error).message || "We could not send the code. Please try again." });
-    } finally { setBusy(null); }
+    } finally { sending.current = false; setBusy(null); }
   }
 
   async function verify() {
+    if (sending.current) return; // one request at a time, whichever button or key started it
+    sending.current = true;
     setBusy("verify"); setMessage(null);
     try {
       const r = await verifyEmailCode(address, code.trim());
       onVerified(r.email);
-    } catch (e) { setMessage({ for: address, tone: "bad", text: (e as Error).message || "That code did not work. Please try again." }); } finally { setBusy(null); }
+    } catch (e) { setMessage({ for: address, tone: "bad", text: (e as Error).message || "That code did not work. Please try again." }); } finally { sending.current = false; setBusy(null); }
   }
 
   if (!emailOk(address)) return null;

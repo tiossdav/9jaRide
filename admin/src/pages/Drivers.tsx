@@ -13,6 +13,9 @@ interface Application { id: string; driverId: string; driverName: string; phone:
 
 const STATUS = [['', 'All'], ['active', 'Active'], ['suspended', 'Suspended']] as const;
 const APP_STATUS = [['SUBMITTED', 'Waiting for review'], ['CHANGES_REQUESTED', 'Changes requested'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']] as const;
+const APP_ORDER = [['oldest', 'Oldest first'], ['newest', 'Newest first']] as const;
+/** The server lists this many at a time (see the queue in backend admin/driver-applications.service.ts). */
+const APP_PAGE = 200;
 
 function Overview() {
   const nav = useNavigate();
@@ -58,10 +61,14 @@ function Overview() {
 function Onboarding() {
   const nav = useNavigate();
   const [status, setStatus] = useState<string>('SUBMITTED');
-  const { data, error, reload } = useLoad<Application[]>(`/admin/driver-applications?status=${status}`);
+  const [order, setOrder] = useState<(typeof APP_ORDER)[number][0]>('oldest');
+  const { data, error, reload } = useLoad<Application[]>(`/admin/driver-applications?status=${status}&order=${order}`);
   return (
     <>
-      <div style={{ margin: '0 0 14px' }}><Segmented options={APP_STATUS} value={status as 'SUBMITTED'} onChange={setStatus} /></div>
+      <div style={{ margin: '0 0 14px', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Segmented options={APP_STATUS} value={status as 'SUBMITTED'} onChange={setStatus} />
+        <Segmented options={APP_ORDER} value={order} onChange={setOrder} />
+      </div>
       {!data ? <Loading error={error} retry={reload} /> : (
         <div className="card" style={{ padding: 0 }}>
           {data.length === 0 ? <div className="empty">No applications here.</div> : (
@@ -76,6 +83,7 @@ function Onboarding() {
               ))}
             </tbody></table>
           )}
+          {data.length >= APP_PAGE && <div className="note" style={{ padding: '10px 14px' }}>Showing the {order === 'oldest' ? 'oldest' : 'newest'} {APP_PAGE}. There are more: switch the order above to see the other end.</div>}
         </div>
       )}
     </>

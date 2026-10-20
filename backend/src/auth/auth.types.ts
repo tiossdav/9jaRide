@@ -7,13 +7,20 @@ export interface Principal {
   id: string;
   kind: 'user' | 'staff';
   role: Role;
+  /** A team member still on the one-time password they were given: they may do nothing but choose their own (routes marked AllowWhilePasswordChange). */
+  mustChangePassword?: boolean;
+  /** When the access token was issued (ms). Tokens from before a "sign out everywhere" are refused. */
+  issuedMs?: number;
 }
 
 export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
+export const ALLOW_WHILE_PASSWORD_CHANGE = 'allowWhilePasswordChange';
 
 /** Opt a route OUT of authentication. Everything else requires a valid access token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+/** Lets a team member who has not yet chosen their own password use this route (to see who they are, and to choose it). Every other route refuses them. */
+export const AllowWhilePasswordChange = () => SetMetadata(ALLOW_WHILE_PASSWORD_CHANGE, true);
 /** Restrict a route (or a whole controller) to these roles. Without it, any signed-in caller may use the route. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
@@ -37,11 +44,12 @@ export const USER_REFRESH_SECONDS = Number(process.env.USER_REFRESH_SECONDS ?? 3
 export const STAFF_REFRESH_SECONDS = Number(process.env.STAFF_REFRESH_SECONDS ?? 12 * 3600);
 
 /**
- * TEMPORARY testing switch. While no SMS provider is connected, OTP_MODE is "test" (the default): every code is
- * 0000 and nothing is sent. Once a provider is wired into OTP_SENDER, set OTP_MODE=live and codes become random six
- * digits again; the sign-in and sign-up flow is the same either way. Read at call time so it can be flipped in tests.
+ * TEMPORARY testing switch. In test mode every code is 0000 and nothing is sent; in live mode codes are random six digits sent through the provider.
+ * Left unset it is "test" on a developer's machine and in the tests, but "live" on a live service (NODE_ENV=production): forgetting the setting there
+ * must never leave a fixed code that lets anyone in. Test mode on a live service has to be asked for in words, twice (see OtpService).
+ * Read at call time so it can be flipped in tests.
  */
-export const otpTestMode = () => (process.env.OTP_MODE ?? 'test') !== 'live';
+export const otpTestMode = () => (process.env.OTP_MODE ?? (process.env.NODE_ENV === 'production' ? 'live' : 'test')) !== 'live';
 export const TEST_OTP_CODE = '0000';
 export const otpCodeLength = () => (otpTestMode() ? TEST_OTP_CODE.length : 6);
 

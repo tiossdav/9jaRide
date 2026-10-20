@@ -4,13 +4,16 @@
 #   9jaride-deploy deploy vX.Y.Z [--with-migrations | --no-migrations] [--dry-run]
 #   9jaride-deploy rollback [vX.Y.Z]
 #   9jaride-deploy status
+#   9jaride-deploy grants        (only gives the application login its rights on the tables again: safe to repeat, changes no data)
 #
 # What "deploy" does, in order, stopping at the first thing that is wrong:
 #   1. only a tag vX.Y.Z that is on the main branch is accepted (so only reviewed, promoted code can go live);
 #   2. if the release changes the database (new files in backend/db/migrations) it refuses unless you say --with-migrations;
 #   3. a database backup is taken (BACKUP_CMD), and the deploy stops if the backup fails;
 #   4. the exact tagged code is built into an image named IMAGE_REPO:vX.Y.Z; the image that was running is kept as IMAGE_REPO:before-vX.Y.Z;
-#   5. migrations run (only with the flag), as the migrator database role;
+#   5. migrations run (only with the flag), as the migrator database role, and then the application login is given its rights on the tables
+#      (db/roles/03_app_grants.sql). Without that step a table a release adds would exist but the running API could not use it, and the health
+#      check would still pass;
 #   6. the API container is replaced; the new one must answer /health three times in a row within 90 seconds;
 #   7. if it does not, the previous image is put back by itself and the deploy ends with an error.
 # Everything is written to the deploy log. Settings are in a small file (see deploy.conf.example), never in this script.
@@ -109,6 +112,8 @@ cmd_deploy() {
     local url; url="$(grep -E "^$MIGRATE_URL_VAR=" "$ENV_FILE" | head -1 | cut -d= -f2-)"
     [ -n "$url" ] || die "$MIGRATE_URL_VAR is not set in $ENV_FILE"
     compose run --rm --no-deps -e "DATABASE_URL=$url" "$SERVICE" npm run migrate >>"$LOG" 2>&1 || die "the migrations failed; the old API is still running and was not touched"
+    log "giving the application login its rights on the tables"
+    compose run --rm --no-deps -e "DATABASE_URL=$url" "$SERVICE" npm run grants >>"$LOG" 2>&1 || die "applying the database permissions failed (the migrations are done); the old API is still running and was not touched. Fix the cause shown in the log, then run: 9jaride-deploy grants"
   fi
 
   log "switching the API to $version"
@@ -143,6 +148,17 @@ cmd_rollback() {
   else log "FAILED: $target did not become healthy"; exit 1; fi
 }
 
+# Gives the application login its rights on the tables, as the migrator role. Safe to repeat; changes no data. Use it after a release that added tables
+# without this step (an older version of this tool did not run it), or whenever the API logs "permission denied for table".
+cmd_grants() {
+  exec 9>"$APP_DIR/.deploy.lock"; flock -n 9 || die "another deploy is running"
+  local url; url="$(grep -E "^$MIGRATE_URL_VAR=" "$ENV_FILE" | head -1 | cut -d= -f2-)"
+  [ -n "$url" ] || die "$MIGRATE_URL_VAR is not set in $ENV_FILE"
+  log "applying the database permissions as the migrator role"
+  compose run --rm --no-deps -e "DATABASE_URL=$url" "$SERVICE" npm run grants >>"$LOG" 2>&1 || die "applying the permissions failed: see $LOG"
+  log "OK: the application login has the rights it needs"
+}
+
 cmd_status() {
   echo "deployed version : $(current_version)"
   echo "previous version : $(cat "$PREV_STATE" 2>/dev/null || echo none)"
@@ -155,5 +171,6 @@ case "${1:-}" in
   deploy) shift; cmd_deploy "$@" ;;
   rollback) shift; cmd_rollback "$@" ;;
   status) cmd_status ;;
-  *) echo "usage: $(basename "$0") deploy vX.Y.Z [--with-migrations|--no-migrations] | rollback [vX.Y.Z] | status   (add --dry-run to deploy to only check)" >&2; exit 2 ;;
+  grants) cmd_grants ;;
+  *) echo "usage: $(basename "$0") deploy vX.Y.Z [--with-migrations|--no-migrations] | rollback [vX.Y.Z] | status | grants   (add --dry-run to deploy to only check)" >&2; exit 2 ;;
 esac

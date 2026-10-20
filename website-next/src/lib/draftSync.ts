@@ -39,6 +39,11 @@ export interface SyncOptions {
   /** Fields that go to the server but never into this browser's storage. */
   offDevice: string[];
   onChange: (s: SyncState) => void;
+  /**
+   * The server refused a save because it does not know some of the uploaded pictures the form lists (the kinds are named). The form takes them off, which
+   * makes the next save carry the corrected list. Without this, a single unknown picture would make every later save fail the same way.
+   */
+  onMissingFiles?: (kinds: string[]) => void;
   /** Injected for tests. */
   api?: { get: typeof getDraft; put: typeof putDraft; del: typeof deleteDraft };
   store?: { read: typeof readLocal; write: typeof writeLocal; remove: typeof removeLocal };
@@ -245,6 +250,10 @@ export class DraftSync {
       this.set({ phase: "conflict" }); // the form notices through the state and asks pendingConflict()
       return;
     }
+    if (e instanceof ApiError && e.code === "draft_files_missing" && this.o.onMissingFiles) {
+      const kinds = Array.isArray(e.body?.kinds) ? (e.body.kinds as unknown[]).filter((k): k is string => typeof k === "string") : [];
+      if (kinds.length) { this.saveId = null; this.o.onMissingFiles(kinds); return; } // the corrected form triggers the next save by itself
+    }
     this.noteFailure(e);
     if (e instanceof ApiError && e.code === "session_ended") return;
     if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) return; // the server will never accept this content: retrying only repeats the refusal
@@ -276,11 +285,10 @@ export class DraftSync {
     if (this.rev !== this.syncedRev) { this.queueServer(0); }
   }
 
-  /** The application was sent: the draft has done its job. */
+  /** The application was sent: the draft has done its job. The server removed its own copy when the application arrived, so only this device's copy is cleared. */
   async finish() {
     this.stop();
     await this.store.remove(this.o.owner, this.o.form);
-    try { await this.api.del(); } catch { /* the server also removes it when the application arrives */ }
   }
 
   /** The driver chose to begin again. */

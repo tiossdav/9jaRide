@@ -57,6 +57,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    this.stopping = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     await this.listener?.end().catch(() => undefined);
   }
 
@@ -94,14 +96,44 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Follows ride status changes (announced by the database) and tells the rider. */
-  private async listen() {
+  private stopping = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Follows ride status changes (announced by the database) and tells the rider. A managed database restarts, drops idle links and sometimes refuses
+   * a connection for a minute, so this keeps trying to come back for as long as the service runs, with growing pauses (2 s, 4 s, ... up to a minute).
+   * It never throws: a failed attempt only schedules the next one. (It used to try once more after a lost connection and then give up for good, which
+   * silenced every rider notification until the API was restarted.)
+   */
+  private async listen(): Promise<void> {
+    if (this.stopping) return;
     const c = new Client({ connectionString: process.env.DATABASE_URL, keepAlive: true }); // keep-alive: managed databases and NAT drop idle links
-    c.on('error', (e) => { this.log.error(`push listener lost its connection: ${e}`); this.listener = null; setTimeout(() => this.listen().catch(() => undefined), 5_000); });
-    await c.connect();
-    await c.query('LISTEN ride_status');
+    let lost = false;
+    const lose = (why: unknown) => {
+      if (lost) return; // 'error' and 'end' can both report the same loss
+      lost = true;
+      if (this.listener === c) this.listener = null;
+      if (!this.stopping) this.log.error(`push listener lost its connection: ${why}`); // closing it on purpose when the service stops is not a loss
+      void c.end().catch(() => undefined);
+      this.scheduleReconnect();
+    };
+    c.on('error', lose);
+    c.on('end', () => lose('the connection ended'));
+    try {
+      await c.connect();
+      await c.query('LISTEN ride_status');
+    } catch (e) { lose(e); return; }
+    this.reconnectAttempts = 0;
     c.on('notification', (n) => { if (n.payload) this.onRideStatus(n.payload).catch((e) => this.log.error(`ride status push failed: ${e}`)); });
     this.listener = c;
+  }
+
+  private scheduleReconnect() {
+    if (this.stopping) return;
+    const wait = Math.min(60_000, 2_000 * 2 ** Math.min(this.reconnectAttempts++, 10)) * (0.75 + Math.random() * 0.5);
+    this.reconnectTimer = setTimeout(() => void this.listen(), wait);
+    this.reconnectTimer.unref?.(); // a pending retry never keeps the process alive
   }
 
   private async onRideStatus(payload: string) {

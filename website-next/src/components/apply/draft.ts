@@ -1,11 +1,15 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { remembered, startCheck } from "@/lib/availability";
 import { identifierAvailable } from "@/lib/driverApi";
 
 interface Upload { id: string; name: string }
 
-/** Everything typed so far. Kept in this browser tab (never on our servers) so a refresh does not lose it. Files are not kept, only the id of what was uploaded. */
+/**
+ * Everything typed so far. It is saved on this device and, a moment later, on our server (see lib/draftSync.ts), so a refresh, a closed tab or another
+ * device does not lose it. Files are never kept, only the id of what was uploaded: the picture itself is on the server, which checks the id belongs to this driver.
+ */
 export interface Draft {
   arrangement: string;
   dob: string; address: string; nin: string; lassdri: string; email: string;
@@ -68,22 +72,35 @@ export type Availability = "idle" | "checking" | "ok" | "taken";
 /**
  * Asks the server, after the person stops typing, whether a NIN, LASDRI or licence number is already registered to another driver.
  * "ok" once it is known to be free, "taken" if not. A failed check says nothing ("idle"): the server checks again on submit.
+ *
+ * The asking itself is in lib/availability.ts: an answer is remembered (coming back to a step does not ask again), the same question is never sent twice
+ * at once, and a question the person has moved past is called back. Here, an answer that arrives after the person has typed something else is ignored,
+ * so a slow reply for an older value can never replace the reply for the value now in the box.
  */
 export function useAvailability(kind: "nin" | "lassdri" | "drivers_licence", value: string, worthChecking: boolean): Availability {
   const key = `${kind}:${value}`;
-  // the last answer, and which value it was for: an answer for an older value is ignored, so nothing needs cancelling
+  // the last answer that came back, and which value it was for
   const [answer, setAnswer] = useState<{ key: string; free: boolean | null } | null>(null);
   const report = useContext(TakenContext);
 
-  useEffect(() => {
-    if (!worthChecking) return;
-    const timer = setTimeout(async () => {
-      try { setAnswer({ key, free: await identifierAvailable(kind, value) }); } catch { setAnswer({ key, free: null }); }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [key, kind, value, worthChecking]);
+  // what is already known about this exact number (from an earlier visit to this step, or an earlier answer that is still fresh)
+  const known = worthChecking ? remembered(kind, value) : undefined;
+  const mustAsk = worthChecking && known === undefined;
 
-  const state: Availability = !worthChecking ? "idle" : answer?.key !== key ? "checking" : answer.free === null ? "idle" : answer.free ? "ok" : "taken";
+  useEffect(() => {
+    if (!mustAsk) return; // not a complete number yet, or already known: nothing to ask
+    let live = true;
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      const check = startCheck(kind, value, identifierAvailable);
+      cancel = check.cancel;
+      void check.result.then((free) => { if (live) setAnswer({ key, free }); });
+    }, 500);
+    return () => { live = false; clearTimeout(timer); cancel(); };
+  }, [key, kind, value, mustAsk]);
+
+  const free = known !== undefined ? known : answer?.key === key ? answer.free : undefined;
+  const state: Availability = !worthChecking ? "idle" : free === undefined ? "checking" : free === null ? "idle" : free ? "ok" : "taken";
   useEffect(() => { report(kind, state === "taken"); return () => report(kind, false); }, [kind, state, report]);
   return state;
 }

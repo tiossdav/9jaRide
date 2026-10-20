@@ -3,10 +3,17 @@
 #   API          127.0.0.1:3101
 #   database and cache: reachable only by the API, inside Docker (no ports published at all)
 # Run from this folder:  docker compose --env-file .env up -d --build
+
+# Container logs rotate: without a limit, Docker keeps every line for ever and a busy API slowly fills the disk of a shared server.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   postgres:
     image: postgis/postgis:16-3.4
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: jaride
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -22,6 +29,7 @@ services:
     image: valkey/valkey:7.2
     restart: unless-stopped
     command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    logging: *logging
     volumes:
       - cache:/data
 
@@ -30,6 +38,14 @@ services:
       context: ../..
       dockerfile: deploy/hostinger/Dockerfile.api
     restart: unless-stopped
+    logging: *logging
+    # "unhealthy" in `docker ps` when the process stops answering (it does not restart anything by itself; the deploy tool and the uptime monitor do the watching)
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     depends_on:
       postgres: { condition: service_healthy }
       valkey: { condition: service_started }
@@ -48,8 +64,15 @@ services:
       WEBSITE_ORIGIN: ${WEBSITE_ORIGIN:-https://9jaridepro.com,https://www.9jaridepro.com}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD}
-      OTP_MODE: ${OTP_MODE:-test}
-      OTP_ALLOW_TEST_IN_PRODUCTION: ${OTP_ALLOW_TEST_IN_PRODUCTION:-true}
+      # Sign-in codes are real and random unless the .env says otherwise IN WORDS: "test" is the fixed code 0000, which lets anyone in as anyone,
+      # and a live service refuses to start with it unless OTP_ALLOW_TEST_IN_PRODUCTION is also set to true. Forgetting a setting must not open the door.
+      OTP_MODE: ${OTP_MODE:-live}
+      OTP_ALLOW_TEST_IN_PRODUCTION: ${OTP_ALLOW_TEST_IN_PRODUCTION:-false}
+      # who checks NINs: unset on a live service means staff confirm every NIN by hand (the admin portal's "accept NIN by hand"); "stub" accepts any 11 digits (test copies only)
+      NIN_PROVIDER: ${NIN_PROVIDER:-}
+      # withdrawals: how many a driver may have waiting at once (unset = 3, 0 = no limit), and the most one driver may ask for in 24 hours, in kobo (unset or 0 = no limit)
+      PAYOUT_MAX_OPEN: ${PAYOUT_MAX_OPEN:-}
+      PAYOUT_DAILY_LIMIT_KOBO: ${PAYOUT_DAILY_LIMIT_KOBO:-}
       # error alerts (Sentry): off when SENTRY_DSN is empty
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}

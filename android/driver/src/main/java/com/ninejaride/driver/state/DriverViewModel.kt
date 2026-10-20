@@ -729,6 +729,11 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     dialog = Dialog.Verifying
                 }
             } catch (e: ApiException) {
+                // The first send got through but its answer was lost, and this was the second: the application is with us, so show where it stands, not an error.
+                if (e.code == "application_pending") {
+                    val existing = runCatching { api.application() }.getOrNull()
+                    if (existing != null) { application = existing; clearDraft(); reset(Dest.ApplicationStatus); dialog = Dialog.Verifying; return@launch }
+                }
                 // a number the server refuses is marked on its own field, on the step that has it; everything else typed is kept
                 val field = e.field
                 val step = when (field) { "nin", "lassdri" -> 1; "plate" -> 3; "licenceNumber" -> 4; else -> null }

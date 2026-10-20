@@ -33,10 +33,10 @@ suite('business vehicles and the share taken from drivers', () => {
     const biz = (await h.http().post('/fleet/businesses').set(h.auth(admin.token)).send({ name, defaultDeductionBps: 2500 }).expect(200)).body.id as string;
     const email = `biz-${randomUUID()}@example.test`;
     const invite = await h.http().post('/admin/team').set(h.auth(admin.token)).send({ email, fullName: 'Fleet Manager', role: 'business', businessId: biz }).expect(200);
-    // the invited person signs in with the temporary password
-    const login = await h.http().post('/auth/staff/login').send({ email, password: invite.body.temporaryPassword }).expect(200);
-    expect(login.body.role).toBe('business');
-    return { admin, biz, business: { token: login.body.accessToken as string, email } };
+    // the invited person signs in with the temporary password, chooses their own, and signs in again
+    const login = await h.firstSignIn(email, invite.body.temporaryPassword);
+    expect(login.role).toBe('business');
+    return { admin, biz, business: { token: login.token, email } };
   }
 
   it('imports a CSV after a dry run that explains every problem line', async () => {
@@ -127,7 +127,9 @@ suite('business vehicles and the share taken from drivers', () => {
     await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204); // the driver is verified; no vehicle yet
 
     expect((await h.http().get('/fleet/vehicles').query({ available: 'true' }).set(h.auth(business.token)).expect(200)).body.items.map((v: { id: string }) => v.id)).toContain(id);
-    expect((await h.http().get('/fleet/drivers').query({ search: driver.phone }).set(h.auth(business.token)).expect(200)).body[0]).toMatchObject({ id: driver.id, hasVehicle: false });
+    // the list of approved drivers (names and phone numbers of people who are not the business's) is for the administrator who gives vehicles out, not for a business
+    await h.http().get('/fleet/drivers').query({ search: driver.phone }).set(h.auth(business.token)).expect(403);
+    expect((await h.http().get('/fleet/drivers').query({ search: driver.phone }).set(h.auth(admin.token)).expect(200)).body[0]).toMatchObject({ id: driver.id, hasVehicle: false });
     await assign({ deductionBps: 9500 }).expect(400); // more than 90%
     const done = (await assign({ deductionBps: 3000, targetKobo: 5_000_000 }).expect(200)).body;
     expect(done.assignmentId).toBeTruthy();
@@ -261,5 +263,28 @@ suite('business vehicles and the share taken from drivers', () => {
     await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 9500 }).expect(400);
     await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 50 }).expect(400);
     await h.http().put('/driver/vehicle-terms').set(h.auth((await h.login('driver')).token)).send({ deductionBps: 2000 }).expect(404); // no vehicle assigned
+  });
+
+  it('will not take over a plate that another driver registered as their own vehicle, and hands a business vehicle on from one driver to the next', async () => {
+    const { admin, business } = await world();
+    const support = await h.staff('support');
+    const shared = plate();
+    // the business lists its car first; later a driver sends the same plate as a car of their own and is approved
+    const listed = (await h.http().post('/fleet/vehicles').set(h.auth(business.token)).send({ plate: shared, makeModel: 'Toyota Corolla', colour: 'Silver', category: 'regular' }).expect(200)).body.id as string;
+    await h.http().post(`/fleet/vehicles/${listed}/status`).set(h.auth(business.token)).send({ status: 'verified' }).expect(204);
+    const owner = await h.login('driver', 'Own Car Driver');
+    const docs = await h.ownerDocs(owner.token);
+    const sent = await h.http().post('/driver/application').set(h.auth(owner.token)).send({ arrangement: 'own', vehicle: { category: 'regular', make: 'Toyota', colour: 'Silver', plate: shared }, agreement: h.agreement('own'), personal: h.personal(), documents: docs }).expect(200);
+    await h.http().post(`/admin/driver-applications/${sent.body.id}/approve`).set(h.auth(support.token)).send({}).expect(204);
+
+    const other = await h.login('driver', 'Other Driver');
+    const otherApp = await h.http().post('/driver/application').set(h.auth(other.token)).send({ arrangement: 'business_vehicle', vehicle: { category: 'regular' }, personal: h.personal(), documents: (await h.ownerDocs(other.token)).filter((d) => ['selfie', 'drivers_licence', 'lassdri'].includes(d.kind)) }).expect(200);
+    await h.http().post(`/admin/driver-applications/${otherApp.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
+
+    const refused = await h.http().post(`/fleet/vehicles/${listed}/assign`).set(h.auth(admin.token)).send({ driverId: other.id, deductionBps: 2000 }).expect(409);
+    expect(refused.body.code).toBe('plate_in_use');
+    // the driver who owns the car still has it, and nothing was changed for the other one
+    expect((await h.pool.query(`SELECT driver_id, active FROM vehicles WHERE plate = $1`, [shared])).rows).toEqual([{ driver_id: owner.id, active: true }]);
+    expect((await h.pool.query(`SELECT 1 FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL`, [other.id])).rowCount).toBe(0);
   });
 });
