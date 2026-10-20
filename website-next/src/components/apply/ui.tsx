@@ -68,6 +68,8 @@ interface FieldProps {
   readOnly?: boolean;
   /** Pressing Enter in this box does this instead of submitting the step (for a box with its own button, like the email code). */
   onEnter?: () => void;
+  /** Called when the person leaves the box. */
+  onBlur?: () => void;
   /** Why a disabled or read-only box cannot be edited. */
   why?: ReactNode;
 }
@@ -115,7 +117,7 @@ const CalendarIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 );
 
-export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, onEnter, why }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, onEnter, onBlur, why }: FieldProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const isDate = type === "date";
@@ -138,6 +140,7 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
         <div className="relative flex min-w-0 flex-1">
           <input
             ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength}
+            onBlur={onBlur}
             onKeyDown={onEnter ? (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } } : undefined}
             value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onClick={isDate ? openCalendar : undefined}
             onChange={(e) => {

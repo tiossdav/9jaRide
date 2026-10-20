@@ -9,6 +9,7 @@ export const VERIFY_MESSAGES = {
   unavailable: "We're unable to verify your information right now. Please try again later.",
   mismatch: "The information provided could not be verified. Please check your details or contact support for assistance.",
   manualReview: "Your information requires further verification. We'll notify you when the review is complete.",
+  licenceNotFound: "We could not find this driver's licence number in the official record. Check it and try again.",
   success: "Your information has been verified successfully.",
   correct: "Please review the information entered and make the necessary corrections.",
 } as const;

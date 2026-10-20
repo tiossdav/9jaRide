@@ -229,22 +229,16 @@ suite('sign-up with the temporary code', () => {
       const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await withNin(uniqueNin('000'))).expect(200);
       expect((await h.http().get(`/admin/driver-applications/${sub.body.id}`).set(h.auth(admin.token)).expect(200)).body).toMatchObject({ ninCheck: { status: 'pending' }, missingDocuments: [] });
 
-      // approval asks again; the service has answered by now
+      // the NIN is format-checked only now: a check still pending does not hold approval up, and approving does not ask the service again
       await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
-      expect((await h.pool.query(`SELECT nin_status FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0].nin_status).toBe('verified');
+      expect((await h.pool.query(`SELECT nin_status FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0].nin_status).toBe('pending');
     });
 
-    it('lets an admin accept a NIN by hand when the check cannot settle it', async () => {
+    it('does not hold approval up for the NIN: only the licence check decides, and accepting a NIN by hand is no longer needed', async () => {
       const driver = await h.login('driver');
       const admin = await h.staff('admin');
-      const support = await h.staff('support');
       const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await base(driver.token)).expect(200);
       await h.pool.query(`UPDATE driver_applications SET nin_status = 'failed', nin_reason = 'No match' WHERE id = $1`, [sub.body.id]);
-      await h.pool.query(`UPDATE driver_applications SET nin = '12345678999' WHERE id = $1`, [sub.body.id]); // the service will keep refusing this one
-      const refused = await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(409);
-      expect(refused.body.code).toBe('nin_not_verified');
-      await h.http().post(`/admin/driver-applications/${sub.body.id}/accept-nin`).set(h.auth(support.token)).send({ note: 'Checked the card in person' }).expect(403); // admin only
-      await h.http().post(`/admin/driver-applications/${sub.body.id}/accept-nin`).set(h.auth(admin.token)).send({ note: 'Checked the card in person' }).expect(204);
       await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(204);
     });
 

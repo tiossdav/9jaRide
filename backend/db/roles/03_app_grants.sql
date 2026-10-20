@@ -20,7 +20,7 @@ DECLARE
     ['application_drafts','SIUD'], ['driver_applications','SIU'], ['driver_identifiers','SID'], ['driver_location_points','SI'], ['driver_recording_consents','SIU'],
     ['email_verifications','SIU'], ['verified_emails','SIU'],
     ['exception_resolutions','SI'], ['fare_quotes','SI'], ['file_blobs','SI'], ['fleet_vehicle_images','SID'], ['fleet_vehicles','SIU'],
-    ['home_cards','SIUD'], ['ledger_accounts','SIU'], ['ledger_adjustments','SIU'], ['ledger_balances','S'], ['ledger_entries','SI'],
+    ['home_cards','SIUD'], ['identity_checks','SIU'], ['ledger_accounts','SIU'], ['ledger_adjustments','SIU'], ['ledger_balances','S'], ['ledger_entries','SI'],
     ['ledger_transactions','SI'], ['message_deliveries','SIU'], ['otp_challenges','SIU'], ['payment_intents','SIU'],
     ['payout_requests','SIU'], ['pricing_versions','SIUD'], ['promo_codes','SIU'], ['provider_events','SIU'], ['push_tokens','SIUD'],
     ['reconciliation_findings','SI'], ['reconciliation_runs','SIU'], ['ride_chat_reads','SIU'], ['ride_destination_changes','SI'],
