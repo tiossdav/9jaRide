@@ -19,6 +19,17 @@ function VehicleCamera({ label, ghost, busy, onPhoto }: { label: string; ghost?:
   );
 }
 
+/** The driver's licence can be photographed now or chosen from the phone's gallery or the computer's files. */
+function LicenceChoices({ have, busy, onFile }: { have: boolean; busy: boolean; onFile: (f: File) => void }) {
+  return (
+    <>
+      <CameraButton label={have ? "Retake" : "Take a photo"} kind={have ? "ghost" : "primary"} facing="environment" name="drivers_licence.jpg" busy={busy} onPhoto={onFile}
+        title="Take a photo of your licence" hint="Lay the licence flat in good light and fill the frame, so the number and your name can be read." />
+      <UploadButton label={have ? "Replace" : "Choose from files"} accept={IMAGES} onFile={onFile} busy={busy} kind="ghost" />
+    </>
+  );
+}
+
 interface Props extends StepProps {
   busyKind: string | null;
   /** Prepares and sends one picture (or PDF) as the document of this kind. */
@@ -42,8 +53,8 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, onUpload }: Pro
             <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} error={problems.licenceExpiry} />
           </div>
           {up.drivers_licence
-            ? <FileRow name={up.drivers_licence.name} action={<UploadButton label="Replace" accept={IMAGES} onFile={(f) => onUpload("drivers_licence", f)} busy={busyKind === "drivers_licence"} />} />
-            : <div className="flex flex-wrap items-center gap-3"><UploadButton label="Take or choose a photo" accept={IMAGES} onFile={(f) => onUpload("drivers_licence", f)} busy={busyKind === "drivers_licence"} kind="primary" />{err("drivers_licence")}</div>}
+            ? <div className="flex flex-col gap-2.5"><FileRow name={up.drivers_licence.name} action={null} /><div className="flex flex-wrap gap-2"><LicenceChoices have busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} /></div></div>
+            : <div className="flex flex-wrap items-center gap-3"><LicenceChoices have={false} busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} />{err("drivers_licence")}</div>}
         </DocCard>
       ) : null}
 
