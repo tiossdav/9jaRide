@@ -35,7 +35,8 @@ suite('admin essentials', () => {
       await ping().expect(409); // submitting is not approval
 
       const support = await h.staff('support');
-      const queue = await h.http().get('/admin/driver-applications').set(h.auth(support.token)).expect(200);
+      // newest first: the queue is worked oldest first and shows 200 at a time, and this database has had a great many applications put into it by earlier runs
+      const queue = await h.http().get('/admin/driver-applications?order=newest').set(h.auth(support.token)).expect(200);
       expect(queue.body.map((a: { id: string }) => a.id)).toContain(sub.body.id);
       const detail = await h.http().get(`/admin/driver-applications/${sub.body.id}`).set(h.auth(support.token)).expect(200);
       expect(detail.body).toMatchObject({ status: 'SUBMITTED', missingDocuments: [] });
@@ -48,13 +49,39 @@ suite('admin essentials', () => {
       expect(mine.body.status).toBe('APPROVED');
     });
 
+    it('lists the queue oldest first, and can start from the newest or page on, so a backlog never hides new sign-ups', async () => {
+      const support = await h.staff('support');
+      const submit = async () => {
+        const driver = await h.login('driver');
+        return (await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200)).body.id as string;
+      };
+      const older = await submit();
+      const newer = await submit();
+      const get = (query: string) => h.http().get(`/admin/driver-applications?${query}`).set(h.auth(support.token));
+      const ids = async (query: string) => (await get(query).expect(200)).body.map((a: { id: string }) => a.id) as string[];
+
+      expect(await ids('order=newest&limit=2')).toEqual([newer, older]); // the two just sent, the latest first
+      expect(await ids('order=newest&limit=1&offset=1')).toEqual([older]); // the next page
+      // by default the one who has waited longest is first, and the list stops at the limit asked for
+      const rows = (await get('limit=50').expect(200)).body as { submittedAt: string }[];
+      const times = rows.map((r) => Date.parse(r.submittedAt));
+      expect(rows.length).toBeLessThanOrEqual(50);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      // nonsense is refused, not guessed at
+      await get('order=sideways').expect(400);
+      await get('limit=0').expect(400);
+      await get('limit=501').expect(400);
+      await get('offset=-1').expect(400);
+    });
+
     it('will not approve with a missing or expired document, and says which', async () => {
       const driver = await h.login('driver');
       const support = await h.staff('support');
-      const docs = (await h.ownerDocs(driver.token))
-        .filter((d) => d.kind !== 'insurance') // insurance missing
-        .map((d) => (d.kind === 'drivers_licence' ? { ...d, expiresOn: inFuture(-5) } : d)); // licence expired
-      const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token, { documents: docs })).expect(200);
+      const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
+      // The server refuses an incomplete or already-expired application when it is sent (onboarding-checks.int.spec.ts), so these two things are made
+      // true afterwards, as time and a clerk's mistake would: a document gone from the file, and a licence that ran out while the application waited.
+      await h.pool.query(`DELETE FROM application_documents WHERE application_id = $1 AND kind = 'insurance'`, [sub.body.id]);
+      await h.pool.query(`UPDATE application_documents SET expires_on = current_date - 5 WHERE application_id = $1 AND kind = 'drivers_licence'`, [sub.body.id]);
       const res = await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(support.token)).expect(409);
       expect(res.body.code).toBe('documents_not_ready');
       expect(res.body.message).toContain('Insurance policy is missing');

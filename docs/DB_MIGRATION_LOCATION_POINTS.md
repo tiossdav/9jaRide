@@ -2,7 +2,9 @@
 
 Status: **drafted and rehearsed on a scratch database. Not applied to production, not in `backend/db/migrations/`** (the runner reads only that folder, so nothing can apply it by accident).
 
-Files in [backend/db/proposed/](../backend/db/proposed/): `043_location_points_partitioned.sql`, `043_location_points_partitioned.rollback.sql`, `044_drop_legacy_location_points.sql`, `location-retention.worker.ts.proposed`.
+Files in [backend/db/proposed/](../backend/db/proposed/): `046_location_points_partitioned.sql`, `046_location_points_partitioned.rollback.sql`, `047_drop_legacy_location_points.sql`, `location-retention.worker.ts.proposed`.
+
+Numbering: the drafts were first numbered 043 and 044; those numbers were then taken by real migrations (`043_application_drafts.sql`, `044_identity_checks.sql`, `045_upload_fingerprint.sql`), so the drafts are now **046** and **047**. Before applying, check `backend/db/migrations/` for the next free number and rename the files (and the two references inside them) if it has moved again. The runner applies files in name order and records each name, so a number that is already used, or a lower number added after a higher one has run, would be a mistake.
 
 ## 1. What exists today (inspected)
 
@@ -20,14 +22,15 @@ CREATE INDEX driver_location_points_received ON driver_location_points (received
 ```
 * Foreign key: `driver_id -> users(id)`. Nothing references this table. No triggers, no views.
 * **Nothing ever deletes from it** (searched all code and migrations). Live server: 134 rows today; growth is roughly one row per driver ping while on a trip.
-* Every use in the application (all four):
-  1. `rides/location.service.ts:122` — `INSERT ... ON CONFLICT (driver_id, recorded_at) DO NOTHING` (offline batches uploaded twice store once).
-  2. `rides/rides.service.ts:423` (`checkTripDistance`) — reads the points of one driver between the trip start and "now + 60 s" to compare claimed distance against the recorded route.
-  3. `rides/destination.service.ts:76` (`driverFix`) — latest point of one driver in the last `DRIVER_FIX_MAX_AGE_S` seconds.
-  4. Tests only: `destination.int.spec.ts`, `scheduled.int.spec.ts`.
+* Every use in the application (all five; function names, because line numbers drift):
+  1. `rides/location.service.ts` — `INSERT ... ON CONFLICT (driver_id, recorded_at) DO NOTHING` (offline batches uploaded twice store once).
+  2. `rides/rides.service.ts` `tripEvidence` — when a trip is finished, reads the points of one driver between the trip start and "now + 60 s", and the time of the last one received, to hold the distance the phone claims against the route it recorded ([rides/trip-limits.ts](../backend/src/rides/trip-limits.ts)).
+  3. `rides/rides.service.ts` `checkTripDistance` — the same window, after the trip is priced, to flag a claim well above the recorded route for staff.
+  4. `rides/destination.service.ts` `driverFix` — latest point of one driver in the last `DRIVER_FIX_MAX_AGE_S` seconds.
+  5. Tests only: `destination.int.spec.ts`, `scheduled.int.spec.ts`, `trip-completion.int.spec.ts`.
 * Consequence: every read is "recent points for one driver", so old months are never needed for normal operation. Old data matters only as evidence (disputed or flagged trips, safety incidents).
 
-## 2. The migration (040; 039 is now the driver arrangement texts)
+## 2. The migration (046)
 
 1. Rename the old table and its constraints/index to `*_legacy`.
 2. Create the new `driver_location_points` **partitioned by month on `recorded_at`**: identical columns, the same primary key `(driver_id, recorded_at)` (it contains the partition key, which Postgres requires), the same foreign key, the same `received_at` index (as a partitioned index), plus a `DEFAULT` partition so a point dated outside every month never makes a driver's upload fail.
@@ -35,12 +38,12 @@ CREATE INDEX driver_location_points_received ON driver_location_points (received
 4. Create two maintenance functions: `ensure_location_partitions(months_ahead)` and `retire_location_partitions(keep_days)`. Both are `SECURITY DEFINER` with a pinned `search_path` and `EXECUTE` revoked from PUBLIC, so the application role can call them without ever holding CREATE or DROP rights (see [DB_ROLES.md](DB_ROLES.md)).
 5. Create partitions from the oldest existing month to three months ahead.
 6. Copy every row, then assert `count(new) = count(legacy)`; any mismatch raises and the runner's single transaction rolls everything back, leaving the old table untouched.
-7. The legacy table is **kept** until `044_drop_legacy_location_points.sql`, applied later, after a release has run cleanly.
+7. The legacy table is **kept** until `047_drop_legacy_location_points.sql`, applied later, after a release has run cleanly.
 
 ### What is preserved
 * **Data:** all rows copied with `received_at`; rehearsal compared the new table to the legacy table with `EXCEPT` in both counts: 140 rows in, 140 out, 0 differing.
 * **Primary key, foreign key, index:** recreated with the same definitions (names changed only on the legacy table, which keeps the old names with a `_legacy_` prefix).
-* **Application compatibility:** same table name and columns; `ON CONFLICT (driver_id, recorded_at) DO NOTHING` still works (the conflict target is a unique index containing the partition key); all SELECTs unchanged. No code change is needed for 040 to work. Rehearsal: re-inserting existing points was ignored; a point dated 2031 went to the default partition without error.
+* **Application compatibility:** same table name and columns; `ON CONFLICT (driver_id, recorded_at) DO NOTHING` still works (the conflict target is a unique index containing the partition key); all SELECTs unchanged. No code change is needed for 046 to work. Rehearsal: re-inserting existing points was ignored; a point dated 2031 went to the default partition without error.
 * **Privileges:** a new table has no grants for the app role; `03_app_grants.sql` grants SELECT and INSERT on the parent only (partitions inherit access through the parent).
 
 ## 3. Retention: 90 days as the starting value, pending review
@@ -69,21 +72,21 @@ Not yet covered, and what to decide:
 | Dropping data by mistake | The function only drops partitions whose name matches the monthly pattern and whose upper bound is older than `keep_days` (minimum 30); the default partition is never dropped. Take a backup first; the first real retire run should be done by hand and checked. |
 | Partitioned tables change plans | Every query filters on `driver_id` and `recorded_at`, so partition pruning applies. Tables are small; re-check with `EXPLAIN` after migration on the real data. |
 | Monthly boundaries are in UTC | Documented in the functions. Lagos is UTC+1, so a point recorded at 00:30 local on the 1st lands in the previous UTC month. Harmless for retention. |
-| `FK -> users` on a partitioned table | Supported by PostgreSQL 12+; server is PostgreSQL 16. Rehearsed. |
-| Disk: legacy table doubles the data until 041 | Negligible now (160 kB in dev). |
+| `FK -> users` on a partitioned table | Supported by PostgreSQL 12+. The rehearsal ran on PostgreSQL 16; production (Neon) and CI now run **18**, so repeat the rehearsal on a copy of the Neon database (or a branch) before applying. |
+| Disk: legacy table doubles the data until 047 | Negligible now (160 kB in dev). |
 
 ## 6. Rollback
 
-* **Before 040 commits:** automatic. Any error rolls back the transaction.
-* **After 040, before 041:** run `043_location_points_partitioned.rollback.sql` as the migrator. It copies rows recorded since the migration back into the legacy table (`ON CONFLICT DO NOTHING`), drops the partitioned table and functions, renames the legacy table, its constraints and its index back, and removes the migration record. `trip_trail_archive` is left in place on purpose (evidence). Rehearsed: 142 rows (140 original + 2 new) were back in the original table with the original index names, and 040 re-applied cleanly afterwards.
-* **Application rollback:** an older application image works unchanged against the new table because the name, columns and key are the same. This is the point of doing 040 and 041 as separate steps (expand, then contract): the code never has to be rolled back because of 040.
-* **After 041:** the legacy table is gone; rollback means restoring from backup. Apply 041 only after at least one release cycle and a verified backup.
+* **Before 046 commits:** automatic. Any error rolls back the transaction.
+* **After 046, before 047:** run `046_location_points_partitioned.rollback.sql` as the migrator. It copies rows recorded since the migration back into the legacy table (`ON CONFLICT DO NOTHING`), drops the partitioned table and functions, renames the legacy table, its constraints and its index back, and removes the migration record. `trip_trail_archive` is left in place on purpose (evidence). Rehearsed: 142 rows (140 original + 2 new) were back in the original table with the original index names, and the migration re-applied cleanly afterwards.
+* **Application rollback:** an older application image works unchanged against the new table because the name, columns and key are the same. This is the point of doing 046 and 047 as separate steps (expand, then contract): the code never has to be rolled back because of 046.
+* **After 047:** the legacy table is gone; rollback means restoring from backup. Apply 047 only after at least one release cycle and a verified backup.
 
 ## 7. Procedure when you approve
 
 1. Decide the retention period and the hold rule (section 3, 4); update the privacy text.
 2. Back up (see [BACKUPS.md](BACKUPS.md)) and record the row count.
-3. Rehearse on a restored copy (the restore drill gives you one): apply 040, run the integration suite, run `retire_location_partitions(90)` by hand.
-4. Copy `043_*.sql` to `backend/db/migrations/` (the file is already written for the runner), add the worker, and deploy in a quiet period.
+3. Rehearse on a restored copy (the restore drill gives you one) that runs the same PostgreSQL version as production: apply 046, run the integration suite, run `retire_location_partitions(90)` by hand.
+4. Copy `046_*.sql` to `backend/db/migrations/` (the file is already written for the runner; use the next free number if it has moved), add the worker, and deploy in a quiet period.
 5. Watch: application logs, `driver_location_points_default` empty, location uploads succeeding.
-6. After a clean release: apply `041`.
+6. After a clean release: apply `047`.

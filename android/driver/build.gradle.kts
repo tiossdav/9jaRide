@@ -16,8 +16,9 @@ android {
         applicationId = "com.naijaridepro.driver"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Every release uploaded to a store needs a higher versionCode than the one before it: give it with -PversionCode=N (and -PversionName=x.y.z).
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
 
         // Where the API lives. 10.0.2.2 is the host machine as seen from the Android emulator.
         // Demo mode (default): every screen runs on built-in sample data, no server needed.
@@ -29,11 +30,26 @@ android {
         buildConfigField("boolean", "DEMO_MODE", demoMode)
     }
 
+    // A release build is signed with the company's own key when it is given (the environment, or -P properties; never a file in the repository).
+    // Without one it is left unsigned, so a debug key can never end up on a build that goes out by mistake.
+    val keystorePath = System.getenv("RELEASE_KEYSTORE") ?: (project.findProperty("releaseKeystore") as String?)
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: (project.findProperty("releaseKeystorePassword") as String?)
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: (project.findProperty("releaseKeyAlias") as String?)
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: (project.findProperty("releaseKeyPassword") as String?)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -52,4 +68,15 @@ android {
 dependencies {
     implementation(project(":core"))
     testImplementation("junit:junit:4.13.2")
+}
+
+// A release build must never be the sample-data demo (the default for a plain build), nor point at the emulator or a plain-HTTP address: either the demo
+// would be what goes out, or the app could not reach the server. Debug builds are not affected.
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        val demo = (project.findProperty("demoMode") as String?) ?: "true"
+        val base = (project.findProperty("apiBase") as String?) ?: "http://10.0.2.2:3000"
+        check(demo == "false") { "A release build needs -PdemoMode=false: without it the app is the sample-data demo." }
+        check(base.startsWith("https://")) { "A release build needs -PapiBase=https://your-api-address (it was '$base')." }
+    }
 }

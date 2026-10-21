@@ -1,8 +1,9 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'crypto';
+import Redis from 'ioredis';
 import * as jwt from 'jsonwebtoken';
 import { Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import { PG_POOL, REDIS } from '../common/infra.module';
 import {
   ACCESS_TOKEN_SECONDS,
   Principal,
@@ -19,11 +20,17 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** A refresh token presented again this soon after its first use is the same phone retrying, not a thief. */
 const REFRESH_REUSE_GRACE_SECONDS = Number(process.env.REFRESH_REUSE_GRACE_SECONDS ?? 30);
 
+/**
+ * "Signed out everywhere" is also remembered here, for as long as an access token can live: every access token issued at or before this moment is
+ * refused. Without it a signed-out (or deactivated, or demoted) person would keep working until their last access token ran out, up to 15 minutes.
+ */
+export const revokedKey = (kind: 'user' | 'staff', id: string) => `revoked-after:${kind}:${id}`;
+
 @Injectable()
 export class TokensService {
   private readonly secret: string;
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Optional() @Inject(REDIS) private readonly redis?: Redis) {
     const secret = process.env.JWT_SECRET;
     if (!secret || secret.length < 32) {
       // Refuse to start rather than sign tokens with a guessable key.
@@ -33,7 +40,9 @@ export class TokensService {
   }
 
   signAccess(p: Principal): string {
-    return jwt.sign({ kind: p.kind, role: p.role }, this.secret, {
+    // im: the moment of issue in milliseconds (the standard "iat" is whole seconds, too coarse to tell "before the sign-out" from "just after it").
+    // mcp: a new team member on a one-time password, who may do nothing but choose their own (see AuthGuard).
+    return jwt.sign({ kind: p.kind, role: p.role, im: Date.now(), ...(p.mustChangePassword ? { mcp: true } : {}) }, this.secret, {
       algorithm: 'HS256',
       subject: p.id,
       issuer: ISSUER,
@@ -47,7 +56,7 @@ export class TokensService {
       // The algorithm is pinned: a token claiming "none" or another algorithm is rejected.
       const c = jwt.verify(token, this.secret, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE }) as jwt.JwtPayload;
       if (c.purpose || !c.sub || (c.kind !== 'user' && c.kind !== 'staff') || typeof c.role !== 'string') throw new Error('bad claims');
-      return { id: c.sub, kind: c.kind, role: c.role as Role };
+      return { id: c.sub, kind: c.kind, role: c.role as Role, mustChangePassword: c.mcp === true, issuedMs: typeof c.im === 'number' ? c.im : undefined };
     } catch {
       throw new UnauthorizedException('invalid or expired token');
     }
@@ -146,11 +155,13 @@ export class TokensService {
     );
   }
 
-  /** Sign out everywhere. */
+  /** Sign out everywhere: the refresh tokens end now, and so does every access token already issued (see revokedKey). */
   async revokeAll(kind: 'user' | 'staff', id: string): Promise<void> {
     await this.pool.query(
       `UPDATE auth_sessions SET revoked_at = now() WHERE subject_kind = $1 AND subject_id = $2 AND revoked_at IS NULL`,
       [kind, id],
     );
+    // if the cache is down the access tokens simply run out on their own, as before
+    await this.redis?.set(revokedKey(kind, id), String(Date.now()), 'EX', ACCESS_TOKEN_SECONDS + 60).catch(() => undefined);
   }
 }

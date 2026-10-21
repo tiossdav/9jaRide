@@ -1,4 +1,5 @@
-import { ConflictException, HttpException, HttpStatus, Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 
@@ -28,12 +29,31 @@ export class DraftConflict extends ConflictException {
 
 @Injectable()
 export class ApplicationDraftsService {
+  private readonly log = new Logger(ApplicationDraftsService.name);
+
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
+  /** The saved copy, with any picture the server no longer has left off the list, so the form never shows a document as added that is not there. */
   async get(userId: string): Promise<DraftView | null> {
     const { rows } = await this.pool.query(
       `SELECT data, step, version, updated_at FROM application_drafts WHERE user_id = $1 AND form_key = $2 AND expires_at > now()`, [userId, FORM_KEY]);
-    return rows[0] ? view(rows[0]) : null;
+    if (!rows[0]) return null;
+    const draft = view(rows[0]);
+    const uploads = draft.data.uploads as Record<string, { id: string }> | undefined;
+    if (uploads && Object.keys(uploads).length) {
+      const known = await this.pool.query(`SELECT id FROM uploaded_files WHERE owner_id = $1 AND id = ANY($2::uuid[])`, [userId, [...new Set(Object.values(uploads).map((u) => u.id))]]);
+      const have = new Set(known.rows.map((r) => r.id as string));
+      draft.data = { ...draft.data, uploads: Object.fromEntries(Object.entries(uploads).filter(([, u]) => have.has(u.id))) };
+    }
+    return draft;
+  }
+
+  /** Copies nobody has touched for their whole life are removed (they hold identity numbers, so they are not kept for ever). A day of grace after expiry. */
+  @Cron('20 3 * * *')
+  async purgeExpired(): Promise<number> {
+    const res = await this.pool.query(`DELETE FROM application_drafts WHERE expires_at < now() - interval '1 day'`);
+    if (res.rowCount) this.log.log(`removed ${res.rowCount} expired application draft(s)`);
+    return res.rowCount ?? 0;
   }
 
   /**
@@ -52,8 +72,11 @@ export class ApplicationDraftsService {
     try {
       await client.query('BEGIN');
       // the row lock orders concurrent saves for one driver; the first save races on the primary key instead
-      const cur = (await client.query(
-        `SELECT data, step, version, updated_at, last_save_id FROM application_drafts WHERE user_id = $1 AND form_key = $2 FOR UPDATE`, [userId, FORM_KEY])).rows[0];
+      const found = (await client.query(
+        `SELECT data, step, version, updated_at, last_save_id, expires_at <= now() AS expired FROM application_drafts WHERE user_id = $1 AND form_key = $2 FOR UPDATE`, [userId, FORM_KEY])).rows[0];
+      // A copy that has expired counts as gone (reading it says so too): this save starts a new one, instead of meeting a ghost and reporting a conflict with it.
+      if (found?.expired) await client.query(`DELETE FROM application_drafts WHERE user_id = $1 AND form_key = $2`, [userId, FORM_KEY]);
+      const cur = found && !found.expired ? found : undefined;
       let out: DraftView;
       if (!cur) {
         if (base !== 0) throw new DraftConflict(emptyView()); // the draft this save was based on is gone (deleted or expired)
@@ -110,7 +133,12 @@ export class ApplicationDraftsService {
       const ids = [...new Set(Object.values(kept).map((f) => f.id))];
       if (ids.length) {
         const own = await this.pool.query(`SELECT id FROM uploaded_files WHERE owner_id = $1 AND id = ANY($2::uuid[])`, [userId, ids]);
-        if (own.rowCount !== ids.length) throw new UnprocessableEntityException('a file in the draft is not yours');
+        if (own.rowCount !== ids.length) {
+          // Say which pictures: the form takes exactly those off its list, and the next save goes through. A bare refusal would repeat for ever.
+          const have = new Set(own.rows.map((r) => r.id as string));
+          const kinds = Object.entries(kept).filter(([, f]) => !have.has(f.id)).map(([kind]) => kind);
+          throw new UnprocessableEntityException({ code: 'draft_files_missing', message: 'a picture in the saved form is not yours or no longer exists', kinds });
+        }
       }
       out.uploads = kept;
     }

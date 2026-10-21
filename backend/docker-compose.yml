@@ -1,4 +1,8 @@
-# Local dev only. Production uses Supabase Postgres and DigitalOcean Managed Valkey (spec: Technology stack).
+# Local development only. Production uses Neon (Postgres 18) for the database and a Valkey container on the server; CI runs the tests on Postgres 18 too
+# (postgis/postgis:18-3.6). This file still starts Postgres 16 on purpose: a data folder made by one major version cannot be opened by another, so
+# changing the tag here would stop an existing local database from starting. To run the tests on 18 beside it, without touching this one:
+#   docker run -d --name pg18 -e POSTGRES_USER=jaride -e POSTGRES_PASSWORD=jaride -e POSTGRES_DB=jaride -p 5433:5432 postgis/postgis:18-3.6
+#   TEST_DATABASE_URL=postgres://jaride:jaride@localhost:5433/jaride_test npm run test:int
 services:
   postgres:
     image: postgis/postgis:16-3.4

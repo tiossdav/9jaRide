@@ -1,5 +1,7 @@
 # Backups: design, setup, restore drill
 
+> **Superseded in the parts that matter (13 Oct 2026): the database, the uploaded files and the backup now live in Neon. Read [NEON.md](NEON.md) first.** The owner decided on Neon only, with no Backblaze B2 and no separate object storage. What is still true here: the thinking about what a backup must cover and the restore drill (section 6), the recovery objectives, and the secret-handling checklist. What is **not** going ahead: the Backblaze B2 account, bucket and keys (sections 3 and 4) and the off-site upload. The nightly dump of Neon that runs today is `ops/neon/nightly-dump.sh` (see NEON.md). Things this document says are not backed up (`.env`, the compose file, recordings) are covered in NEON.md section 1.
+
 Status: **prepared and tested against a scratch database; nothing is installed on the server yet.** Files: [ops/backup/backup.sh](../ops/backup/backup.sh), [ops/backup/restore-test.sh](../ops/backup/restore-test.sh), [ops/backup/backup.env.example](../ops/backup/backup.env.example).
 
 ## 1. What exists today (read-only check of the live server, 13 Oct 2026)

@@ -9,8 +9,17 @@ import { SelfApprovalError } from '../payments/payouts.service';
 
 export type AdjustmentKind = 'refund' | 'credit' | 'debit' | 'topup_correction';
 
+/**
+ * What the setting says, or ₦50,000 when it is missing or not a sensible number. A setting that is not a number must never switch the rule off: compared
+ * with "not a number", every amount counts as below the limit, and finance could approve any sum alone.
+ */
+export function adminThresholdKobo(raw: string | undefined): number {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 5_000_000;
+}
+
 /** Above this, the approver must be an admin, not just finance. Placeholder until finance sets a limit. */
-export const ADJUSTMENT_ADMIN_THRESHOLD_KOBO = Number(process.env.ADJUSTMENT_ADMIN_THRESHOLD_KOBO ?? 5_000_000); // ₦50,000
+export const ADJUSTMENT_ADMIN_THRESHOLD_KOBO = adminThresholdKobo(process.env.ADJUSTMENT_ADMIN_THRESHOLD_KOBO); // ₦50,000 unless set
 
 export interface AdjustmentRequest {
   kind: AdjustmentKind;

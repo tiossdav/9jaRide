@@ -8,12 +8,15 @@ Four kinds of test, from fastest to most realistic. Run the fast ones all the ti
 | **Component** | A screen piece behaves as a person would see it (the "are you sure" box, the change-password rules, the role-based menu) | `admin/src/*.test.tsx` (Testing Library), `android/core/src/androidTest` (Compose, needs a phone) | `cd admin && npm test` · `cd android && ./gradlew :core:connectedDebugAndroidTest` |
 | **Integration / API** | The real server, real Postgres and Valkey, real HTTP: sign-in, rides, money, approvals, permissions | `backend/src/*.int.spec.ts` | `cd backend && npm run test:int` |
 | **End-to-end** | A real browser drives the real admin portal against the real backend | `admin/e2e/*.spec.ts` (Playwright, uses your installed Chrome) | see below |
+| **Website** | The driver sign-up form's rules and plumbing (dates and ages, file checks, the shared licence-availability answer, saved progress) | `website-next/src/**/*.test.ts` (Vitest) | `cd website-next && npm test` |
 
 ## Before you run anything
 
 1. Postgres and Valkey/Redis are running (`docker compose up -d` in `backend/`), and `npm run migrate` has been run.
 2. `npm run test:int` uses its **own** database, `jaride_test` (and Redis database 1), created and migrated automatically the first time. Test people and test money therefore never reach the database you use by hand. Override with `TEST_DATABASE_URL` / `TEST_REDIS_URL`.
 3. The browser tests (below) create staff accounts in whichever database their backend uses. To keep your own database clean, start that backend with `DATABASE_URL=postgres://jaride:jaride@localhost:5432/jaride_test` and run `npm run e2e` with the same value.
+4. **Which Postgres.** Production (Neon) and the continuous-integration checks run **Postgres 18**; the local `docker compose` database is still 16, because a data folder made by one major version cannot be opened by another. Before a release that touches the database, run the integration suite on 18 as well, beside your own database and without touching it: `docker run -d --name pg18 -e POSTGRES_USER=jaride -e POSTGRES_PASSWORD=jaride -e POSTGRES_DB=jaride -p 5433:5432 postgis/postgis:18-3.6`, then `TEST_DATABASE_URL=postgres://jaride:jaride@localhost:5433/jaride_test npm run test:int` (remove it afterwards with `docker rm -f pg18`). Valkey database 1 is shared by every run, so run **one** integration run at a time.
+5. **What the test server switches off.** So that specs can repeat the same request from one address and finish trips in an instant with made-up numbers, the test server starts with the request rate limits off (`RATE_LIMIT=off`) and the trip-number limits off (`TRIP_METRIC_LIMITS=off`), and sign-in codes real (`OTP_MODE=live`). Each has its own spec that turns it on: `rate-limit.int.spec.ts` (`bootApp({ rateLimit: true })`), `trip-completion.int.spec.ts` (`bootApp({ tripLimits: true })`) and `auth/otp*.spec.ts`. Never set those two to `off` anywhere else.
 
 ## Everyday commands
 
@@ -24,6 +27,12 @@ npm run test:int           # whole API against the real database, one file at a 
 npm run test:int -- src/team.int.spec.ts      # a single file
 npm run test:cov           # unit tests with a coverage table
 npm run test:cov:all       # everything with coverage
+
+cd website-next
+npm test                   # the sign-up form's rules and plumbing (fast, no server)
+npm run typecheck          # TypeScript, including the tests
+npm run lint
+npm run build              # the static export that goes on the server
 
 cd admin
 npm test                   # unit and component tests (fast, no server)
@@ -51,6 +60,23 @@ The tests build the portal and serve it on port 4173 (like production would), so
 - Unit tests (`:core:testDebugUnitTest`) run on the computer.
 - Component tests (`:core:connectedDebugAndroidTest`) run on a connected phone or emulator. Unlock the phone first.
 - The full flow on a real phone is exercised by hand today: sign in, book, track, finish. See `android/README.md`.
+
+## What runs automatically (GitHub Actions, `.github/workflows/ci.yml`)
+
+On every pull request, and on every push to `develop`, with Node 22 and Postgres 18 (the versions production runs):
+
+| Job | What it checks |
+| --- | --- |
+| `backend` | builds (type-checks) the whole API, then the unit tests and the whole integration suite |
+| `backend-app-role` | the same integration suite, but the API connects as the restricted `jaride_app` login after the migrator role has migrated and granted, as production does, so a table the app is not allowed to use fails here |
+| `previous-release-compat` | the previous release's code still works against the new database schema (this is what makes a rollback safe) |
+| `migration-lint` | a migration may only add things, unless a person has written `-- contract: approved <reason>` in it |
+| `admin` | the admin portal builds and its own tests pass |
+| `website` | the website lints, type-checks, passes its tests and builds the static export |
+| `secrets-scan` | no key or password in the code |
+| `branch-flow` | pull requests follow develop, then staging, then main |
+
+Two things CI cannot do: compile the **iOS** apps (there is no Mac runner; the Swift code has only had its logic tested, see `ios/README.md`) or drive a **real** phone. Android builds are run by hand (`./gradlew :driver:compileDebugKotlin :rider:compileDebugKotlin`).
 
 ## Debugging
 
@@ -93,9 +119,9 @@ The starting fares are placeholders so a ride can be booked on day one. Change t
 
 ## The temporary sign-in code (0000)
 
-Until an SMS provider is connected, `OTP_MODE=test` (the default): every sign-in code is **0000**, nothing is sent, and the apps show "Testing mode: enter 0000". Testers can ask for codes as often as they like; wrong guesses are still limited to five per code.
+On your own machine, with no `OTP_MODE` set, the server starts in test mode: every sign-in code is **0000**, nothing is sent, and the apps show "Testing mode: enter 0000". Testers can ask for codes as often as they like; wrong guesses are still limited to five per code. **This default exists only when `NODE_ENV` is not `production`.** On a production start an unset `OTP_MODE` means **live**, so forgetting a setting can never open the service to a code everyone knows.
 
-Termii is already plugged into `OTP_SENDER` (see "Sign-in codes (Termii)" below): set `TERMII_API_KEY` and `OTP_MODE=live`. Codes become random six digits again, request limits return, and the apps adjust by themselves because the server tells them the code length. The sign-in and sign-up flow does not change. A production start refuses `OTP_MODE=test` unless `OTP_ALLOW_TEST_IN_PRODUCTION=true` is set on purpose.
+Termii is already plugged into `OTP_SENDER` (see "Sign-in codes (Termii)" below): set `TERMII_API_KEY` and `OTP_MODE=live`. Codes become random six digits again, request limits return, and the apps adjust by themselves because the server tells them the code length. The sign-in and sign-up flow does not change. A production start refuses `OTP_MODE=test` unless `OTP_ALLOW_TEST_IN_PRODUCTION=true` is set on purpose (the Render test copy sets both, in `render.yaml`; the Hostinger compose file defaults `OTP_ALLOW_TEST_IN_PRODUCTION` to `false`).
 
 ## Driver sign-up and vehicle arrangements
 
@@ -132,7 +158,7 @@ A bell and pop-ups at the top right on every page: new bookings, sign-ups, verif
 While online, the app watches for bookings even when it is behind another app. A booking rings loudly (looping, on the alarm volume) and opens over the lock screen. In "Before you go online" the app asks for: notifications, full-screen alerts, and Do Not Disturb access, so the ring is heard. Without a push service (Firebase) a phone that has fully closed the app cannot be reached; that needs Firebase set up later.
 
 ## Verifying a NIN
-No card photo is needed. The NIN is checked by a service (`NIN_PROVIDER`; today a stand-in that accepts any 11 digits: a number ending 999 fails, ending 000 stays "checking" for a minute). A failed NIN is refused at once with a message; a pending one settles by itself, or an admin can accept it by hand.
+No card photo is needed, and **the NIN is not looked up in any official record**: it is checked for its 11 digits and kept unique per driver, and the admin portal says "Format checked" beside it. It does not decide approval; the driver's licence does (see [docs/LICENCE_VERIFICATION.md](docs/LICENCE_VERIFICATION.md)). The code still asks a NIN verifier (`NIN_PROVIDER`) when an application is sent, so a real provider can be added later without a rewrite. The stand-in (`NIN_PROVIDER=stub`, and the default outside production) accepts any 11 digits: a number ending 999 fails, ending 000 stays "checking" for a minute. On a production start with no provider the stand-in is **not** used: the answer is always "pending" with a note that staff confirm it, so a number is never marked verified by a check that did not happen. (The Render test copy sets `NIN_PROVIDER=stub` so testers can try the other outcomes.) A failed NIN is refused at once with a message.
 
 ## Ratings and feedback
 After a trip, **riders rate drivers and drivers rate riders**: 1 to 5 stars, quick comments that change with the stars (5 stars: "Great service", "Smooth ride"...; 1 star: "Very poor service", "Safety concern"...; several can be picked), and an optional written comment. A thank-you shows once it is sent. Staff see it in **Insights, Ratings**: switch between riders rating drivers and drivers rating riders, the stars spread, which quick comments are picked most (with the average stars of those ratings), the lowest rated people, and the written comments.
@@ -222,5 +248,7 @@ To switch it on: Firebase console, Project settings, Service accounts, **Generat
 The website (`website-next`, page `/drive/apply/`) has the same step form as the driver app and saves into the SAME database through the same API: account with a text code, how you'll drive, about you (with the face photo), next of kin, vehicle, documents. A driver who comes back signs in (text or email code) and sees where the application stands. Contact is by email only; when the application is sent the driver gets an "application received" email (and an Inbox message in the app), once.
 - The website calls the API from the browser, so the API must allow its address: `WEBSITE_ORIGIN` (default in the compose file: https://9jaridepro.com and https://www.9jaridepro.com). For local testing set `WEBSITE_ORIGIN=http://localhost:3001`.
 - The form finds the API at `NEXT_PUBLIC_API_BASE` (default https://api.9jaridepro.com). Locally: `NEXT_PUBLIC_API_BASE=http://127.0.0.1:3010 node node_modules/next/dist/bin/next dev -p 3001` inside `website-next`.
-- Photos are shrunk in the browser to under the server's 8 MB limit; the front and back of the LASDRI card are joined into one picture (the server keeps one file per document). Insurance may also be a PDF.
+- Photos are shrunk in the browser to under the server's 8 MB limit; the front and back of the LASDRI card are joined into one picture (the server keeps one file per document). Insurance, vehicle papers and road-worthiness may also be a PDF; nothing else may. The server does not trust the file's name or the browser's label: it reads the first bytes of the file to see what it really is, reads the picture's size from its header (a tiny file that unpacks to a huge picture is refused), and refuses a file over 8 MB with a clear message. The same picture sent twice by the same person is stored once and gives back the same id (a double tap or a retry after a lost answer creates no second copy); one person can store at most 80 files / 200 MB.
+- A document that was uploaded is kept on the server, and the saved progress holds its id, not the file: after a refresh or on another device the form shows the document as done. If the server no longer has a saved file (it was cleaned up), the form drops that one document and asks for it again, and the rest of the progress stays. Saved progress that has expired is treated as gone and removed by a daily clean-up. See [docs/FORM_AUTOSAVE.md](docs/FORM_AUTOSAVE.md) and [docs/DRIVER_ONBOARDING.md](docs/DRIVER_ONBOARDING.md).
+- The website's rules are tested without a server: `cd website-next && npm test`.
 - The "application received" wording is a placeholder in `backend/src/messages/welcome.templates.ts` (or `DRIVER_APPLICATION_RECEIVED_TEMPLATE`). It needs a Termii email template like the welcome email (`TERMII_EMAIL_TEMPLATE_ID_DRIVER`).

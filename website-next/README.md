@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 9jaRide website
 
-## Getting Started
+The public site (9jaridepro.com) and the driver sign-up form (`/drive/apply/`). Next.js 16 as a **static export** (a folder of files, no server), Tailwind v4.
 
-First, run the development server:
+**It lives in this repository on purpose and is never excluded from git.** A change that has a web side and an app or API side (a new field in the driver application, for
+example) is one branch and one pull request, so the checks see all of it together and nothing is left behind on one side. The `website` job in
+`.github/workflows/ci.yml` lints, type-checks, tests and builds it on every pull request, beside the API, admin portal and app checks.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The sign-up form talks to the API at `NEXT_PUBLIC_API_BASE` (default `https://api.9jaridepro.com`). To try it against an API on your own machine:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+NEXT_PUBLIC_API_BASE=http://127.0.0.1:3010 npm run dev -- -p 3001     # and start the API with WEBSITE_ORIGIN=http://localhost:3001
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The development server runs every effect twice on purpose, so the network tab shows doubled requests that do not exist in the built site.
 
-## Learn More
+## Check it
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run lint
+npm run typecheck
+npm test           # the form's rules and plumbing, no server needed (src/**/*.test.ts)
+npm run build      # makes the "out" folder: what goes on the server
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Put it on the live server (still by hand)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+A merge does not publish the site. After a release, build it and copy `out/` to the server so the site and the API change together. Keep the previous copy first so you can
+put it back with one `mv`:
 
-## Deploy on Vercel
+```bash
+npm run build
+ssh -i ~/.ssh/hostinger root@SERVER_IP 'rm -rf /var/www/9jaride-site.old && cp -a /var/www/9jaride-site /var/www/9jaride-site.old'
+tar -czf - -C out . | ssh -i ~/.ssh/hostinger root@SERVER_IP 'rm -rf /var/www/9jaride-site/* && tar -xzf - -C /var/www/9jaride-site'
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The nginx file for the site is `deploy/hostinger/nginx-website.conf`. The security headers it includes are in `deploy/hostinger/nginx-security-headers.conf`
+(see `docs/WEB_SECURITY.md`).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## If the build fails on Windows
+
+* "swc binary is not a valid Win32 application": the download was cut short. Delete `node_modules/@next/swc-win32-x64-msvc`, then
+  `npm install @next/swc-win32-x64-msvc@16.4.0 --no-save`.
+* `EBUSY` while rebuilding: stop whatever is serving the `out` folder (for example `python -m http.server`) and build again.
+
+## Where things are
+
+* `src/app/drive/apply/` and `src/components/apply/`: the sign-up form and its steps. Rules the form and the server both apply: `src/lib/applyRules.ts`, `src/lib/uploadRules.ts`.
+* `src/lib/availability.ts`: the shared "is this number taken?" answer (one request per number, out-of-date replies ignored).
+* `src/lib/draftSync.ts`: saved progress (on the device and on the server). See `docs/FORM_AUTOSAVE.md`.
+* `src/lib/site.ts`: store links and contact details. The privacy and terms pages still carry highlighted TODO fields that need the company's legal text.

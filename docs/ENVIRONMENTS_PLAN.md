@@ -11,7 +11,7 @@ Status: **audit complete, plan proposed, nothing changed.** Written 15 Oct 2026 
 | **Production API** | Hostinger VPS 148.230.120.40, container `hostinger-api-1` (127.0.0.1:3101), behind nginx at `api.9jaridepro.com`. Valkey in a second container | `docker ps`, nginx sites |
 | Production database | **Neon**, one database `jaride` (EU Central). The old local Postgres container and its volume were deleted | server `.env` key names, Neon host |
 | Production admin portal | static files in `/var/www/9jaride-admin`, `admin.9jaridepro.com` | nginx |
-| Production website | static files in `/var/www/9jaride-site`, `9jaridepro.com` (not in git by decision) | nginx |
+| Production website | static files in `/var/www/9jaride-site`, `9jaridepro.com`. The source is `website-next/`, **in git** (owner's decision, 20 Oct 2026: never excluded, and changed together with the apps); the copy on the server is built and copied by hand | nginx |
 | How production is deployed | By hand: SSH, run `/opt/9jaride/update.sh`, which does `git fetch` and `git reset --hard` to the newest `main` on the server, rebuilds the admin portal, and rebuilds and restarts the API. **Nothing deploys production automatically from GitHub** | `update.sh` |
 | **Render** | A free-tier **test copy**: `ninejaride-api` (answers `/health`, woke after 75 s), `ninejaride-admin`, its own free Postgres and cache, described by `render.yaml`. It is a separate database from production | HTTP checks, `render.yaml` |
 | What triggers Render | `render.yaml` points at `main` and Render's default is auto-deploy on every push. **UNCONFIRMED** in the dashboard |  |

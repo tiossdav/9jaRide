@@ -136,8 +136,15 @@ export class AuthService {
       const { rows } = await this.pool.query(`SELECT role FROM users WHERE id = $1 AND status = 'active'`, [id]);
       return rows[0] ? { id, kind, role: rows[0].role } : null;
     }
-    const { rows } = await this.pool.query(`SELECT role FROM staff_users WHERE id = $1 AND active`, [id]);
-    return rows[0] ? { id, kind, role: rows[0].role } : null;
+    const { rows } = await this.pool.query(`SELECT role, must_change_password FROM staff_users WHERE id = $1 AND active`, [id]);
+    return rows[0] ? { id, kind, role: rows[0].role, mustChangePassword: rows[0].must_change_password === true } : null;
+  }
+
+  /** One line in the audit trail for a team member's own sign-in events. Never holds up or fails the sign-in; never records a password. */
+  private audit(staffId: string, path: string, status: number, ip: string | null): void {
+    void this.pool
+      .query(`INSERT INTO staff_audit_log (staff_id, method, path, params, status_code, ip) VALUES ($1, 'POST', $2, '{}', $3, $4)`, [staffId, path, status, ip])
+      .catch((e) => this.log.error(`audit write failed: ${e}`));
   }
 
   /** Who is signed in: the token's identity plus the name and phone the apps show. */
@@ -163,7 +170,7 @@ export class AuthService {
 
   // ------------------------------------------------------------------ staff
 
-  async staffLogin(rawEmail: string, password: string): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
+  async staffLogin(rawEmail: string, password: string, ip: string | null = null): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
     const email = rawEmail.trim().toLowerCase();
     const { rows } = await this.pool.query(
       `SELECT id, role, password_hash, active, must_change_password, locked_until > now() AS locked FROM staff_users WHERE email = $1`,
@@ -174,7 +181,7 @@ export class AuthService {
     const bad = () => new UnauthorizedException('wrong email or password');
 
     if (!staff) throw bad();
-    if (staff.locked) throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS);
+    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
     if (!ok || !staff.active) {
       await this.pool.query(
         `UPDATE staff_users
@@ -183,22 +190,26 @@ export class AuthService {
           WHERE id = $1`,
         [staff.id, LOGIN_LOCK.failures, LOGIN_LOCK.minutes],
       );
+      this.audit(staff.id, '/auth/staff/login', 401, ip);
       throw bad();
     }
     await this.pool.query(`UPDATE staff_users SET failed_logins = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, [staff.id]);
-    const tokens = await this.tokens.startSession({ id: staff.id, kind: 'staff', role: staff.role });
+    // a new team member's token says so, and the API then lets them do nothing but choose their own password (AuthGuard)
+    const tokens = await this.tokens.startSession({ id: staff.id, kind: 'staff', role: staff.role, mustChangePassword: staff.must_change_password === true });
+    this.audit(staff.id, '/auth/staff/login', 200, ip);
     return { tokens, role: staff.role, mustChangePassword: staff.must_change_password };
   }
 
   /** Staff change their own password. Every session is ended, so the caller signs in again with the new one. */
-  async changeStaffPassword(staffId: string, current: string, next: string): Promise<void> {
+  async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null): Promise<void> {
     if (next.length < 12) throw new BadRequestException('the new password must be at least 12 characters');
     if (next === current) throw new BadRequestException('the new password must be different from the current one');
     if (!/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) throw new BadRequestException('use letters and numbers in the new password');
     const { rows } = await this.pool.query(`SELECT password_hash FROM staff_users WHERE id = $1 AND active`, [staffId]);
-    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) throw new UnauthorizedException('the current password is wrong');
+    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip); throw new UnauthorizedException('the current password is wrong'); }
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
     await this.tokens.revokeAll('staff', staffId);
+    this.audit(staffId, '/auth/staff/change-password', 204, ip);
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {

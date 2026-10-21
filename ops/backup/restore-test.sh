@@ -44,7 +44,8 @@ AGE_DAYS=$(( ( $(date -u +%s) - $(date -u -d "${STAMP:0:4}-${STAMP:4:2}-${STAMP:
 # ---- 3. decrypt and restore the database into a disposable container
 echo "2. database"
 age -d -i "$AGE_IDENTITY" -o "$WORK/db.dump" "$WORK"/dl/db-*.dump.age && ok "database dump decrypts with your private key" || { bad "cannot decrypt (wrong key?)"; exit 1; }
-docker run -d --name "$NAME" -e POSTGRES_PASSWORD=restoretest --network none postgis/postgis:16-3.4 >/dev/null
+# The scratch server must be the same major version as the one that made the dump (production is on Neon, Postgres 18): an older pg_restore refuses a newer dump.
+docker run -d --name "$NAME" -e POSTGRES_PASSWORD=restoretest --network none "${RESTORE_IMAGE:-postgis/postgis:18-3.6}" >/dev/null
 for i in $(seq 1 60); do docker exec "$NAME" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$NAME" psql -U postgres -qc 'CREATE DATABASE restored' >/dev/null
 docker exec -i "$NAME" pg_restore -U postgres -d restored --no-owner --no-acl --exit-on-error < "$WORK/db.dump" 2> "$WORK/restore.err" \

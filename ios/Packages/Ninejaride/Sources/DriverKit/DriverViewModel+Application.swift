@@ -339,6 +339,11 @@ extension DriverViewModel {
                     self.dialog = .verifying
                 }
             } catch let e as ApiException {
+                // The first send got through but its answer was lost, and this was the second: the application is with us, so show where it stands, not an error.
+                if e.code == "application_pending", let existing = (try? await self.api.application()) ?? nil {
+                    self.application = existing; self.clearDraft(); self.reset(.applicationStatus); self.dialog = .verifying
+                    return
+                }
                 // a number the server refuses is marked on its own field, on the step that has it; everything else typed is kept
                 let step: Int?
                 switch e.field { case "nin", "lassdri": step = 1; case "plate": step = 3; case "licenceNumber": step = 4; default: step = nil }

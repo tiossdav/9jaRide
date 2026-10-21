@@ -32,7 +32,10 @@ export const readSessionCookie = (req: Request): string | undefined => {
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === SESSION_COOKIE) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === SESSION_COOKIE) {
+      const raw = part.slice(i + 1).trim();
+      try { return decodeURIComponent(raw); } catch { return undefined; } // a cookie that is not valid text is no cookie at all (a 401, not a crash)
+    }
   }
   return undefined;
 };

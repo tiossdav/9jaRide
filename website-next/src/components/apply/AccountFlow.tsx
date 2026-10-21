@@ -26,6 +26,9 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
   const [wait, setWait] = useState(0);
   const codeInput = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
+  // Proof that the code was accepted, kept while creating the account fails for a reason that passes (a bad connection): trying again then uses it,
+  // instead of the used-up code, so the person does not need (and we do not pay for) another text message.
+  const ticket = useRef<string | null>(null);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -45,6 +48,7 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
     inFlight.current = true; setBusy(true);
     try {
       const s = await requestCode(phone, channel, creating ? "signup" : "signin");
+      ticket.current = null;
       setSent(s); setCode(""); setWait(s.resendAfterSeconds); setMethod(channel);
     } catch (e) {
       const err = e as ApiError;
@@ -59,18 +63,30 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
     if (inFlight.current || !sent || value.length !== sent.codeLength) return;
     inFlight.current = true; setBusy(true); setError(null);
     try {
+      // the code was already accepted and only creating the account failed: finish that with the same proof
+      if (ticket.current && creating) { await registerDriver(ticket.current, name.trim()); ticket.current = null; onSignedIn(name.trim()); return; }
       const v = await verifyCode(phone, value);
       if (v.kind === "register") {
         if (!creating) { setSent(null); setCode(""); setMode("create"); setError("There is no driver account for this number yet. Add your name below to create one."); return; }
+        ticket.current = v.ticket;
         await registerDriver(v.ticket, name.trim());
+        ticket.current = null;
         onSignedIn(name.trim());
       } else if (v.role !== "driver") {
         sessionStore.clear(); setSent(null); setCode("");
         onWrongKind();
       } else onSignedIn(name.trim());
     } catch (e) {
+      const err = e as ApiError;
+      if (ticket.current && (err.isNetwork || err.status >= 500)) {
+        // the account was not created, but the code is still good: keep it on screen so "Verify and continue" can try again
+        setError(err.message || "We could not create your account. Please try again.");
+        return;
+      }
+      const expired = !!ticket.current && err.status === 401;
+      ticket.current = null;
       setCode("");
-      setError((e as ApiError).message || "That code did not work. Please try again.");
+      setError(expired ? "That code has expired. Ask for a new one." : err.message || "That code did not work. Please try again.");
     } finally { inFlight.current = false; setBusy(false); }
   }
 
@@ -80,7 +96,7 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
       <Card>
         <CardHead step={creating ? 1 : undefined} total={6} title={creating ? "Confirm your number" : "Enter your code"}
           intro={<>Enter the {n}-digit code we {sent.sentTo === "email" ? "emailed to" : "texted to"} <strong className="text-[#eaf5ee]">{sent.sentTo === "email" && sent.maskedEmail ? sent.maskedEmail : maskedPhone(phone)}</strong>.{" "}
-            <button type="button" className="font-bold text-neon-soft hover:text-neon" onClick={() => { setSent(null); setCode(""); setError(null); }}>Change number</button></>} />
+            <button type="button" className="font-bold text-neon-soft hover:text-neon" onClick={() => { ticket.current = null; setSent(null); setCode(""); setError(null); }}>Change number</button></>} />
         <div className="relative" onClick={() => codeInput.current?.focus()}>
           <div className="flex gap-2.5" aria-hidden="true">
             {Array.from({ length: n }, (_, i) => (

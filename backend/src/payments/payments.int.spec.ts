@@ -383,5 +383,68 @@ suite('payments and payouts (real Postgres)', () => {
       await expect(pool.query(`UPDATE payout_requests SET status = 'FAILED' WHERE id = $1`, [second.id])).rejects.toThrow(/cannot change/);
       await expect(pool.query(`UPDATE payout_requests SET amount_kobo = 1 WHERE id = $1`, [second.id])).rejects.toThrow(/immutable/);
     });
+
+    describe('safety for the person who approves (payout-checks.ts)', () => {
+      it('lets a driver have three withdrawals waiting and refuses a fourth, taking nothing for it', async () => {
+        const driver = await fundedDriver(5_000_000);
+        const key = randomUUID();
+        const first = await req(driver, 100_000, driver, key);
+        await req(driver, 100_000);
+        await req(driver, 100_000);
+        const refused = await req(driver, 100_000).catch((e) => e);
+        expect(refused.getStatus()).toBe(422);
+        expect(refused.getResponse()).toMatchObject({ code: 'payout_limit', message: expect.stringMatching(/already have 3 withdrawals waiting/) });
+        expect(await balance(driver)).toBe(5_000_000 - 300_000);
+        // a retry of a request that went through is still answered with it, and a place is free once one is refused by staff
+        expect(await req(driver, 100_000, driver, key)).toEqual({ id: first.id, duplicate: true });
+        await payouts.reject(first.id, randomUUID(), 'test');
+        await expect(req(driver, 100_000)).resolves.toMatchObject({ duplicate: false });
+      });
+
+      it('lets only one of several requests made at the same moment take the last place', async () => {
+        const driver = await fundedDriver(5_000_000);
+        await req(driver, 100_000);
+        await req(driver, 100_000);
+        const results = await Promise.allSettled([req(driver, 100_000), req(driver, 100_000), req(driver, 100_000)]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await balance(driver)).toBe(5_000_000 - 300_000);
+      });
+
+      it('holds a driver to a daily ceiling when one is set, and does not count what was refused', async () => {
+        process.env.PAYOUT_DAILY_LIMIT_KOBO = '1000000'; // ₦10,000 a day
+        try {
+          const driver = await fundedDriver(5_000_000);
+          const big = await req(driver, 600_000);
+          await expect(req(driver, 500_000)).rejects.toThrow(/up to ₦10,000 in a day.*₦4,000 more/);
+          await payouts.reject(big.id, randomUUID(), 'test');
+          await expect(req(driver, 500_000)).resolves.toMatchObject({ duplicate: false });
+        } finally {
+          delete process.env.PAYOUT_DAILY_LIMIT_KOBO;
+        }
+      });
+
+      it('shows the approver whether the account is new, whether its name fits the driver, and what was asked for in the day', async () => {
+        const phone = `+234${Math.floor(Math.random() * 1e10)}`;
+        const driverId: string = (await pool.query(`INSERT INTO users (phone, full_name, role) VALUES ($1, 'Chinedu Okafor', 'driver') RETURNING id`, [phone])).rows[0].id;
+        await ledger.withTransaction((c) => ledger.awardBonus(c, driverId, 5_000_000, `test-${randomUUID()}`));
+        const own: BankDestination = { bankCode: '058', accountNumber: '0123456789', accountName: 'OKAFOR CHINEDU EMMANUEL' };
+        const someoneElse: BankDestination = { bankCode: '044', accountNumber: '0987654321', accountName: 'ABC TRANSPORT SERVICES' };
+        const ask = (bank: BankDestination, amountKobo: number) => payouts.request({ driverId, amountKobo, bank, idempotencyKey: randomUUID(), requestedBy: driverId });
+
+        const first = await ask(own, 100_000);
+        await payouts.approve(first.id, randomUUID());
+        await payouts.sendApproved(50); // paid: this account is now known
+        const second = await ask(own, 100_000);
+        const third = await ask(someoneElse, 150_000);
+
+        const waiting = await payouts.listByStatus('PENDING_APPROVAL');
+        expect(waiting.find((p) => p.id === second.id)).toMatchObject({ driverName: 'Chinedu Okafor', newAccount: false, nameMatchesDriver: true, askedIn24hKobo: 200_000 });
+        expect(waiting.find((p) => p.id === third.id)).toMatchObject({ newAccount: true, nameMatchesDriver: false, askedIn24hKobo: 350_000 });
+        // the very first payout to an account is always new, and a driver's own list carries none of this
+        const paid = (await payouts.listByStatus('PAID')).find((p) => p.id === first.id);
+        expect(paid).toMatchObject({ newAccount: true });
+        expect((await payouts.listForDriver(driverId))[0]).not.toHaveProperty('newAccount');
+      });
+    });
   });
 });

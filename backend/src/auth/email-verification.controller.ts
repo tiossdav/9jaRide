@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { IsString, Length, MaxLength } from 'class-validator';
 import { Request } from 'express';
+import { RateLimit } from '../common/rate-limit';
 import { CurrentUser, Principal, Roles } from './auth.types';
 import { EmailVerificationService } from './email-verification.service';
 
@@ -25,13 +26,13 @@ export class EmailVerificationController {
   }
 
   /** Sends a code to the address. The answer never contains the code. */
-  @Post('code') @HttpCode(200)
+  @Post('code') @HttpCode(200) @RateLimit({ limit: 12, windowSeconds: 3600 })
   async code(@CurrentUser() me: Principal, @Body() dto: EmailDto, @Req() req: Request) {
     const r = await this.emails.request(me.id, dto.email, req.ip ?? null);
     return { sent: r.expiresInSeconds > 0, alreadyVerified: r.expiresInSeconds === 0, email: r.email, expiresInSeconds: r.expiresInSeconds, resendAfterSeconds: r.resendAfterSeconds, codeLength: r.codeLength, testMode: r.testMode };
   }
 
-  @Post('verify') @HttpCode(200)
+  @Post('verify') @HttpCode(200) @RateLimit({ limit: 40, windowSeconds: 3600 })
   async verify(@CurrentUser() me: Principal, @Body() dto: EmailCodeDto) {
     const r = await this.emails.verify(me.id, dto.email, dto.code);
     return { verified: true, email: r.email, verifiedAt: r.verifiedAt };

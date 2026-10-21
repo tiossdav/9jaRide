@@ -4,8 +4,9 @@ import {
   ArrayMaxSize, IsDefined, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested, IsBoolean, IsNumber,
 } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
-import { StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { IdempotencyKey } from '../common/idempotency-key';
+import { RateLimit } from '../common/rate-limit';
 import { AdjustmentsService } from './adjustments.service';
 import { ApplicationDraftsService } from '../application-drafts/application-drafts.service';
 import { DOCUMENT_KINDS, DocumentKind, DriverApplicationsService } from './driver-applications.service';
@@ -131,7 +132,8 @@ class IdentifierQuery {
 export class DriverApplicationController {
   constructor(private readonly applications: DriverApplicationsService, private readonly drafts: ApplicationDraftsService) {}
 
-  @Post() @HttpCode(200)
+  // A driver sends once, or again after staff ask for changes: a handful an hour is plenty. (The NIN look-up behind it may be charged.)
+  @Post() @HttpCode(200) @RateLimit({ limit: 10, windowSeconds: 3600 })
   async submit(@CurrentUser() me: Principal, @Body() dto: ApplicationDto) {
     const sent = await this.applications.submit(me.id, dto);
     await this.drafts.remove(me.id).catch(() => undefined); // the draft has done its job; failing to delete it must not undo a submitted application
@@ -160,6 +162,10 @@ export class DriverApplicationController {
 
 class ApplicationQuery {
   @IsOptional() @IsIn(['SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED']) status?: string;
+  /** The queue is worked oldest first, but a long backlog must never hide the newest sign-ups, so a caller can start from the other end or page on. */
+  @IsOptional() @IsIn(['oldest', 'newest']) order?: 'oldest' | 'newest';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500) limit?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000) offset?: number;
 }
 
 class ChangesDto {
@@ -183,10 +189,11 @@ export class AdminDriversController {
 
   @Get('driver-applications')
   queue(@Query() q: ApplicationQuery) {
-    return this.applications.queue(q.status);
+    return this.applications.queue(q.status, { order: q.order, limit: q.limit, offset: q.offset });
   }
 
-  @Get('driver-applications/:id')
+  // the whole application: NIN, LASDRI number, date of birth, home address, next of kin. Every look is written to the audit trail.
+  @AuditReads() @Get('driver-applications/:id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.applications.get(id);
   }

@@ -41,17 +41,25 @@ export function toIsoDate(v: string): string | null {
 function localIso(d: Date): string {
   return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-const todayIso = () => localIso(new Date());
+const todayIso = (now: Date = new Date()) => localIso(now);
 /** The earliest date that is still in the future: the least an expiry date may be. */
-export const tomorrowIso = () => { const d = new Date(); d.setDate(d.getDate() + 1); return localIso(d); };
+export const tomorrowIso = (now: Date = new Date()) => { const d = new Date(now); d.setDate(d.getDate() + 1); return localIso(d); };
+/** The same calendar day `years` years away (29 February becomes 28 February in a year that has none). */
+function shiftYears(now: Date, years: number): string {
+  const y = now.getFullYear() + years, m = now.getMonth(), day = now.getDate();
+  const shifted = new Date(y, m, day);
+  return shifted.getMonth() === m ? localIso(shifted) : localIso(new Date(y, m + 1, 0));
+}
 /** The latest date of birth of someone who is 18 today. */
-export const adultLimitIso = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 18); return localIso(d); };
-export const isAdult = (iso: string) => {
-  const d = new Date(iso + "T00:00:00Z");
-  const limit = new Date(); limit.setUTCFullYear(limit.getUTCFullYear() - 18);
-  return d <= limit && d.getUTCFullYear() >= 1900;
-};
-export const isFuture = (iso: string) => iso > todayIso();
+export const adultLimitIso = (now: Date = new Date()) => shiftYears(now, -18);
+/** At least 18 today, by the same calendar day the date box uses as its latest choice (both go by the person's own clock), and not before 1900. */
+export const isAdult = (iso: string, now: Date = new Date()) => iso >= "1900-01-01" && iso <= adultLimitIso(now);
+export const isFuture = (iso: string, now: Date = new Date()) => iso > todayIso(now);
+
+/** How far ahead an expiry date can believably be: a driver's licence lasts up to 10 years, a motor insurance policy up to 3. The server applies the same limits. */
+export const EXPIRY_YEARS = { drivers_licence: 10, insurance: 3 } as const;
+export const latestExpiryIso = (kind: keyof typeof EXPIRY_YEARS, now: Date = new Date()) => shiftYears(now, EXPIRY_YEARS[kind]);
+export const isTooFarAway = (iso: string, kind: keyof typeof EXPIRY_YEARS, now: Date = new Date()) => iso > latestExpiryIso(kind, now);
 
 /** The share of earnings that goes toward someone else's car: 1% to 90%, sent to the server in basis points. */
 export const shareOk = (v: string) => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= 1 && n <= 90; };

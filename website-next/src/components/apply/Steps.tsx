@@ -24,7 +24,7 @@ export function ArrangementStep({ d, set, problems, options }: Omit<StepProps, "
   );
 }
 
-export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & { photo: { preview: string | null; busy: boolean; pick: (f: File) => void } }) {
+export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & { photo: { preview: string | null; busy: boolean; pick: (f: File) => void; problem?: string | null } }) {
   const nin = useAvailability("nin", d.nin, /^\d{11}$/.test(d.nin));
   const las = useAvailability("lassdri", d.lassdri.trim().toUpperCase(), d.lassdri.trim().length >= 4);
   return (
@@ -38,7 +38,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="NIN (National Identification Number)" name="nin" inputMode="numeric" value={d.nin} onChange={(v) => set({ nin: onlyDigits(v, 11) })} placeholder="11 digits"
           error={problems.nin ?? (nin === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(nin)} okText="Available."
-          hint="We check this number for you. There is no card photo to upload." />
+          hint="Our team checks this number. There is no card photo to upload." />
         <Field label="LASDRI number" name="lassdri" value={d.lassdri} onChange={(v) => set({ lassdri: v.toUpperCase() })} placeholder="Your LASDRI card number"
           error={problems.lassdri ?? (las === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(las)} okText="Available. Not used by another driver." />
       </div>
@@ -62,7 +62,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
             </div>
           </div>
         </div>
-        <ErrorText>{problems.selfie}</ErrorText>
+        <ErrorText>{photo.problem ?? problems.selfie}</ErrorText>
       </div>
       <div className="flex items-center gap-3 rounded-[10px] border border-line bg-deep px-3.5 py-3 text-[13px] leading-[1.5] text-muted">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7cff80" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>

@@ -294,6 +294,7 @@ struct HelpScreen: View {
 /// What stops an account being deleted.
 struct DeleteAccountScreen: View {
     @Bindable var vm: DriverViewModel
+    @Environment(\.openURL) private var openURL
     var body: some View {
         let checks = vm.deleteBlockers
         let blocked = checks.contains { !$0.ok }
@@ -318,11 +319,12 @@ struct DeleteAccountScreen: View {
                                 if let a = c.action { Btn(a, height: 38, size: 13.5, fullWidth: false) { vm.push(.fundWallet) }.frame(minWidth: 84) }
                             }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                         }
-                        Txt("When you delete, we remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5, 500, color: C.muted)
+                        Txt("Our support team deletes your account once you ask, after confirming it is you. We then remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5, 500, color: C.muted)
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
                 VStack(spacing: 10) {
-                    Btn("Delete account", kind: .danger, enabled: !blocked) { vm.confirm(title: "Delete your account?", text: "This removes your account and cannot be undone.", label: "Yes, delete", danger: true) { vm.logout() } }
+                    // Nothing is removed by a button in the app: it writes to support, who confirm and delete (the same way the rider app does).
+                    Btn("Ask support to delete my account", kind: .danger, enabled: !blocked) { if let u = URL(string: "mailto:\(supportEmail)?subject=Delete%20my%20account") { openURL(u) } }
                     Btn("Back to profile", kind: .outline) { vm.pop() }
                 }.padding(20)
             }

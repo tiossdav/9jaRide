@@ -361,9 +361,10 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
       const mine = await http().get('/payouts').set(auth(driver.token)).expect(200);
       expect(mine.body.find((p: { id: string }) => p.id === made.body.id).status).toBe('APPROVED');
 
-      const audit = await pool.query(`SELECT path, status_code FROM staff_audit_log WHERE staff_id = $1`, [finance.id]);
+      // (the person's own sign-in is in the trail too, see staff-access.int.spec.ts; this is about what they did)
+      const audit = await pool.query(`SELECT path, status_code FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%'`, [finance.id]);
       expect(audit.rows).toEqual([{ path: '/admin/payouts/:id/approve', status_code: 200 }]);
-      const refused = await pool.query(`SELECT 1 FROM staff_audit_log WHERE staff_id = $1`, [support.id]);
+      const refused = await pool.query(`SELECT 1 FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%'`, [support.id]);
       expect(refused.rowCount).toBe(0); // a 403 stops before the handler, so there is nothing to audit
     });
 

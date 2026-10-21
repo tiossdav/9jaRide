@@ -258,10 +258,11 @@ suite('driver onboarding: email proof, vehicle agreements, LASDRI', () => {
       const d = await h.login('driver');
       const body: any = await application(d.token, 'driver@example.com');
       await send(d.token, { ...body, documents: [...body.documents, { kind: 'lassdri', fileId: await h.upload(d.token) }] }).then((r) => expect(r.status).toBe(400));
-      const sub = await send(d.token, { ...body, documents: body.documents.filter((x: { kind: string }) => x.kind !== 'insurance') }).expect(200);
-      const admin = await h.staff('admin');
-      const refused = await h.http().post(`/admin/driver-applications/${sub.body.id}/approve`).set(h.auth(admin.token)).send({}).expect(409);
-      expect(refused.body.message).toMatch(/Insurance policy is missing/);
+      // a missing document is refused when the application is sent, and the answer says which (the website and the apps show it as it is)
+      const short = await send(d.token, { ...body, documents: body.documents.filter((x: { kind: string }) => x.kind !== 'insurance') }).expect(400);
+      expect(short.body).toMatchObject({ code: 'documents_missing', field: 'documents', items: ['insurance'] });
+      expect(short.body.message).toMatch(/Insurance policy/);
+      await send(d.token, body).expect(200); // with everything it goes through
     });
   });
 });

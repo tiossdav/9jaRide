@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgis/postgis:16-3.4            # same major version and image family as production
+        image: postgis/postgis:18-3.6            # same major version as production (Neon runs Postgres 18); the local test database is the same image
         env: { POSTGRES_USER: jaride, POSTGRES_PASSWORD: jaride, POSTGRES_DB: jaride }
         ports: ['5432:5432']
         options: >-
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4                 # pin to a commit SHA when adopting
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
       - run: npm ci
       - run: npm run build                        # type-checks the whole backend
       - run: npm run test:unit
@@ -63,7 +63,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:18-3.6
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: jaride }
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
@@ -72,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
       - run: npm ci
       - name: Create roles, migrate as the migrator, grant, run the suite as the app role
         env:
@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:18-3.6
         env: { POSTGRES_USER: jaride, POSTGRES_PASSWORD: jaride, POSTGRES_DB: jaride }
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U jaride" --health-interval 5s --health-retries 12
@@ -107,7 +107,7 @@ jobs:
           git -C new worktree add ../old "$prev"
       - uses: actions/setup-node@v4
         if: env.SKIP != '1'
-        with: { node-version: 20 }
+        with: { node-version: 22 }
       - name: Old code, new schema
         if: env.SKIP != '1'
         run: |
@@ -132,8 +132,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm, cache-dependency-path: admin/package-lock.json }
-      - run: npm ci && npm run build
+        with: { node-version: 22, cache: npm, cache-dependency-path: admin/package-lock.json }
+      - run: npm ci
+      - run: npm run build                        # type-checks, then builds
+      - run: npm test                             # the portal's own tests
+
+  # The public website, including the driver sign-up form. It had no job of its own, so a broken page or a failing rule could reach the live site unseen.
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: { run: { working-directory: website-next } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: website-next/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test                             # the form's rules, checks and saving (src/**/*.test.ts)
+      - run: npm run build                        # the static export that is put on the server
 
   secrets-scan:
     runs-on: ubuntu-24.04

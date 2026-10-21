@@ -2,7 +2,8 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException 
 import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { CurrentUser, Principal, Public, Roles } from './auth.types';
+import { RateLimit } from '../common/rate-limit';
+import { AllowWhilePasswordChange, CurrentUser, Principal, Public, Roles } from './auth.types';
 import { clearSessionCookie, forWebsite, isWebsite, readSessionCookie } from './web-session';
 
 class RequestOtpDto {
@@ -48,27 +49,27 @@ class StaffLoginDto {
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  @Public() @Post('auth/otp/request') @HttpCode(200)
+  @Public() @Post('auth/otp/request') @HttpCode(200) @RateLimit({ limit: 40, windowSeconds: 600 })
   async requestOtp(@Body() dto: RequestOtpDto, @Req() req: Request) {
     const r = await this.auth.requestOtp(dto.phone, dto.channel ?? 'sms', req.ip ?? null, dto.purpose ?? 'signin');
     return { sent: true, sentTo: r.sentTo, maskedEmail: r.maskedEmail, expiresInSeconds: r.expiresInSeconds, resendAfterSeconds: r.resendAfterSeconds, codeLength: r.codeLength, testMode: r.testMode };
   }
 
-  @Public() @Post('auth/otp/verify') @HttpCode(200)
+  @Public() @Post('auth/otp/verify') @HttpCode(200) @RateLimit({ limit: 60, windowSeconds: 600 })
   async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.verifyOtp(dto.phone, dto.code);
     const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
     return isWebsite(req) ? forWebsite(res, body) : body;
   }
 
-  @Public() @Post('auth/register') @HttpCode(200)
+  @Public() @Post('auth/register') @HttpCode(200) @RateLimit({ limit: 30, windowSeconds: 600 })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName, email: dto.email });
     const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
     return isWebsite(req) ? forWebsite(res, body) : body;
   }
 
-  @Public() @Post('auth/refresh') @HttpCode(200)
+  @Public() @Post('auth/refresh') @HttpCode(200) @RateLimit({ limit: 120, windowSeconds: 60 })
   async refresh(@Body() dto: RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const website = isWebsite(req);
     const token = dto.refreshToken ?? (website ? readSessionCookie(req) : undefined);
@@ -95,18 +96,20 @@ export class AuthController {
     await this.auth.logoutEverywhere(me);
   }
 
-  @Public() @Post('auth/staff/login') @HttpCode(200)
-  async staffLogin(@Body() dto: StaffLoginDto) {
-    const r = await this.auth.staffLogin(dto.email, dto.password);
+  // A ceiling per address, on top of the lock on one account after five wrong passwords: one address cannot work through many accounts.
+  @Public() @Post('auth/staff/login') @HttpCode(200) @RateLimit({ limit: 15, windowSeconds: 600 })
+  async staffLogin(@Body() dto: StaffLoginDto, @Req() req: Request) {
+    const r = await this.auth.staffLogin(dto.email, dto.password, req.ip ?? null);
     return { ...r.tokens, role: r.role, mustChangePassword: r.mustChangePassword };
   }
 
-  @Roles('support', 'finance', 'admin') @Post('auth/staff/change-password') @HttpCode(204)
-  async changePassword(@CurrentUser() me: Principal, @Body() dto: ChangePasswordDto) {
-    await this.auth.changeStaffPassword(me.id, dto.currentPassword, dto.newPassword);
+  // A new team member (a business included) signs in with a one-time password and must choose their own before anything else: this route stays open to them.
+  @Roles('support', 'finance', 'admin', 'business') @AllowWhilePasswordChange() @Post('auth/staff/change-password') @HttpCode(204)
+  async changePassword(@CurrentUser() me: Principal, @Body() dto: ChangePasswordDto, @Req() req: Request) {
+    await this.auth.changeStaffPassword(me.id, dto.currentPassword, dto.newPassword, req.ip ?? null);
   }
 
-  @Get('me')
+  @AllowWhilePasswordChange() @Get('me')
   me(@CurrentUser() me: Principal) {
     return this.auth.profile(me);
   }

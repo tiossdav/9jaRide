@@ -57,6 +57,83 @@ One document, the **front of the card**, everywhere. The backend never had a "ba
 - Every date field (date of birth, licence expiry, insurance expiry) shows a calendar icon and opens the picker when the field or the icon is pressed (website `Field`, Android and iOS `DateField`).
 - The driver photo is taken with the camera only (website camera window, Android `TakePicture`, iOS camera): no gallery. The car photo is camera-only too; other documents may still come from the gallery.
 
+## What the server checks when the application is sent
+
+The website and the apps make the same checks beside the fields, so a mistake is caught early, but the server makes them itself
+(`DriverApplicationsService.submit`, `FilesService.save`): nothing relies on the sender being one of our apps. Every refusal is a 400 with a `code`, a plain
+`message` and, where it belongs to one field, a `field` the website and the apps use to take the driver back to it.
+
+| Rule | Answer when broken |
+|---|---|
+| An application of this driver is already waiting for review | 409 `application_pending`. Checked **first**, before anything that costs money; the website and both apps treat it as "the first send got through" and show where the application stands |
+| Date of birth is sent, is a real day (not before 1900) and the driver is 18 **today by the calendar in Lagos** | `invalid_dob`, `too_young`; `field: dob` |
+| Every document the chosen arrangement needs is there. A re-sent application replaces the whole set, so a partial one would silently drop documents | `documents_missing`; `items` lists the missing kinds |
+| Licence and insurance have an expiry date that is a real day, **after today in Lagos**, and no further ahead than a licence (10 years) or a policy (3 years) can run | `expiry_missing`, `invalid_expiry`, `expired_document`, `expiry_too_far`; `field: licenceExpiry` or `insuranceExpiry` |
+| Every file is the driver's own and exists | `file_not_yours` |
+| One picture is not used for two documents | `same_file_twice` |
+| Only the insurance policy (and the older vehicle papers and road-worthiness certificate) may be a PDF; every other document is a photo | `wrong_file_type` |
+| NIN, LASDRI number and licence number belong to one driver each (database primary key on kind and value) | 409 `duplicate_identifier`; `field` names it |
+
+Dates are counted in **Lagos time** on the server whatever time zone the machine is set to (`backend/src/common/dates.ts`). The website and the apps use the
+phone's or computer's own calendar for the same rules (`website-next/src/lib/applyRules.ts`), which is the same day for anyone in Nigeria.
+
+### Files (`POST /files`)
+
+- What a file is comes from its **first bytes** (JPEG, PNG, WebP or PDF), never from its name or the type the sender says. A picture whose header claims an
+  absurd size (more than 16,000 pixels on a side or 100 megapixels), or whose header cannot be read, is refused: a few bytes can describe a picture that
+  fills the memory of whoever opens it (the staff in the admin portal).
+- 8 MB at most. Over that, 413 `file_too_large` with the words "that file is too big (8 MB at most)".
+- **The same bytes from the same person are stored once** and give back the same id (SHA-256, `uploaded_files.sha256`, unique per owner): a double tap or a retry
+  after a lost answer cannot create a second file. A different person's identical file is their own copy.
+- A person has an allowance of 80 files and 200 MB in all (`UPLOAD_MAX_FILES`, `UPLOAD_MAX_BYTES_TOTAL`); past it, 429 `upload_limit`. A repeat of a file they
+  already have does not use the allowance.
+- 30 uploads in ten minutes per person (the general ceiling, see `docs/WEB_SECURITY.md`).
+- Replaced files stay in the database (the table is append-only on purpose); the allowance is what bounds them.
+
+### The NIN check
+
+- **The NIN is not looked up in any official record, and it does not decide approval.** It is checked for its 11 digits and kept unique per driver (the admin portal
+  says "Format checked"); the driver's licence is what is checked against the official record ([LICENCE_VERIFICATION.md](LICENCE_VERIFICATION.md)). The code still asks a
+  NIN verifier when an application is sent, so a real provider can be added later without a rewrite.
+- With no provider connected on a live service (`NODE_ENV=production`, `NIN_PROVIDER` unset) the answer is always **pending** with a note that staff confirm it, so the
+  record never says "verified" for a check that was not made. (Before this, a stand-in called every 11-digit number "verified".) The admin endpoint to accept a NIN by
+  hand still exists and records who did it and why, but nothing waits for it.
+- `NIN_PROVIDER=stub` selects the stand-in on purpose (the Render test copy sets it, so testers are not held up). Unset, it is also the stand-in on a developer's
+  machine and in the tests. Numbers ending 999 fail and 000 stay pending once, to try the other outcomes.
+- A settled answer (verified or failed) for exactly the same driver, number, birth date and name is reused for 15 minutes (`NinService.checkOnce`): a provider may
+  charge for each look-up, and a repeated send must not pay twice. "Pending" is never reused.
+- The forms say "Our team checks this number" (not "we check this number for you") until a provider is connected.
+
+### Numbers claimed by an application
+
+NIN, LASDRI number and licence number are claimed when the application is sent. **A rejected application gives its claims back**, so the person the numbers really
+belong to can apply with them; asking for changes keeps them (the same driver is still sorting out the same application). Staff cannot yet release a number by
+hand without rejecting; that would be a small admin action to add.
+
+### The spelling "lassdri"
+
+Everything a person reads says **LASDRI**. The double-s `lassdri` is an internal name: the database column `driver_applications.lassdri_number`, the document kind
+`lassdri` (two tables check it), the key in saved drafts (on the server, in browsers and on phones), the API field `personal.lassdri` and the identifier kind. It is
+also in the apps already installed. It was kept on purpose: renaming it needs a database change plus a release that accepts both spellings for as long as old
+apps and old drafts exist, for no benefit anyone can see. `DOCUMENT_LABELS` (backend) and `admin/src/ui.tsx` are where internal names become words.
+
+## Asking the server no more often than needed
+
+| Where | What stops a repeated request |
+|---|---|
+| Is this number taken? (website) | `lib/availability.ts`: an answer is kept for 5 minutes, the same question asked twice at once is sent once, a question the person has moved past is called back, a failure is "unknown" for 20 s and is not retried at once. Each number's answer is its own, so a slow reply for an older value can never replace the reply for the value now in the box (it used to leave the field on "Checking..." for ever) |
+| Is this number taken? (apps) | 0.6 s after the last key, the earlier question is cancelled; checked only when the field is edited |
+| Is this number taken? (server) | 30 a minute per driver, counted in the cache |
+| Uploads | one at a time, held by a flag outside the page's state; the same file chosen again for the same document does nothing; the server returns the same id for the same bytes |
+| Sending the application | one at a time; a second send meets 409 `application_pending` before any paid check; both apps and the website treat that as success |
+| Sign-in code | one request at a time; if the code was accepted but creating the account failed on a bad connection, the next try uses the same proof and does not need (or pay for) another text message |
+| Email status | kept for a minute and shared; not asked again when the form already shows the address as verified |
+| Loading the form after sign-in | the three requests are retried **each on its own** |
+| Saving progress | one request at a time, 1.5 s after the last change, nothing sent when nothing changed; the draft is removed by the server when the application arrives, so the page does not ask for that a second time |
+| API | every route has a ceiling per person or per address (`backend/src/common/rate-limit.ts`, `docs/WEB_SECURITY.md`) |
+
+In the development server (`next dev`) the page runs every effect twice on purpose, so the network tab shows doubled calls that do not exist in the live site.
+
 ## Limitations and decisions still open
 
 - No tiers or layers, no business revenue-share calculation, no fixed-amount-per-week repayment.
@@ -67,6 +144,10 @@ One document, the **front of the card**, everywhere. The backend never had a "ba
 
 ## Tests
 
+- `backend/src/onboarding-checks.int.spec.ts`: everything in "What the server checks" above, a repeated send, the NIN look-up not repeated, numbers given back on rejection.
+  `backend/src/uploads.int.spec.ts`: bytes not names, one copy of the same file, the size and allowance limits. `backend/src/application-drafts.int.spec.ts`: also the
+  pictures it does not know, expired copies, and the clean-up. Unit: `common/dates.spec.ts`, `files/image-info.spec.ts`, `nin/*.spec.ts`.
+- `website-next/src/**/*.test.ts` (`npm test`): the number-check cache and out-of-order replies, the file checks, dates in the person's own calendar, saving progress.
 - `backend/src/onboarding-verification.int.spec.ts` (17): code sent and never shown, wrong/expired/replayed/attempts/cooldown/limits, per-account and per-address binding, delivery failure, changed address, server-side enforcement, the three agreements, staff view and confirmation, resubmission, LASDRI.
 - Android: `driver/src/test/.../AgreementRulesTest.kt` (6). iOS: `DriverTests.swift` (updated and added, not run).
 - Website: the browser script exercised the form on a phone and a desktop viewport against a mocked API (113 checks).

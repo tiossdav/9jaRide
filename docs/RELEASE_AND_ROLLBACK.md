@@ -13,6 +13,12 @@ your PC  ->  develop  ->  staging  ->  main  ->  tag v1.2.0  ->  you run the dep
 Every arrow after "your PC" is a pull request. The only pull requests GitHub accepts into `staging` come from `develop`, and into `main` from `staging` (the
 `branch-flow` check fails otherwise).
 
+**The apps and the website travel together.** The website (`website-next/`) is part of this repository and is never excluded from git. A change that touches the
+apps, the API, the admin portal and the website (a new field in the driver application, for example) is **one branch and one pull request**, so the checks see all of it
+at once (the `website` job builds and tests the site beside the API, admin and app checks) and nothing is left behind on one side. What a merge does not do yet is
+put the website on the live server: the production copy is still built and copied by hand after the release (`website-next/README.md`, "Put it on the live server"),
+so that the site and the API change at the same time.
+
 ## Making a release (about 5 minutes)
 
 1. Try the change on staging (Render). It should work there first.
@@ -32,8 +38,30 @@ Every arrow after "your PC" is a pull request. The only pull requests GitHub acc
    ```
 
 What the deploy does, and stops at the first problem: accepts only a tag on `main`; refuses if the release changes the database and you did not say so; takes a
-database backup and stops if the backup fails; builds exactly that tag; replaces the API container; waits for `/health` to answer three times in a row within
+database backup and stops if the backup fails; builds exactly that tag; with `--with-migrations`, runs the migrations and then **gives the API's database login its
+rights on the tables** (see below); replaces the API container; waits for `/health` to answer three times in a row within
 90 seconds; **if it does not, puts the previous version back by itself** and ends with an error. About 20 to 60 seconds of the API restarting; the apps retry.
+
+### The API's database login and new tables
+
+The migrations run as the migrator role, which owns every table. The API runs as a different, restricted login (`jaride_app`), and a table the migrator creates is
+**not usable by it until it is granted**. The deploy tool does that by itself straight after the migrations (it runs `npm run grants`, which applies
+`backend/db/roles/03_app_grants.sql`). This matters because `/health` reads very little: a release can pass the health check while one feature, for example saving a
+driver's application, fails with `permission denied for table ...` the first time someone uses it.
+
+Two cases where you do it by hand, as the owner on the server (it is safe to repeat and changes no data):
+
+```
+sudo 9jaride-deploy grants
+```
+
+* a release that added tables was deployed **before** the tool did this step (an older copy of the tool, or `update.sh`), or
+* the API log shows `permission denied for table`.
+
+To check without changing anything, in the Neon SQL editor: `select has_table_privilege('jaride_app', 'public.application_drafts', 'INSERT');` must say `true`
+(use the name of any table the latest migration created).
+
+Copy the current `ops/deploy/9jaride-deploy.sh` to `/usr/local/sbin/9jaride-deploy` after pulling a release that changes it, as in "Installing it on the server".
 
 ## Taking a release back
 

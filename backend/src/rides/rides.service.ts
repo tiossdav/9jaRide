@@ -19,6 +19,7 @@ const TRAIL_FLAG_RATIO = Number(process.env.TRAIL_FLAG_RATIO ?? 1.3);
 const TRAIL_FLAG_MIN_EXCESS_M = Number(process.env.TRAIL_FLAG_MIN_EXCESS_M ?? 1000);
 import { FareService } from '../fare/fare.service';
 import { Measured } from '../fare/fare.calc';
+import { LimitedTrip, TripEvidence, limitTrip, tripLimitConfig } from './trip-limits';
 import { SettlementService } from '../fare/settlement.service';
 import { recordingNoticeForRider } from '../recordings/recordings.policy';
 import { LedgerService } from '../ledger/ledger.service';
@@ -283,23 +284,66 @@ export class RidesService {
   }
 
   /**
-   * Finish the trip and settle the money. The distance and time come from the driver app: there is no server-side
-   * trip tracking yet, so the quote range check (outside_quote_range) is the only guard against an inflated fare.
+   * Finish the trip and settle the money. The distance, time and waiting come from the driver's phone, so before the trip is priced they are held against what
+   * the server itself saw (when the trip started, how long it can have lasted, the GPS trail the phone sent): see trip-limits.ts. They are only ever lowered,
+   * only to a figure an honest trip cannot exceed, and anything lowered is flagged for staff with both numbers.
    */
-  async complete(driverId: string, rideId: string, measured: Measured) {
+  async complete(driverId: string, rideId: string, claimed: Measured) {
     const { rows } = await this.pool.query(`SELECT 1 FROM rides WHERE id = $1 AND driver_id = $2`, [rideId, driverId]);
     if (!rows[0]) throw new NotFoundException('ride not found');
-    const fare = await this.settlement.settleCompletedTrip(rideId, measured);
+    const limited = await this.holdAgainstEvidence(rideId, driverId, claimed);
+    const fare = await this.settlement.settleCompletedTrip(rideId, limited.measured);
     await this.tracking.finish(rideId).catch((e) => this.log.error(`could not close tracking for ${rideId}: ${e}`));
     const earnings = await this.driverEarnings(rideId, fare.totalKobo, fare.taxKobo);
     // Free the driver for matching again; their next ping puts them back on the map.
     await this.redis.del(keys.driverState(driverId), keys.driverRide(driverId));
     // The money is settled; a failure here must never undo or hide that, so it is logged, not thrown.
-    await this.checkTripDistance(rideId, driverId, measured.distanceM).catch((e) => this.log.error(`distance check failed for ${rideId}: ${e}`));
+    await this.checkTripDistance(rideId, driverId, claimed.distanceM, limited.materiallyLowered).catch((e) => this.log.error(`distance check failed for ${rideId}: ${e}`));
     // How the trip was paid, read back from the database after settling: "PAID" is only ever written by the ledger posting that moved the money,
     // so the app can show a wallet trip as Paid on the server's word, never on the rider's choice of Wallet.
     const paid = (await this.pool.query(`SELECT payment_method, payment_status FROM rides WHERE id = $1`, [rideId])).rows[0];
     return { ...fare, ...earnings, paymentMethod: paid.payment_method as string, paymentStatus: paid.payment_status as string };
+  }
+
+  /** The numbers the trip is priced on: the driver's claim, lowered where the server's own records say it cannot be true. Never stops a trip from completing. */
+  private async holdAgainstEvidence(rideId: string, driverId: string, claimed: Measured): Promise<LimitedTrip> {
+    const cfg = tripLimitConfig();
+    if (!cfg.enabled) return limitTrip(claimed, { elapsedS: null, trail: null }, cfg);
+    try {
+      const limited = limitTrip(claimed, await this.tripEvidence(rideId, driverId, cfg.trailMinPoints), cfg);
+      if (limited.reasons.length) this.log.warn(`ride ${rideId}: the driver's numbers were lowered: ${limited.reasons.join('; ')}`);
+      return limited;
+    } catch (e) {
+      // evidence that cannot be read must not strand a trip: the claim stands, and the after-the-fact check below still flags it for staff
+      this.log.error(`could not check the trip numbers of ${rideId}: ${e}`);
+      return limitTrip(claimed, { elapsedS: null, trail: null }, { ...cfg, enabled: false });
+    }
+  }
+
+  /** What the server knows about this trip apart from what the driver says: when it started, and the readings the phone sent while it lasted. */
+  private async tripEvidence(rideId: string, driverId: string, minPoints: number): Promise<TripEvidence> {
+    const { rows } = await this.pool.query(
+      `WITH started AS (
+         SELECT created_at AS t0 FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1
+       )
+       SELECT extract(epoch FROM now() - s.t0)::float8 AS elapsed_s,
+              count(p.driver_id)::int AS n,
+              ST_Length(ST_MakeLine(p.location::geometry ORDER BY p.recorded_at)::geography)::float8 AS len,
+              extract(epoch FROM min(p.recorded_at) - s.t0)::float8 AS first_after_start_s,
+              extract(epoch FROM now() - max(p.received_at))::float8 AS last_age_s
+         FROM started s
+         LEFT JOIN driver_location_points p
+                ON p.driver_id = $2 AND p.recorded_at >= s.t0 - interval '30 seconds' AND p.recorded_at <= now() + interval '60 seconds'
+               AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)
+        GROUP BY s.t0`,
+      [rideId, driverId],
+    );
+    const r = rows[0];
+    if (!r) return { elapsedS: null, trail: null }; // the server never recorded the trip starting
+    const trail = r.n >= Math.max(2, minPoints) && r.len != null
+      ? { points: r.n as number, lengthM: r.len as number, coversStart: r.first_after_start_s <= 180, fresh: r.last_age_s <= 180 }
+      : null;
+    return { elapsedS: r.elapsed_s as number, trail };
   }
 
   /** What the driver keeps from a fare and what the platform takes, by the rules in force when the ride was booked. */
@@ -420,9 +464,10 @@ export class RidesService {
    * (a driver waiting at the pickup adds almost no distance).
    * Compare the distance the driver reported with the route their phone actually recorded since the trip started.
    * Only a reported distance well ABOVE the route is suspicious (it raises the fare); GPS jitter makes the route a bit
-   * long, never short. A flag does not change the fare: it puts the ride in front of staff.
+   * long, never short. A flag does not change the fare: it puts the ride in front of staff. (What the server lowers before pricing, see trip-limits.ts,
+   * is also flagged here, with the driver's original claim, so staff can see both numbers.)
    */
-  private async checkTripDistance(rideId: string, driverId: string, claimedM: number): Promise<void> {
+  private async checkTripDistance(rideId: string, driverId: string, claimedM: number, loweredByServer = false): Promise<void> {
     const { rows } = await this.pool.query(
       `WITH started AS (
          SELECT created_at AS t0 FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1
@@ -436,8 +481,9 @@ export class RidesService {
     );
     const points: number = rows[0].n;
     const trailM: number | null = points >= 2 && rows[0].len != null ? Math.round(rows[0].len) : null;
-    const flagged =
-      points >= TRAIL_MIN_POINTS && trailM !== null && claimedM > trailM * TRAIL_FLAG_RATIO && claimedM - trailM >= TRAIL_FLAG_MIN_EXCESS_M;
+    // flagged when the claim is well above the route the phone recorded, or when the server itself had to lower the numbers (trip-limits.ts)
+    const flagged = loweredByServer ||
+      (points >= TRAIL_MIN_POINTS && trailM !== null && claimedM > trailM * TRAIL_FLAG_RATIO && claimedM - trailM >= TRAIL_FLAG_MIN_EXCESS_M);
     await this.pool.query(
       `INSERT INTO trip_distance_checks (ride_id, claimed_m, trail_m, trail_points, flagged) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (ride_id) DO NOTHING`,
       [rideId, claimedM, trailM, points, flagged],

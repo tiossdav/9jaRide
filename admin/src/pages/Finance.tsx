@@ -48,9 +48,15 @@ export function Wallet() {
 
 // ---------------------------------------------------------------- payouts
 
-interface Payout { id: string; driverId: string; amountKobo: number; bankCode: string; accountNumber: string; accountName: string; status: string; createdAt: string; settledAt: string | null; rejectedReason: string | null; failureReason: string | null }
+/** `newAccount`, `nameMatchesDriver`, `askedIn24hKobo` and `driverName` are what the approver needs to spot a stolen sign-in (see backend payments/payout-checks.ts). */
+interface Payout { id: string; driverId: string; driverName?: string; newAccount?: boolean; nameMatchesDriver?: boolean; askedIn24hKobo?: number; amountKobo: number; bankCode: string; accountNumber: string; accountName: string; status: string; createdAt: string; settledAt: string | null; rejectedReason: string | null; failureReason: string | null }
 const PAYOUT_STATUS = [['PENDING_APPROVAL', 'Waiting'], ['APPROVED', 'Approved'], ['PROCESSING', 'Processing'], ['PAID', 'Paid'], ['FAILED', 'Failed'], ['REJECTED', 'Rejected']] as const;
 const tone = (s: string) => (s === 'PAID' ? 'green' : s === 'FAILED' || s === 'REJECTED' ? 'red' : s === 'PENDING_APPROVAL' ? 'amber' : 'blue') as 'green' | 'red' | 'amber' | 'blue';
+/** Said again in the "are you sure" box, because that is the last thing read before the money goes. */
+const payoutWarnings = (p: Payout) => [
+  p.newAccount && 'This driver has never been paid to this account before.',
+  p.nameMatchesDriver === false && `The name on the account does not look like the driver's name (${p.driverName ?? 'unknown'}).`,
+].filter(Boolean).join(' ');
 
 export function Payouts() {
   const [status, setStatus] = useState<(typeof PAYOUT_STATUS)[number][0]>('PENDING_APPROVAL');
@@ -70,12 +76,17 @@ export function Payouts() {
             <table><thead><tr><th>Requested</th><th>Account</th><th className="num">Amount</th><th>Status</th><th /></tr></thead><tbody>
               {data.map((p) => (
                 <tr key={p.id}>
-                  <td>{dateTime(p.createdAt)}<div className="note"><Link to={`/people/${p.driverId}`} style={{ color: 'var(--accent)' }}>Driver profile</Link></div></td>
-                  <td>{p.accountName}<div className="note">{p.accountNumber} · bank {p.bankCode}</div></td>
-                  <td className="num">{naira(p.amountKobo)}</td>
+                  <td>{dateTime(p.createdAt)}<div className="note"><Link to={`/people/${p.driverId}`} style={{ color: 'var(--accent)' }}>{p.driverName ?? 'Driver profile'}</Link></div></td>
+                  <td>{p.accountName}<div className="note">{p.accountNumber} · bank {p.bankCode}</div>
+                    {p.status === 'PENDING_APPROVAL' && (p.newAccount || p.nameMatchesDriver === false) && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                        {p.newAccount && <Pill tone="amber">First payout to this account</Pill>}
+                        {p.nameMatchesDriver === false && <Pill tone="red">Name differs from the driver's</Pill>}
+                      </div>)}</td>
+                  <td className="num">{naira(p.amountKobo)}{p.status === 'PENDING_APPROVAL' && (p.askedIn24hKobo ?? 0) > p.amountKobo && <div className="note">{naira(p.askedIn24hKobo!)} asked for in 24 h</div>}</td>
                   <td><Pill tone={tone(p.status)}>{title(p.status)}</Pill>{(p.rejectedReason || p.failureReason) && <div className="note">{p.rejectedReason ?? p.failureReason}</div>}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{p.status === 'PENDING_APPROVAL' && <>
-                    <button className="btn" style={{ height: 30 }} disabled={act.busy} onClick={() => confirm.ask({ title: `Approve ${naira(p.amountKobo)}?`, text: `Money is sent to ${p.accountName}, ${p.accountNumber}. It cannot be taken back once the transfer starts.`, confirm: 'Yes, approve payout' }, () => go(() => post(`/admin/payouts/${p.id}/approve`), () => { setToast('Payout approved'); reload(); }))}>Approve</button>{' '}
+                    <button className="btn" style={{ height: 30 }} disabled={act.busy} onClick={() => confirm.ask({ title: `Approve ${naira(p.amountKobo)}?`, text: `Money is sent to ${p.accountName}, ${p.accountNumber}. ${payoutWarnings(p) ? payoutWarnings(p) + ' ' : ''}It cannot be taken back once the transfer starts.`, confirm: 'Yes, approve payout' }, () => go(() => post(`/admin/payouts/${p.id}/approve`), () => { setToast('Payout approved'); reload(); }))}>Approve</button>{' '}
                     <button className="btn outline-red" style={{ height: 30 }} onClick={() => setRejecting(p)}>Reject</button></>}</td>
                 </tr>
               ))}

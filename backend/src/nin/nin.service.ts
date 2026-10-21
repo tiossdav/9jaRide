@@ -1,15 +1,24 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
+import { createHash } from 'crypto';
+import Redis from 'ioredis';
 import { Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import { PG_POOL, REDIS } from '../common/infra.module';
 import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { NIN_VERIFIER, NinResult, NinVerifier } from './nin.verifier';
+
+/** How long a settled answer (verified, or failed) is reused, so a repeated send does not ask the provider again. */
+const REUSE_SECONDS = 15 * 60;
 
 /** Runs NIN checks and keeps their outcome on the application. */
 @Injectable()
 export class NinService {
   private readonly log = new Logger(NinService.name);
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(NIN_VERIFIER) private readonly verifier: NinVerifier) {}
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(NIN_VERIFIER) private readonly verifier: NinVerifier,
+    @Optional() @Inject(REDIS) private readonly redis?: Redis,
+  ) {}
 
   /** Check a NIN now. Does not save anything. A provider that is down counts as pending, never as a pass. */
   async check(input: { nin: string; fullName: string; dateOfBirth?: string | null }): Promise<NinResult> {
@@ -19,6 +28,22 @@ export class NinService {
       this.log.error(`NIN check failed to run (${this.verifier.name}): ${e}`);
       return { status: 'pending', reason: VERIFY_MESSAGES.unavailable };
     }
+  }
+
+  /**
+   * The same as check(), but a settled answer for exactly the same person and details is reused for a few minutes: a provider may charge for every
+   * look-up, and a driver who sends twice (a double tap, a lost answer, a fix to another field) must not pay for the same question twice.
+   * Never reused for "pending" (it is meant to be asked again), and never needed if the cache is down.
+   */
+  async checkOnce(driverId: string, input: { nin: string; fullName: string; dateOfBirth?: string | null }): Promise<NinResult> {
+    const key = 'nin:check:' + createHash('sha256').update([driverId, input.nin, input.dateOfBirth ?? '', input.fullName.trim().toLowerCase()].join('|')).digest('hex');
+    try {
+      const hit = await this.redis?.get(key);
+      if (hit) return JSON.parse(hit) as NinResult;
+    } catch { /* the cache being down only means asking again */ }
+    const result = await this.check(input);
+    if (result.status !== 'pending') await this.redis?.set(key, JSON.stringify(result), 'EX', REUSE_SECONDS).catch(() => undefined);
+    return result;
   }
 
   async record(applicationId: string, r: NinResult): Promise<void> {
@@ -31,6 +56,7 @@ export class NinService {
   /** Asks again for every check that was left pending, so a slow provider settles without anyone doing anything. */
   @Interval(60_000)
   async recheckPending(): Promise<number> {
+    if (this.verifier.name === 'not-connected') return 0; // nothing to ask: staff confirm these by hand
     // one instance at a time: skip this round if another is already asking the provider
     const lock = await this.pool.connect();
     try {

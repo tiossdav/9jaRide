@@ -25,7 +25,8 @@ class InfraShutdown implements OnApplicationShutdown {
     InfraShutdown,
     {
       provide: PG_POOL,
-      // Connect through the Supabase pooler in production (spec: Check 2). Keep max small per instance.
+      // Production runs on Neon and must use its DIRECT endpoint, not the pooled one: push notifications LISTEN for changes and payment reconciliation holds a
+      // session lock, and both fail through a transaction-mode pooler (docs/NEON.md). Keep max small per instance: Neon limits the connections it allows.
       useFactory: () => {
         const num = (k: string, d: number) => Number(process.env[k]) || d;
         const pool = new Pool({

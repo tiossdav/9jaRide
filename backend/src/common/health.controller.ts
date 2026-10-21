@@ -3,7 +3,10 @@ import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { Public } from '../auth/auth.types';
 import { PG_POOL, REDIS } from './infra.module';
+import { NoRateLimit } from './rate-limit';
 
+// Uptime monitors and the deploy tool call these all the time, from fixed addresses.
+@NoRateLimit()
 @Controller()
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
