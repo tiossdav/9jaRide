@@ -208,6 +208,13 @@ export class AdminDriversController {
   }
 
   /** Admin only: accept the NIN of an application by hand when the check could not settle it. */
+  /** Ask the provider about the driver's licence again (billed again). For applications sent before the check existed, or one that gave up. */
+  @Roles('admin') @Post('driver-applications/:id/check-licence') @HttpCode(200)
+  async checkLicence(@Param('id', ParseUUIDPipe) id: string) {
+    const v = await this.applications.checkLicenceNow(id);
+    return { status: v.status, nameMatch: v.nameMatch, expiry: v.expiry, birthdate: v.birthdate, checkedAt: v.checkedAt, last4: v.last4 };
+  }
+
   @Roles('admin') @Post('driver-applications/:id/accept-nin') @HttpCode(204)
   async acceptNin(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
     await this.applications.acceptNinByHand(id, me.id, dto.note);

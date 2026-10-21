@@ -108,7 +108,7 @@ The API connects to Neon as the restricted `jaride_app` login; migrations run as
 granted. `9jaride-deploy deploy ... --with-migrations` now applies the grants (`npm run grants`, from `backend/db/roles/03_app_grants.sql`) straight after the
 migrations, and `9jaride-deploy grants` does only that step by hand (safe to repeat, changes no data). Why it matters: `/health` reads very little, so a release can pass
 the health check while a feature that uses a new table fails with `permission denied`. **A release that added tables (migration 043, `application_drafts`, is the latest
-to do so) and was deployed without this step needs `9jaride-deploy grants` once.** Check in the Neon SQL editor, which changes nothing:
+released one to do so; 044, `identity_checks`, is next) and was deployed without this step needs `9jaride-deploy grants` once.** Check in the Neon SQL editor, which changes nothing:
 `select has_table_privilege('jaride_app', 'public.application_drafts', 'INSERT');` must return `true`. See [RELEASE_AND_ROLLBACK.md](RELEASE_AND_ROLLBACK.md).
 
 ### Correction (13 Oct 2026)

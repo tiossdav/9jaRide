@@ -6,6 +6,7 @@ import type { DocKind } from "@/lib/applyRules";
 import { CameraButton } from "./Camera";
 import { availabilityStatus, DocCard, ErrorText, Field, FileRow, Notice, UploadButton } from "./ui";
 import { useAvailability } from "./draft";
+import { useLicenceCheck } from "./useLicenceCheck";
 import type { StepProps } from "./Steps";
 import type { UploadProblem } from "./usePictures";
 
@@ -43,6 +44,7 @@ interface Props extends StepProps {
 export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, onUpload }: Props) {
   const need = neededDocuments(arr?.code ?? d.arrangement);
   const licence = useAvailability("drivers_licence", d.licenceNumber.trim().toUpperCase(), need.includes("drivers_licence") && d.licenceNumber.trim().length >= 4);
+  const lic = useLicenceCheck(d.licenceNumber, need.includes("drivers_licence"));
   const up = d.uploads;
   const err = (k: string) => <ErrorText>{problems[k]}</ErrorText>;
   const sent = (k: string) => (uploadProblem?.kind === k ? <ErrorText>{uploadProblem.message}</ErrorText> : null);
@@ -53,9 +55,12 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, 
       {need.includes("drivers_licence") ? (
         <DocCard title="Driver's licence" done={!!up.drivers_licence}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Licence number" name="licence_number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01"
-              error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(licence)} okText="Available." />
+            <Field label="Licence number" name="licence_number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01" onBlur={() => void lic.check()}
+              error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : lic.state === "not_found" ? VERIFY_MESSAGES.licenceNotFound : lic.state === "limit" ? lic.message ?? null : null)}
+              status={lic.state === "checking" ? "checking" : lic.state === "verified" ? "ok" : lic.state === "pending" ? null : availabilityStatus(licence)} okText={lic.state === "verified" ? "Found in the official record." : "Available."}
+              hint={lic.state === "pending" ? "We are confirming your licence number. You can carry on." : undefined} />
             <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} max={latestExpiryIso("drivers_licence")} error={problems.licenceExpiry} />
+
           </div>
           {up.drivers_licence
             ? <div className="flex flex-col gap-2.5"><FileRow name={up.drivers_licence.name} action={null} /><div className="flex flex-wrap gap-2"><LicenceChoices have busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} /></div></div>

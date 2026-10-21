@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Pager, ReasonModal, go, useAction, useConfirm } from './bits';
+import { LicenceChips, Pager, ReasonModal, go, useAction, useConfirm } from './bits';
+import type { LicenceCheck } from './bits';
 
 // Component tests: what a person sees and can do, without a server.
 function Host({ action, danger = false }: { action: () => Promise<unknown> | void; danger?: boolean }) {
@@ -130,5 +131,31 @@ describe('go() inside the second click', () => {
     render(<Probe />);
     await act(async () => { await result.run(() => Promise.reject(new Error('boom'))); });
     expect(result.error).toBe('boom');
+  });
+});
+
+describe('the licence check shown to staff (LicenceChips)', () => {
+  const base: LicenceCheck = { status: 'verified', nameMatch: 'match', expiry: '2028-03-12', birthdate: null, checkedAt: null, last4: 'AA01' };
+  it('says found, with no warning, when the name fits', () => {
+    render(<LicenceChips c={base} />);
+    expect(screen.getByText('Found in the official record')).toBeInTheDocument();
+    expect(screen.queryByText(/name/i)).toBeNull();
+  });
+  it('flags a name that does not fit, and one that only partly fits, without calling the licence invalid', () => {
+    const { rerender } = render(<LicenceChips c={{ ...base, nameMatch: 'mismatch' }} />);
+    expect(screen.getByText('Found in the official record')).toBeInTheDocument();
+    expect(screen.getByText('Name does not match the record')).toBeInTheDocument();
+    rerender(<LicenceChips c={{ ...base, nameMatch: 'partial' }} />);
+    expect(screen.getByText('Name partly matches')).toBeInTheDocument();
+  });
+  it('shows each verdict in plain words, and nothing when the check is off', () => {
+    const { rerender, container } = render(<LicenceChips c={{ ...base, status: 'not_found', nameMatch: null }} />);
+    expect(screen.getByText('Not found in the official record')).toBeInTheDocument();
+    rerender(<LicenceChips c={{ ...base, status: 'pending', nameMatch: null }} />);
+    expect(screen.getByText('Checking the licence')).toBeInTheDocument();
+    rerender(<LicenceChips c={{ ...base, status: 'not_checked', nameMatch: null }} />);
+    expect(screen.getByText('Licence not checked')).toBeInTheDocument();
+    rerender(<LicenceChips c={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

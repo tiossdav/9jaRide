@@ -1,5 +1,5 @@
--- EMERGENCY ONLY, run by hand by the migrator role; never by the migration runner. Undoes 045 while 046 has NOT been applied.
--- Puts the pre-045 table back, including the rows recorded since, and forgets the partitions. Points already archived stay in
+-- EMERGENCY ONLY, run by hand by the migrator role; never by the migration runner. Undoes 046 while 047 has NOT been applied.
+-- Puts the pre-046 table back, including the rows recorded since, and forgets the partitions. Points already archived stay in
 -- trip_trail_archive (nothing reads that table, so leaving it is harmless).
 BEGIN;
 LOCK TABLE driver_location_points IN ACCESS EXCLUSIVE MODE;
@@ -12,5 +12,5 @@ ALTER TABLE driver_location_points_legacy RENAME TO driver_location_points;
 ALTER TABLE driver_location_points RENAME CONSTRAINT driver_location_points_legacy_pkey TO driver_location_points_pkey;
 ALTER TABLE driver_location_points RENAME CONSTRAINT driver_location_points_legacy_driver_id_fkey TO driver_location_points_driver_id_fkey;
 ALTER INDEX driver_location_points_legacy_received RENAME TO driver_location_points_received;
-DELETE FROM schema_migrations WHERE name = '045_location_points_partitioned.sql';
+DELETE FROM schema_migrations WHERE name = '046_location_points_partitioned.sql';
 COMMIT;

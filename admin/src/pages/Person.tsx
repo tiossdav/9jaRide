@@ -135,7 +135,7 @@ function DriverDetailsFor({ applicationId, name }: { applicationId: string; name
       </div>
       {kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}
       {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}
-      {kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}{a.ninCheck.status === 'verified' ? <span className="chip">Verified</span> : a.ninCheck.status === 'failed' ? <span className="chip red">Failed</span> : <span className="chip">Pending</span>}</span>)}
+      {kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}<span className="chip grey" title="The NIN has the right number of digits and is not used by another driver. It is not looked up in the official records.">Format checked</span></span>)}
       {kv('LASDRI number', p.lassdri ?? '-')}
       {kv('Home address', p.address ?? '-')}
       {kv('How they drive', arrangementLabel(a.arrangement))}

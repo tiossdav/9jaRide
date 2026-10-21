@@ -183,6 +183,12 @@ export async function existingApplication(): Promise<ExistingApplication | null>
   return { status: o.status, reviewNote: typeof o.reviewNote === "string" ? o.reviewNote : null };
 }
 
+/** Asks about this driver's licence number. The server asks the official record only if it never has, for this driver and number, and remembers the answer. */
+export async function checkLicence(number: string): Promise<{ status: string; last4: string | null }> {
+  const o = await call<{ status?: string; last4?: string | null }>("/driver/application/checks/licence", { json: { number }, auth: true });
+  return { status: String(o.status ?? "off"), last4: o.last4 ?? null };
+}
+
 /** Whether a NIN, LASDRI number or licence number is free for this driver. Yes or no only; it never says who has it. Use lib/availability.ts, which does not ask twice. */
 export async function identifierAvailable(kind: "nin" | "lassdri" | "drivers_licence", value: string, signal?: AbortSignal): Promise<boolean> {
   const o = await call(`/driver/application/identifier?kind=${kind}&value=${encodeURIComponent(value)}`, { auth: true, signal });

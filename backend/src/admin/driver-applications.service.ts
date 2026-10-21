@@ -19,6 +19,7 @@ import { keys } from '../dispatch/dispatch.types';
 import { FilesService } from '../files/files.service';
 import { FleetService, MAX_DEDUCTION_BPS } from '../fleet/fleet.service';
 import { NinService } from '../nin/nin.service';
+import { CheckView, LicenceCheckService } from '../verification/licence-check.service';
 import { PlanTerms, VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
 import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.service';
 
@@ -104,6 +105,7 @@ export class DriverApplicationsService {
     private readonly fleet: FleetService,
     private readonly savings: VehicleSavingsService,
     private readonly emailProof: EmailVerificationService,
+    private readonly licence: LicenceCheckService,
     @Optional() private readonly push?: PushService,
     @Optional() private readonly messages?: MessagesService,
   ) {}
@@ -210,6 +212,16 @@ export class DriverApplicationsService {
       if (other) throw new BadRequestException({ code: 'same_file_twice', field: 'documents', message: `${documentLabel(other)} and ${documentLabel(d.kind)} are the same picture. Each document needs its own` });
       usedFor.set(d.fileId, d.kind);
       if (types.get(d.fileId) === 'application/pdf' && !MAY_BE_PDF.includes(d.kind)) throw new BadRequestException({ code: 'wrong_file_type', field: 'documents', message: `${documentLabel(d.kind)}: add a photo (JPEG, PNG or WebP), not a PDF` });
+    }
+
+    // The licence number is checked against the official record before anything is saved (when that check is switched on). Usually it was already checked
+    // while the driver filled the form, and the answer is simply read back: the same number is never looked up twice. A provider that is slow or down
+    // never stops the application: the check stays pending and settles in the background.
+    const licenceDoc = input.documents.find((d) => d.kind === 'drivers_licence');
+    if (licenceDoc?.number && this.licence.enabled) {
+      const found = await this.licence.check(driverId, licenceDoc.number, { waitMs: 3000 });
+      if (found.status === 'invalid_format') throw new BadRequestException({ code: 'licence_invalid', field: 'licenceNumber', message: "That does not look like a driver's licence number. Check it and try again." });
+      if (found.status === 'not_found') throw new BadRequestException({ code: 'licence_not_found', field: 'licenceNumber', message: "We could not find this driver's licence number in the official record. Check it and try again." });
     }
 
     // The NIN is checked before anything is saved: a wrong number is the driver's to fix now, not a reviewer's to chase later.
@@ -354,11 +366,12 @@ export class DriverApplicationsService {
     const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
     const direction = opts.order === 'newest' ? 'DESC' : 'ASC'; // one of two fixed words, never the caller's text
     const { rows } = await this.pool.query(
-      `SELECT a.*, u.full_name, u.phone FROM driver_applications a JOIN users u ON u.id = a.driver_id
+      `SELECT a.*, u.full_name, u.phone, (SELECT number FROM application_documents WHERE application_id = a.id AND kind = 'drivers_licence') AS licence_number
+         FROM driver_applications a JOIN users u ON u.id = a.driver_id
         WHERE a.status = $1 ORDER BY a.submitted_at ${direction}, a.id ${direction} LIMIT $2 OFFSET $3`,
       [status, limit, offset],
     );
-    return rows.map((r) => ({ ...this.presentSummary(r), driverName: r.full_name, phone: r.phone }));
+    return Promise.all(rows.map(async (r) => ({ ...this.presentSummary(r), driverName: r.full_name, phone: r.phone, licenceCheck: await this.licenceFor(r.driver_id, r.licence_number) })));
   }
 
   async get(id: string) {
@@ -376,6 +389,7 @@ export class DriverApplicationsService {
       driverName: rows[0].full_name,
       phone: rows[0].phone,
       accountStatus: rows[0].user_status,
+      licenceCheck: await this.licenceFor(rows[0].driver_id, docs.rows.find((d) => d.kind === 'drivers_licence')?.number ?? null),
       documents: docs.rows.map((d) => ({ kind: d.kind, fileRef: d.file_ref, number: d.number, fileId: d.file_id, expiresOn: d.expires_on, expired: d.expired })),
       missingDocuments: requiredDocuments(rows[0].arrangement).filter((k) => !docs.rows.some((d) => d.kind === k)),
     };
@@ -390,6 +404,7 @@ export class DriverApplicationsService {
    */
   async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null }; savings?: { outstandingKobo: number; bps: number } } = {}): Promise<void> {
     const { assignment } = opts;
+    await this.assertLicenceVerified(id); // outside the transaction: it may call the provider
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -406,16 +421,7 @@ export class DriverApplicationsService {
       ];
       if (problems.length) throw new ConflictException({ code: 'documents_not_ready', message: problems.join('; ') });
 
-      // The NIN must have passed. A check still pending (or never run, for older applications) is asked again now.
-      if (app.nin_status !== 'verified') {
-        const owner = (await client.query(`SELECT full_name FROM users WHERE id = $1`, [app.driver_id])).rows[0]?.full_name ?? '';
-        const again = await this.nin.check({ nin: app.nin, fullName: owner, dateOfBirth: app.date_of_birth });
-        await client.query(`UPDATE driver_applications SET nin_status = $2, nin_reason = $3, nin_reference = COALESCE($4, nin_reference), nin_checked_at = now() WHERE id = $1`, [id, again.status, again.reason ?? null, again.reference ?? null]);
-        if (again.status !== 'verified') {
-          await client.query('COMMIT');
-          throw new ConflictException({ code: 'nin_not_verified', message: again.status === 'pending' ? 'The NIN check has not finished. Try again in a minute, or accept it by hand.' : (again.reason ?? 'The NIN could not be verified.') });
-        }
-      }
+      // The NIN no longer decides approval: it is format-checked and unique, not verified with the official records. The licence is (see above).
       const arr = (await client.query(`SELECT needs_plan, asks_payment_details FROM vehicle_arrangements WHERE code = $1`, [app.arrangement])).rows[0];
       if (arr.asks_payment_details && !opts.savings) throw new BadRequestException('confirm what the driver still owes and the share of earnings to set aside before approving');
       // approving a different vehicle for a driver whose payment plan is still running would leave the plan on a car they no longer drive
@@ -490,6 +496,42 @@ export class DriverApplicationsService {
   }
 
   /** An admin accepts a NIN by hand, for example when the provider cannot find a real person. The reason is kept. */
+  /**
+   * Approval needs the driver's licence verified by the provider, and nothing else counts (no hand acceptance). When the check is switched off,
+   * nothing is required. A check never asked (an older application) is asked now, once; one still waiting says so, and approval opens when it settles.
+   */
+  private async assertLicenceVerified(applicationId: string): Promise<void> {
+    if (!this.licence.enabled) return;
+    const r = (await this.pool.query(
+      `SELECT a.driver_id, d.number FROM driver_applications a LEFT JOIN application_documents d ON d.application_id = a.id AND d.kind = 'drivers_licence' WHERE a.id = $1`, [applicationId])).rows[0];
+    if (!r) return; // approve() reports "not found"
+    if (!r.number) throw new ConflictException({ code: 'licence_not_verified', message: "This application has no driver's licence number." });
+    const v = await this.licence.check(r.driver_id, r.number, { waitMs: 4000, staff: true });
+    if (v.status === 'verified') return;
+    const message = v.status === 'not_found' ? "The driver's licence number was not found in the official record."
+      : v.status === 'pending' ? "The driver's licence check has not finished. Try again in a minute."
+      : v.status === 'invalid_format' ? "The driver's licence number is not in a valid form."
+      : "The driver's licence check could not be completed. Use Check again, or try later.";
+    throw new ConflictException({ code: 'licence_not_verified', message });
+  }
+
+  /** Staff pressed "Check again": asks the provider again (and is billed again). */
+  async checkLicenceNow(applicationId: string): Promise<CheckView> {
+    const r = (await this.pool.query(
+      `SELECT a.driver_id, d.number FROM driver_applications a LEFT JOIN application_documents d ON d.application_id = a.id AND d.kind = 'drivers_licence' WHERE a.id = $1`, [applicationId])).rows[0];
+    if (!r) throw new NotFoundException('application not found');
+    if (!this.licence.enabled) throw new BadRequestException('the licence check is switched off');
+    if (!r.number) throw new BadRequestException("this application has no driver's licence number");
+    return this.licence.check(r.driver_id, r.number, { waitMs: 4000, staff: true });
+  }
+
+  /** What staff see of the licence check: the verdict, how the names compared (a flag, never a block), and two facts from the record kept for later matching. */
+  private async licenceFor(driverId: string, number: string | null) {
+    if (!this.licence.enabled) return null;
+    const v = number ? await this.licence.known(driverId, number) : null;
+    return v ? { status: v.status, nameMatch: v.nameMatch, expiry: v.expiry, birthdate: v.birthdate, checkedAt: v.checkedAt, last4: v.last4 } : { status: 'not_checked', nameMatch: null, expiry: null, birthdate: null, checkedAt: null, last4: null };
+  }
+
   async acceptNinByHand(id: string, staffId: string, note: string): Promise<void> {
     const res = await this.pool.query(
       `UPDATE driver_applications SET nin_status = 'verified', nin_reason = $2, nin_checked_at = now() WHERE id = $1 AND status = 'SUBMITTED'`,

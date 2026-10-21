@@ -92,9 +92,12 @@ phone's or computer's own calendar for the same rules (`website-next/src/lib/app
 
 ### The NIN check
 
-- **No provider is connected yet.** On a live service (`NODE_ENV=production`) with `NIN_PROVIDER` unset, every NIN is saved as **pending** with the note that staff
-  confirm it by hand, and the admin's "Accept NIN by hand" action is how an application gets approved. (Before this, a stand-in called every 11-digit number
-  "verified", which told staff a check had passed when none had been made.) Approval refuses an application whose NIN is not verified.
+- **The NIN is not looked up in any official record, and it does not decide approval.** It is checked for its 11 digits and kept unique per driver (the admin portal
+  says "Format checked"); the driver's licence is what is checked against the official record ([LICENCE_VERIFICATION.md](LICENCE_VERIFICATION.md)). The code still asks a
+  NIN verifier when an application is sent, so a real provider can be added later without a rewrite.
+- With no provider connected on a live service (`NODE_ENV=production`, `NIN_PROVIDER` unset) the answer is always **pending** with a note that staff confirm it, so the
+  record never says "verified" for a check that was not made. (Before this, a stand-in called every 11-digit number "verified".) The admin endpoint to accept a NIN by
+  hand still exists and records who did it and why, but nothing waits for it.
 - `NIN_PROVIDER=stub` selects the stand-in on purpose (the Render test copy sets it, so testers are not held up). Unset, it is also the stand-in on a developer's
   machine and in the tests. Numbers ending 999 fail and 000 stay pending once, to try the other outcomes.
 - A settled answer (verified or failed) for exactly the same driver, number, birth date and name is reused for 15 minutes (`NinService.checkOnce`): a provider may

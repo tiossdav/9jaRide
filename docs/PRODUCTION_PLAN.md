@@ -166,7 +166,7 @@ DNS for `api.9jaridepro.com` resolves directly to the server (148.230.120.40); t
 | D2 | Backblaze account, bucket, two keys, age key pair, healthchecks.io (BACKUPS.md section 4) | Approve; costs about nothing at this size |
 | D3 | Install the backup script and cron on the server | After D2 and a first restore drill on your PC |
 | D4 | Retention period for GPS trails (90 days proposed) and the legal-hold rule for disputed trips | Approve 90 days only after the privacy/legal review |
-| D5 | Apply the GPS partition migration (drafted as 040, now numbered 045: see [DB_MIGRATION_LOCATION_POINTS.md](DB_MIGRATION_LOCATION_POINTS.md); rehearse first on a restored copy) and enable the retention worker | After D4 and D3 |
+| D5 | Apply the GPS partition migration (drafted as 040, now numbered 046: see [DB_MIGRATION_LOCATION_POINTS.md](DB_MIGRATION_LOCATION_POINTS.md); rehearse first on a restored copy) and enable the retention worker | After D4 and D3 |
 | D6 | Switch to separate migrator/app database roles (rehearsal first, instant rollback) | Approve; schedule a quiet hour |
 | D7 | Adopt GitHub Actions, branch protection, GHCR, reviewer-gated deploy | Approve; start in a scratch repo |
 | D8 | Bring the server's `deploy/` folder into version control (secrets excluded) | Approve; today the only copy is on the server |
@@ -212,7 +212,7 @@ DNS for `api.9jaridepro.com` resolves directly to the server (148.230.120.40); t
 * **Deploy path has no tests and no rollback (F5)**; a bad commit goes live.
 * **Production compose file is untracked and diverges from the repo (F8).**
 * **DB role change risk:** a missing privilege shows up as `permission denied`; mitigated by rehearsal and the old URL for rollback.
-* **Migration risk:** table rewrite locks; check row counts first; rollback files exist for the GPS partition migration (drafted as 040, now numbered 045).
+* **Migration risk:** table rewrite locks; check row counts first; rollback files exist for the GPS partition migration (drafted as 040, now numbered 046).
 * **Pipeline as attack surface:** keep deploy reviewer-gated, forced-command SSH, pinned host key.
 * **Third-party data transfer** (object storage, managed database abroad) needs inclusion in the privacy notice.
 * **Statement timeout of 30 s (new default)** could cut a legitimate long report; tunable.
@@ -226,6 +226,6 @@ DNS for `api.9jaridepro.com` resolves directly to the server (148.230.120.40); t
 | Pool timeouts, `/live`, push de-dup, NIN lock, migration lock | typecheck passed; run `npm run test:int` | `git checkout` the six files |
 | Backup scripts | syntax-checked; end-to-end backup + restore against a scratch database (BACKUPS.md results); real drill after D2 | remove cron line; delete bucket data |
 | DB roles | scratch database, hostile probes, full suite as app role (358/358); rehearsal on restored production copy | restore old `DATABASE_URL`; superuser unchanged |
-| GPS partitioning | scratch rehearsal incl. rollback and re-apply; rehearsal on restored copy before production | `045_...rollback.sql` (drafted as 040) until 046 (drafted as 041) is applied; backup afterwards |
+| GPS partitioning | scratch rehearsal incl. rollback and re-apply; rehearsal on restored copy before production | `046_...rollback.sql` (drafted as 040) until 047 (drafted as 041) is applied; backup afterwards |
 | CI/CD | scratch repository and throwaway server steps in CI_CD.md section 7 | delete workflow files; `deploy rollback vX` |
 | Valkey password | restart in staging; app connects | remove `requirepass`, restart |
