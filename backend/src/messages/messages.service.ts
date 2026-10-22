@@ -1,9 +1,12 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { DEFAULT_REMINDER_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+
+/** What staff set on the admin dashboard for the reminders to drivers who have not sent their application. */
+export interface ReminderSettings { enabled: boolean; afterDays: number[] }
 
 export interface InboxMessage { id: string; kind: string; title: string; body: string; createdAt: Date; read: boolean }
 
@@ -43,7 +46,8 @@ export class MessagesService {
       await this.push.toUser(user.id, { type: 'message', title: t.title, body }).catch((e) => this.log.warn(`welcome notification not sent: ${e}`));
       const id = (await this.pool.query(`SELECT id FROM user_messages WHERE user_id = $1 AND dedupe_key = 'welcome'`, [user.id])).rows[0].id as string;
       await this.deliver(id, 'sms');
-      await this.deliver(id, 'email');
+      // A driver's welcome EMAIL is sent when they are approved (driverApproved), not here: it marks the end of onboarding. A rider's is sent now.
+      if (user.role === 'rider') await this.deliver(id, 'email');
       return true;
     } catch (e) {
       this.log.error(`welcome message failed for ${user.id}: ${e}`);
@@ -103,9 +107,22 @@ export class MessagesService {
    */
   async emailKnown(userId: string): Promise<void> {
     try {
-      const id = (await this.pool.query(`SELECT id FROM user_messages WHERE user_id = $1 AND dedupe_key = 'welcome'`, [userId])).rows[0]?.id as string | undefined;
+      // riders only: a driver's welcome email waits for their approval
+      const id = (await this.pool.query(`SELECT m.id FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.user_id = $1 AND m.dedupe_key = 'welcome' AND u.role = 'rider'`, [userId])).rows[0]?.id as string | undefined;
       if (id) await this.deliver(id, 'email');
     } catch (e) { this.log.error(`welcome email check failed for ${userId}: ${e}`); }
+  }
+
+  /**
+   * A driver's application was APPROVED: their onboarding is complete, so now (and only now) the welcome email goes out, once (the delivery row's key makes a
+   * second approval, a retry or a double tap do nothing). Nothing is written if mail is not set up or they have no address, so it is not lost for ever.
+   * Never throws: approving a driver must not fail because an email could not be sent.
+   */
+  async driverApproved(userId: string): Promise<void> {
+    try {
+      const id = (await this.pool.query(`SELECT m.id FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.user_id = $1 AND m.dedupe_key = 'welcome' AND u.role = 'driver'`, [userId])).rows[0]?.id as string | undefined;
+      if (id) await this.deliver(id, 'email');
+    } catch (e) { this.log.error(`approval welcome email failed for ${userId}: ${e}`); }
   }
 
   /**
@@ -133,7 +150,7 @@ export class MessagesService {
 
   private async attempt(messageId: string, channel: 'sms' | 'email', m: { kind: string; title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
     try {
-      if (channel === 'sms') await this.sms.send(to, fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
+      if (channel === 'sms') await this.sms.send(to, m.kind === 'reminder' ? m.body : fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
       else {
         // a driver's welcome EMAIL has its own, longer wording; everything else is emailed as it is shown in the Inbox
         const mail = m.kind === 'welcome' && m.role === 'driver' ? driverWelcomeEmail() : { title: m.title, body: m.body };
@@ -147,10 +164,71 @@ export class MessagesService {
     }
   }
 
+  /** The reminder settings in force: what staff saved, or three reminders at 1, 3 and 7 days. */
+  async reminderSettings(): Promise<ReminderSettings> {
+    const v = (await this.pool.query(`SELECT value FROM app_config WHERE key = 'driver_reminders'`)).rows[0]?.value as Partial<ReminderSettings> | undefined;
+    const days = Array.isArray(v?.afterDays) && v.afterDays.every((d) => Number.isInteger(d)) ? v.afterDays : DEFAULT_REMINDER_DAYS;
+    return { enabled: v?.enabled !== false, afterDays: days };
+  }
+
+  /** Saves new reminder settings: up to three days-after-sign-up, each 1 to 60 and each later than the one before. Nothing else is accepted. */
+  async saveReminderSettings(staffId: string, input: { enabled: unknown; afterDays: unknown }): Promise<ReminderSettings> {
+    const days = input.afterDays;
+    if (typeof input.enabled !== 'boolean') throw new BadRequestException('say whether reminders are on');
+    if (!Array.isArray(days) || days.length < 1 || days.length > 3 || !days.every((d) => Number.isInteger(d) && d >= 1 && d <= 60)) {
+      throw new BadRequestException({ code: 'reminder_days', message: 'Give one to three whole numbers of days, each from 1 to 60.' });
+    }
+    if (days.some((d, i) => i > 0 && d <= days[i - 1])) throw new BadRequestException({ code: 'reminder_days', message: 'Each reminder must come on a later day than the one before.' });
+    const value: ReminderSettings = { enabled: input.enabled, afterDays: days as number[] };
+    await this.pool.query(
+      `INSERT INTO app_config (key, value, updated_by) VALUES ('driver_reminders', $1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [JSON.stringify(value), staffId]);
+    return value;
+  }
+
+  /**
+   * Reminds drivers who signed up but never sent an application: up to three reminders, on the days staff chose (reminderSettings), each by text, email and in
+   * the Inbox, and never to someone with an application of any kind, a suspended account, or one older than the last reminder day plus a week (so switching it
+   * on does not wake up every old abandoned sign-up). Each reminder is its own message with its own key, so a repeated run sends nothing twice.
+   * Returns how many reminders were made. Never throws.
+   */
+  async remindIncomplete(): Promise<number> {
+    let n = 0;
+    try {
+      const settings = await this.reminderSettings();
+      if (!settings.enabled) return 0;
+      const hours = settings.afterDays.map((d) => d * 24);
+      // Only those whose next reminder is already due, so the limit never fills up with people who are not.
+      const { rows } = await this.pool.query(
+        `SELECT u.id, u.full_name, u.created_at, c.sent
+           FROM users u
+           CROSS JOIN LATERAL (SELECT count(*)::int AS sent FROM user_messages m WHERE m.user_id = u.id AND m.kind = 'reminder') c
+          WHERE u.role = 'driver' AND u.status = 'active' AND u.created_at > now() - ($2::int * interval '1 day')
+            AND c.sent < cardinality($1::int[]) AND u.created_at <= now() - ($1::int[])[c.sent + 1] * interval '1 hour'
+            AND NOT EXISTS (SELECT 1 FROM driver_applications a WHERE a.driver_id = u.id)
+          ORDER BY u.created_at LIMIT 200`, [hours, settings.afterDays[settings.afterDays.length - 1] + 7]);
+      for (const u of rows) {
+        const stage = u.sent as number;
+                const t = incompleteReminder(stage);
+        const body = fillTemplate(t.body, u.full_name as string);
+        const made = await this.pool.query(
+          `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'reminder', $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+          [u.id, t.title, body, `incomplete-application:${stage + 1}`]);
+        if (!made.rowCount) continue;
+        n++;
+        await this.push.toUser(u.id, { type: 'message', title: t.title, body }, 'driver').catch((e) => this.log.warn(`reminder notification not sent: ${e}`));
+        const id = made.rows[0].id as string;
+        await this.deliver(id, 'sms');
+        await this.deliver(id, 'email');
+      }
+    } catch (e) { this.log.error(`incomplete-application reminders failed: ${e}`); }
+    return n;
+  }
+
   /** Tries again, a few minutes later and at most three times in all, the texts and emails that failed in the last day. */
   async retryFailed(): Promise<number> {
     const { rows } = await this.pool.query(
-      `SELECT d.message_id, d.channel, m.title, m.body, u.role, u.full_name, u.phone, u.email
+      `SELECT d.message_id, d.channel, m.kind, m.title, m.body, u.role, u.full_name, u.phone, u.email
          FROM message_deliveries d JOIN user_messages m ON m.id = d.message_id JOIN users u ON u.id = m.user_id
         WHERE d.status = 'FAILED' AND d.attempts < 3 AND d.attempted_at < now() - interval '5 minutes' AND d.attempted_at > now() - interval '1 day' LIMIT 50`);
     let n = 0;

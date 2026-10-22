@@ -161,10 +161,24 @@ export interface NinInspection {
   returned: Record<string, string> | null;
   /** QoreID's answer as text (long values cut). */
   body?: string | null;
+  /** The record's photograph as a data address, when QoreID sent one that looks like a picture and is not huge. Shown to the admin, never stored. */
+  photo?: string | null;
 }
 
 /** Fields that carry a picture or a signature are never passed on, and long text is cut. */
 const NOT_SHOWN = /photo|image|picture|signature|base64|thumb/i;
+
+/** A photograph in a record: the field called photo, image or picture, as base64 text of a sensible size. Anything else is ignored. */
+export function readPhoto(rec: Record<string, unknown>): string | null {
+  for (const [k, v] of Object.entries(rec)) {
+    if (!/^(photo|image|picture)$/i.test(k) || typeof v !== 'string') continue;
+    const raw = v.replace(/^data:image\/[a-z]+;base64,/i, '');
+    if (raw.length < 100 || raw.length > 900_000 || !/^[A-Za-z0-9+/=\s]+$/.test(raw)) continue;
+    const type = raw.startsWith('iVBOR') ? 'png' : 'jpeg';
+    return `data:image/${type};base64,${raw.replace(/\s/g, '')}`;
+  }
+  return null;
+}
 
 export function readNin(status: number, text: string): NinInspection {
   let json: any = null;
@@ -178,7 +192,7 @@ export function readNin(status: number, text: string): NinInspection {
       if (NOT_SHOWN.test(k) || (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean')) continue;
       returned[k] = String(v).slice(0, 200);
     }
-    return { outcome: 'found', httpStatus: status, reference, note: null, returned, body: shortBody(text) };
+    return { outcome: 'found', httpStatus: status, reference, note: null, returned, body: shortBody(text), photo: readPhoto(rec as Record<string, unknown>) };
   }
   if (status === 404) return { outcome: 'not_found', httpStatus: status, reference, note: null, returned: null, body: shortBody(text) };
   if (status === 400 || status === 422) return { outcome: 'rejected', httpStatus: status, reference, note: `provider refused the request (${status})`, returned: null, body: shortBody(text) };

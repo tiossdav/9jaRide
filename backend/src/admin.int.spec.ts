@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { paystackSignature } from './payments/paystack.client';
 import { TEST_KEY } from './payments/testing/fake-provider.testing';
-import { bootApp, uniquePlate } from './testing/harness.testing';
+import { bootApp, uniqueNin, uniquePlate } from './testing/harness.testing';
 
 // Admin essentials over real HTTP, Postgres and Valkey. Skipped unless INTEGRATION=1 (writes rows to DATABASE_URL).
 const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
@@ -88,11 +88,12 @@ suite('admin essentials', () => {
       expect(mine.documents.map((d: { kind: string }) => d.kind).sort()).toEqual(first.documents.map((d) => d.kind).sort());
 
       // the driver sends the same application again with the same pictures and no agreement, changing only the NIN
-      const fixed = { ...first, agreement: undefined, personal: { ...first.personal, nin: '12345678901' } };
+      const newNin = uniqueNin(); // a number nobody holds: this database keeps every number claimed by earlier runs
+      const fixed = { ...first, agreement: undefined, personal: { ...first.personal, nin: newNin } };
       const again = await h.http().post('/driver/application').set(h.auth(driver.token)).send(fixed).expect(200);
       expect(again.body.id).toBe(sub.body.id);
       const row = (await h.pool.query(`SELECT status, nin, agreement IS NOT NULL AS has_agreement FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0];
-      expect(row).toEqual({ status: 'SUBMITTED', nin: '12345678901', has_agreement: true }); // back in the queue, new NIN, what they accepted before kept
+      expect(row).toEqual({ status: 'SUBMITTED', nin: newNin, has_agreement: true }); // back in the queue, new NIN, what they accepted before kept
     });
 
     it('will not approve with a missing or expired document, and says which', async () => {

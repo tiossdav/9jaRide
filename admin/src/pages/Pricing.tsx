@@ -1,3 +1,4 @@
+import { DatePicker } from '../DatePicker';
 import { useState } from 'react';
 import { del, post } from '../api';
 import { Toast, useAction, useConfirm, go } from '../bits';
@@ -35,7 +36,7 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
       <div className="note">Nothing changes until a different admin approves this and the start time arrives. Trips already in progress keep their old fees.</div>
       <div className="grid g2">
         <div className="field"><label htmlFor="pc">Category</label><select id="pc" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>{['regular', 'comfort', 'package'].map((c) => <option key={c} value={c}>{label(c)}</option>)}</select></div>
-        <div className="field"><label htmlFor="pw">Starts</label><input id="pw" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
+        <div className="field"><label htmlFor="pw">Starts</label><DatePicker id="pw" withTime value={when} onChange={setWhen} /></div>
         {money.map(([k, l]) => <div className="field" key={k}><label htmlFor={`f-${k}`}>{l}</label><input id={`f-${k}`} className="input" inputMode="decimal" value={f[k]} onChange={set(k)} /></div>)}
         <div className="field"><label htmlFor="f-free">Free waiting (minutes)</label><input id="f-free" className="input" inputMode="numeric" value={f.free} onChange={set('free')} /></div>
         <div className="field"><label htmlFor="f-low">Estimate range, low (% of expected)</label><input id="f-low" className="input" inputMode="decimal" value={f.low} onChange={set('low')} /></div>

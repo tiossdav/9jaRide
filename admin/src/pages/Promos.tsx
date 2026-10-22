@@ -1,3 +1,4 @@
+import { DatePicker } from '../DatePicker';
 import { useState } from 'react';
 import { call, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
@@ -93,8 +94,8 @@ function PromoForm({ promo, onClose, onDone }: { promo: Promo | null; onClose: (
         <div className="field"><label htmlFor="pcap">Biggest discount (₦, optional)</label><input id="pcap" className="input" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         <div className="field"><label htmlFor="pmin">Smallest fare it applies to (₦)</label><input id="pmin" className="input" inputMode="decimal" value={minFare} onChange={(e) => setMinFare(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         <div className="field"><label htmlFor="ppr">Uses per rider</label><input id="ppr" className="input" inputMode="numeric" value={perRider} onChange={(e) => setPerRider(e.target.value.replace(/[^0-9]/g, ''))} /></div>
-        <div className="field"><label htmlFor="pst">Starts</label><input id="pst" className="input" type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} /></div>
-        <div className="field"><label htmlFor="pen">Ends (optional)</label><input id="pen" className="input" type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />{ends && new Date(ends) <= new Date(starts) && <div className="error">Must end after it starts.</div>}</div>
+        <div className="field"><label htmlFor="pst">Starts</label><DatePicker id="pst" withTime value={starts} onChange={setStarts} /></div>
+        <div className="field"><label htmlFor="pen">Ends (optional)</label><DatePicker id="pen" withTime value={ends} onChange={setEnds} />{ends && new Date(ends) <= new Date(starts) && <div className="error">Must end after it starts.</div>}</div>
         <div className="field"><label htmlFor="pmu">Total uses (blank for unlimited)</label><input id="pmu" className="input" inputMode="numeric" value={maxUses} onChange={(e) => setMaxUses(e.target.value.replace(/[^0-9]/g, ''))} /></div>
         <div className="field"><label htmlFor="pd">Note for your team</label><input id="pd" className="input" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} /></div>
       </div>

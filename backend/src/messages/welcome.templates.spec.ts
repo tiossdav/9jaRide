@@ -26,14 +26,15 @@ describe('the welcome templates', () => {
     expect(welcomeTemplate('driver', {}).body.toLowerCase()).not.toMatch(/approved|you are now (a )?verified|start earning now/);
   });
 
-  it('has a longer welcome email for drivers: it says the registration was received, never approved, and the environment overrides it', () => {
+  it('has a longer welcome email for drivers, sent when they are approved: it says so, does not talk of a registration still being reviewed, and the environment overrides it', () => {
     const e = driverWelcomeEmail({});
     expect(e.title).toBe('Welcome to 9jaRide Pro! 🚗');
-    expect(e.body).toContain('Your registration has been received.');
+    expect(e.body).toContain('your driver account has been approved');
+    expect(e.body).toContain('{firstName}'); // filled in for each driver when it is sent
     expect(e.body).toContain('What happens next?');
     expect(e.body.split('\n\n')).toHaveLength(8);
     expect(e.body.endsWith('9jaRide Pro\nPromises made. Promises kept.')).toBe(true);
-    expect(e.body.toLowerCase()).not.toMatch(/approved|you are now (a )?verified/);
+    expect(e.body.toLowerCase()).not.toMatch(/has been received|will review/);
     expect(driverWelcomeEmail({ DRIVER_WELCOME_EMAIL_TITLE: 'Hi', DRIVER_WELCOME_EMAIL_TEMPLATE: 'Body' })).toEqual({ title: 'Hi', body: 'Body' });
   });
 });

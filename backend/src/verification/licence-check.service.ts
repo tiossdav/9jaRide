@@ -136,6 +136,24 @@ export class LicenceCheckService {
     return { status: 'answered', result: await this.verifier.inspectNin({ nin: digits, ...splitName(fullName) }), provider: this.verifier.name, checkedAt };
   }
 
+  /**
+   * Keeps the answer of an inspection-page run, so the application page shows the licence as verified (or not found). Only a real answer is kept (found or
+   * not found): a provider that was down is not, and nothing here schedules another look-up. Never asks the provider.
+   */
+  async recordInspection(driverId: string, rawNumber: string, fullName: string, lookup: LicenceLookup): Promise<void> {
+    if (!this.verifier || (lookup.outcome !== 'found' && lookup.outcome !== 'not_found')) return;
+    const number = normaliseIdentifier('drivers_licence', rawNumber);
+    if (!licenceFormatOk(number)) return;
+    const hash = this.hash(number);
+    await this.pool.query(
+      `INSERT INTO identity_checks (driver_id, kind, number_hash, number_last4, pending_number, provider, attempts) VALUES ($1, 'drivers_licence', $2, $3, NULL, $4, 1)
+       ON CONFLICT (driver_id, kind, number_hash) DO NOTHING`,
+      [driverId, hash, number.slice(-4), this.verifier.name],
+    );
+    const row = await this.find(driverId, hash);
+    if (row) await this.settle(row.id, Number(row.attempts) || 1, lookup, fullName);
+  }
+
   /** What was kept from earlier checks of this number, for the inspection page. Never asks the provider. */
   async stored(driverId: string, rawNumber: string) {
     if (!this.verifier) return null;

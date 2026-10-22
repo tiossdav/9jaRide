@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { ApiError, post } from '../api';
+import { kv } from '../bits';
+import { dateTime, Modal, Pill } from '../ui';
+
+// Manual NIN and driver's licence verification, for administrators. Each document has its own button, state and result. Pressing it opens a window and asks
+// QoreID once (billed); a document already verified for the same details is never asked again. Nothing here approves or rejects the driver.
+
+export type Doc = 'nin' | 'licence';
+export interface VerificationState { status: 'not_verified' | 'verified' | 'failed'; reason: string | null; checkedAt: string | null; reference: string | null }
+
+type Result = 'match' | 'partial' | 'mismatch' | 'not_available' | 'not_compared';
+const RESULT: Record<Result, { label: string; tone: 'green' | 'red' | 'amber' | 'grey' }> = {
+  match: { label: 'Match', tone: 'green' },
+  partial: { label: 'Partial match', tone: 'amber' },
+  mismatch: { label: 'Mismatch', tone: 'red' },
+  not_available: { label: 'Not available', tone: 'grey' },
+  not_compared: { label: 'Not compared', tone: 'grey' },
+};
+
+interface CompareRow { field: string; driver: string | null; record: string | null; result: Result; note: string | null }
+interface Run {
+  alreadyVerified?: boolean; technical?: boolean;
+  checkedAt: string | null; provider: string | null; outcome: string; statusLabel: string; httpStatus: number | null; rawAnswer?: string | null;
+  reference: string | null; note: string | null; comparison: CompareRow[]; verification: VerificationState;
+  photo?: string | null;
+  record?: { firstName: string; lastName: string; birthdate: string | null; expiryDate: string | null } | null;
+  returned?: Record<string, string> | null;
+}
+
+const TITLE: Record<Doc, string> = { nin: 'NIN verification', licence: "Driver's licence verification" };
+const PATH: Record<Doc, string> = { nin: 'qoreid/run-nin', licence: 'qoreid/run' };
+const shown = (v: string | null | undefined) => (v ? v : '-');
+
+function ComparisonTable({ rows }: { rows: CompareRow[] }) {
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table>
+        <thead><tr><th>Field</th><th>Submitted by the driver</th><th>QoreID returned</th><th>Comparison</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.field}>
+              <td>{r.field}</td>
+              <td>{shown(r.driver)}</td>
+              <td>{shown(r.record)}{r.note && <div className="note">{r.note}</div>}</td>
+              <td><Pill tone={RESULT[r.result].tone}>{RESULT[r.result].label}</Pill></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The Verify button beside a document's number. Its words follow the state: Verify, Verifying..., ✓ Verified, or Retry Verification. */
+export function VerifyButton({ appId, doc, state, disabled, onDone }: { appId: string; doc: Doc; state: VerificationState | undefined; disabled?: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [run, setRun] = useState<Run | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const current = run?.verification ?? state;
+  const verified = current?.status === 'verified';
+  const tried = !!run || !!error || current?.status === 'failed';
+  const label = running ? 'Verifying...' : verified ? '✓ Verified' : tried ? 'Retry Verification' : 'Verify';
+
+  async function start() {
+    if (running || verified) return;
+    setOpen(true); setRunning(true); setError(null); setRun(null);
+    try {
+      setRun(await post<Run>(`/admin/driver-applications/${appId}/${PATH[doc]}`, {}));
+    } catch (e) {
+      setError((e as ApiError).message ?? 'The check could not be completed. Try again.');
+    } finally {
+      setRunning(false);
+    }
+  }
+  const close = () => { if (running) return; setOpen(false); onDone(); };
+
+  return (
+    <>
+      <button type="button" className={verified ? 'btn ghost' : 'btn'} style={{ height: 26, padding: '0 10px', flexShrink: 0, whiteSpace: 'nowrap', ...(verified ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}) }}
+        disabled={disabled || running || verified} aria-label={`${label} ${TITLE[doc]}`} onClick={start}>{label}</button>
+      {open && (
+        <Modal onClose={close}>
+          <h3 style={{ fontSize: 16, fontWeight: 700 }}>{TITLE[doc]}</h3>
+          {running && <div className="note" role="status" aria-busy="true">Checking with QoreID. This can take a few seconds…</div>}
+          {error && <div className="banner error" role="alert">{error}</div>}
+          {run && !running && <Outcome doc={doc} run={run} />}
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
+            <button className="btn ghost" onClick={close} disabled={running}>Close</button>
+            {!running && !verified && (run || error) && <button className="btn" onClick={start}>Retry Verification</button>}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Outcome({ doc, run }: { doc: Doc; run: Run }) {
+  const v = run.verification;
+  const technical = run.technical || (v.status === 'not_verified');
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {v.status === 'verified' && <div className="banner">{run.alreadyVerified ? 'Already verified. QoreID was not asked again.' : 'Verified. QoreID found the record and it agrees with what the driver submitted.'}</div>}
+      {v.status === 'failed' && <div className="banner error">Not verified. {v.reason}</div>}
+      {technical && v.status !== 'failed' && <div className="banner error">The check could not be completed{run.note ? `: ${run.note}` : ` (${run.statusLabel})`}. Nothing was recorded. Try again.</div>}
+      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        {run.photo && <img src={run.photo} alt="Photograph on the QoreID record" style={{ width: 96, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
+        <div style={{ flex: 1, minWidth: 220 }}>
+          {kv('Result', <Pill tone={v.status === 'verified' ? 'green' : v.status === 'failed' ? 'red' : 'amber'}>{run.statusLabel}</Pill>)}
+          {run.checkedAt && kv('Checked at', dateTime(run.checkedAt))}
+          {run.httpStatus != null && kv('HTTP status', String(run.httpStatus))}
+          {kv('Request reference', shown(run.reference))}
+          {run.record && (<>{kv('Name returned', `${run.record.firstName} ${run.record.lastName}`)}{kv('Date of birth returned', shown(run.record.birthdate))}{doc === 'licence' && kv('Expiry returned', shown(run.record.expiryDate))}</>)}
+          {run.returned && Object.entries(run.returned).filter(([k]) => !/^(nin|firstname|lastname|birthdate)$/i.test(k)).map(([k, val]) => kv(k, val))}
+        </div>
+      </div>
+      <ComparisonTable rows={run.comparison} />
+      {run.rawAnswer && (
+        <details>
+          <summary className="note" style={{ cursor: 'pointer' }}>QoreID's answer as received</summary>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, margin: '6px 0 0' }}>{run.rawAnswer}</pre>
+        </details>
+      )}
+      <div className="note">The result is information for the reviewer. It does not approve or reject the driver.</div>
+    </div>
+  );
+}

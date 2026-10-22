@@ -1,3 +1,4 @@
+import { DatePicker } from '../DatePicker';
 import { useState } from 'react';
 import { post } from '../api';
 import { go, useConfirm, PlateInput } from '../bits';
@@ -35,7 +36,7 @@ export function AssignModal({ app, onClose, onDone }: { app: { id: string; drive
         <div className="field"><label htmlFor="av-freq">How often</label><select id="av-freq" className="select" value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}>
           <option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
       </div>
-      <div className="field"><label htmlFor="av-start">First instalment due</label><input id="av-start" className="input" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></div>
+      <div className="field"><label htmlFor="av-start">First instalment due</label><DatePicker id="av-start" value={startsOn} onChange={setStartsOn} /></div>
       <div className="field"><label htmlFor="av-notes">Notes (optional)</label><input id="av-notes" className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
