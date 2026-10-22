@@ -13,6 +13,7 @@ import { PG_POOL, REDIS } from '../common/infra.module';
 import { EXPIRY_YEARS, OLDEST_BIRTH_DAY, addYears, dayOf, lagosToday, youngestBirthDay } from '../common/dates';
 import { hit, tooManyRequests } from '../common/rate-limit';
 import { matchNames, NameMatch } from '../verification/name-match';
+import { isoDate } from '../verification/qoreid.verifier';
 import { normalisePlate, parsePlate } from '../common/plate';
 import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { IdentifierKind, claimIdentifiers, identifierAvailable } from '../common/identifiers';
@@ -128,6 +129,26 @@ export function compareLicence(
     { field: 'Date of birth', driver: driver.dateOfBirth, record: record.birthdate, result: same(driver.dateOfBirth, record.birthdate), note: null },
     { field: 'Licence expiry', driver: driver.licenceExpiry, record: record.expiry, result: same(driver.licenceExpiry, record.expiry), note: null },
     { field: 'Licence number', driver: driver.licenceNumber, record: null, result: none, note: "The licence number is not in the fields this integration reads from the provider's answer." },
+  ];
+}
+
+/**
+ * The driver's NIN details next to the record QoreID returned (its own field names; `null` means nothing was asked or nothing came back). The record may
+ * give a date as DD-MM-YYYY, so it is read the same way the licence record is. Nothing is called a match unless both values are there.
+ */
+export function compareNin(nin: string | null, driver: { name: string; dateOfBirth: string | null }, returned: Record<string, string> | null): CompareRow[] {
+  const has = !!returned;
+  const none: CompareResult = has ? 'not_available' : 'not_compared';
+  const first = returned?.firstname ?? returned?.firstName ?? null;
+  const last = returned?.lastname ?? returned?.lastName ?? null;
+  const recordName = first || last ? [first, last].filter(Boolean).join(' ') : null;
+  const recordNin = returned?.nin ?? null;
+  const recordDob = isoDate(returned?.birthdate ?? returned?.dateOfBirth ?? null);
+  const nameResult: CompareResult = !has ? 'not_compared' : !recordName || !driver.name ? 'not_available' : matchNames(driver.name, { firstName: first ?? '', lastName: last ?? '' });
+  return [
+    { field: 'Full name', driver: driver.name || null, record: recordName, result: nameResult, note: null },
+    { field: 'Date of birth', driver: driver.dateOfBirth, record: recordDob, result: !has ? 'not_compared' : !driver.dateOfBirth || !recordDob ? 'not_available' : driver.dateOfBirth === recordDob ? 'match' : 'mismatch', note: null },
+    { field: 'NIN', driver: nin, record: recordNin, result: !has ? 'not_compared' : !nin || !recordNin ? none : nin === recordNin ? 'match' : 'mismatch', note: has && !recordNin ? 'QoreID did not return the NIN in this answer.' : null },
   ];
 }
 
@@ -580,7 +601,7 @@ export class DriverApplicationsService {
   /** Loads what the inspection page needs: the driver's submitted details for the licence check, and the application's own record. */
   private async inspectionBase(id: string) {
     const r = (await this.pool.query(
-      `SELECT a.driver_id, a.status, u.full_name, to_char(a.date_of_birth, 'YYYY-MM-DD') AS dob, d.number AS licence_number, to_char(d.expires_on, 'YYYY-MM-DD') AS licence_expiry
+      `SELECT a.driver_id, a.status, a.nin, u.full_name, to_char(a.date_of_birth, 'YYYY-MM-DD') AS dob, d.number AS licence_number, to_char(d.expires_on, 'YYYY-MM-DD') AS licence_expiry
          FROM driver_applications a JOIN users u ON u.id = a.driver_id
          LEFT JOIN application_documents d ON d.application_id = a.id AND d.kind = 'drivers_licence'
         WHERE a.id = $1`, [id])).rows[0];
@@ -588,7 +609,25 @@ export class DriverApplicationsService {
     return {
       driverId: r.driver_id as string, applicationStatus: r.status as string,
       driver: { name: (r.full_name as string) ?? '', dateOfBirth: (r.dob as string | null) ?? null, licenceNumber: (r.licence_number as string | null) ?? null, licenceExpiry: (r.licence_expiry as string | null) ?? null },
+      nin: (r.nin as string | null)?.trim() || null,
     };
+  }
+
+  /**
+   * Asks QoreID about the driver's NIN now, once, and shows its answer as it came (pictures left out). Billed. Stores nothing, changes no status.
+   * Nothing calls this except an administrator pressing the button.
+   */
+  async qoreIdRunNin(id: string) {
+    const base = await this.inspectionBase(id);
+    if (!base.nin) throw new BadRequestException('this application has no NIN');
+    const v = await this.licence.inspectNin(base.nin, base.driver.name);
+    const empty = compareNin(base.nin, base.driver, null);
+    const head = { checkedAt: v.checkedAt, provider: v.provider, endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/nin/{nin}' : v.provider ? `${v.provider} stand-in lookup` : null };
+    if (v.status === 'off') return { ...head, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', httpStatus: null, reference: null, note: null, returned: null, comparison: empty };
+    if (v.status === 'unsupported') return { ...head, outcome: 'unsupported', statusLabel: 'This provider has no NIN look-up', httpStatus: null, reference: null, note: null, returned: null, comparison: empty };
+    if (v.status === 'invalid_format') return { ...head, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, httpStatus: null, reference: null, note: 'The NIN was not sent: it is not 11 digits.', returned: null, comparison: empty };
+    const r = v.result!;
+    return { ...head, outcome: r.outcome, statusLabel: OUTCOME_LABEL[r.outcome] ?? r.outcome, httpStatus: r.httpStatus, rawAnswer: r.body ?? null, reference: r.reference, note: r.note, returned: r.returned, comparison: compareNin(base.nin, base.driver, r.returned) };
   }
 
   /**
@@ -604,6 +643,7 @@ export class DriverApplicationsService {
       checksOn: this.licence.enabled,
       applicationStatus: base.applicationStatus,
       driver: base.driver,
+      nin: { number: base.nin, comparison: compareNin(base.nin, base.driver, null) },
       stored: stored && {
         status: stored.status, statusLabel: STORED_LABEL[stored.status] ?? stored.status, last4: stored.last4, checkedAt: stored.checkedAt, attempts: stored.attempts,
         provider: stored.provider, providerReference: stored.providerReference, lastNote: stored.lastNote, nameMatch: stored.nameMatch, expiry: stored.expiry, birthdate: stored.birthdate,
@@ -635,6 +675,8 @@ export class DriverApplicationsService {
       endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/drivers-license/{number}' : `${v.provider} stand-in lookup`,
       outcome: lk.outcome,
       statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome,
+      httpStatus: v.httpStatus,
+      rawAnswer: v.body,
       reference: 'reference' in lk ? lk.reference : null,
       note: 'note' in lk ? lk.note : null,
       record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate },

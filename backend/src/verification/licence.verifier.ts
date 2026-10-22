@@ -24,6 +24,10 @@ export type LicenceLookup =
 export interface LicenceVerifier {
   readonly name: string;
   lookup(input: { number: string; firstName: string; lastName: string }): Promise<LicenceLookup>;
+  /** Admin inspection only: the same look-up with the HTTP status and the provider's own answer as text. */
+  lookupDetailed?(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null }>;
+  /** Admin inspection only (testing): a NIN look-up, answered as the provider sent it. Not every provider has one. */
+  inspectNin?(input: { nin: string; firstName: string; lastName: string }): Promise<import('./qoreid.verifier').NinInspection>;
 }
 export const LICENCE_VERIFIER = Symbol('LICENCE_VERIFIER');
 
@@ -42,6 +46,11 @@ const inYears = (n: number) => new Date(Date.now() + n * 365.25 * 86_400_000).to
  */
 export class StubLicenceVerifier implements LicenceVerifier {
   readonly name = 'stub';
+  /** Shaped like QoreID's NIN answer (a record): a number ending 404 is not found, any other is found and belongs to whoever is asking. */
+  async inspectNin({ nin, firstName, lastName }: { nin: string; firstName: string; lastName: string }): Promise<import('./qoreid.verifier').NinInspection> {
+    if (nin.endsWith('404')) return { outcome: 'not_found', httpStatus: 404, reference: `stub-${nin}`, note: null, returned: null };
+    return { outcome: 'found', httpStatus: 200, reference: `stub-${nin}`, note: null, returned: { nin, firstname: firstName, lastname: lastName, birthdate: '1990-01-01', gender: 'm' } };
+  }
   private readonly asked = new Set<string>();
   async lookup({ number, firstName, lastName }: { number: string; firstName: string; lastName: string }): Promise<LicenceLookup> {
     const reference = `stub-${number}`;

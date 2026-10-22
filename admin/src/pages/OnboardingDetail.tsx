@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { openFile, post } from '../api';
 import { LicenceChips, ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
 import type { LicenceCheck } from '../bits';
@@ -38,7 +38,10 @@ export default function OnboardingDetail() {
   const confirm = useConfirm();
   const { me } = useOutletContext<{ me: { role: string } | null }>();
   const [assigning, setAssigning] = useState(false);
-  const [approving, setApproving] = useState(false);
+  // "Continue to approval" on the QoreID inspection page comes back here with ?approve=1 and opens the approval box
+  const [params, setParams] = useSearchParams();
+  const [approving, setApproving] = useState(params.get('approve') === '1');
+  useEffect(() => { if (params.get('approve')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [planning, setPlanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
@@ -84,8 +87,6 @@ export default function OnboardingDetail() {
               {d.expired ? <span className="chip red">Expired</span> : <span className="chip">On file</span>}
               {d.kind === 'drivers_licence' && <LicenceChips c={a.licenceCheck} />}
               {d.kind === 'drivers_licence' && a.licenceCheck?.status === 'verified' && a.licenceCheck.expiry && <span className="note">record expiry {a.licenceCheck.expiry}</span>}
-              {d.kind === 'drivers_licence' && me?.role === 'admin' && (
-                <Link to={`/onboarding/${a.id}/qoreid`} className="btn ghost" style={{ height: 26, padding: '0 10px', display: 'inline-flex', alignItems: 'center' }}>QoreID inspection</Link>)}
               {d.kind === 'drivers_licence' && a.licenceCheck && open && me?.role === 'admin' && (
                 <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} disabled={act.busy}
                   onClick={() => confirm.ask({ title: 'Check this licence again?', text: 'This asks the verification provider again, and the lookup is billed again.', confirm: 'Check again' }, () => go(() => post(`/admin/driver-applications/${a.id}/check-licence`, {}), () => { setToast('Licence checked'); reload(); }))}>
@@ -98,7 +99,7 @@ export default function OnboardingDetail() {
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
               {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the QoreID inspection page).
               {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>} */}
-              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
+              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : me?.role === 'admin' && !business ? nav(`/onboarding/${a.id}/qoreid`) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>
               <button className="btn outline-red" onClick={() => setAsk('reject')}>Reject</button>
             </div>

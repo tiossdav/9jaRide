@@ -6,6 +6,7 @@ import { PG_POOL } from '../common/infra.module';
 import { normaliseIdentifier } from '../common/identifiers';
 import { LICENCE_VERIFIER, LicenceLookup, LicenceVerifier } from './licence.verifier';
 import { matchNames, NameMatch } from './name-match';
+import type { NinInspection } from './qoreid.verifier';
 
 export type CheckStatus = 'off' | 'invalid_format' | 'pending' | 'verified' | 'not_found' | 'error';
 
@@ -111,15 +112,28 @@ export class LicenceCheckService {
    * For the admin inspection page only (21 Oct 2026). Asks the provider now and hands back its answer as it came, including the record's name, so an
    * administrator can see what QoreID really returns. Stores nothing, and changes no driver's application. Billed like any lookup.
    */
-  async inspect(rawNumber: string, fullName: string): Promise<{ status: 'off' | 'invalid_format' | 'answered'; lookup: LicenceLookup | null; provider: string | null; checkedAt: string }> {
+  async inspect(rawNumber: string, fullName: string): Promise<{ status: 'off' | 'invalid_format' | 'answered'; lookup: LicenceLookup | null; httpStatus: number | null; body: string | null; provider: string | null; checkedAt: string }> {
     const checkedAt = new Date().toISOString();
-    if (!this.verifier) return { status: 'off', lookup: null, provider: null, checkedAt };
+    if (!this.verifier) return { status: 'off', lookup: null, httpStatus: null, body: null, provider: null, checkedAt };
     const number = normaliseIdentifier('drivers_licence', rawNumber);
-    if (!licenceFormatOk(number)) return { status: 'invalid_format', lookup: null, provider: this.verifier.name, checkedAt };
-    let lookup: LicenceLookup;
-    try { lookup = await this.verifier.lookup({ number, ...splitName(fullName) }); }
-    catch { lookup = { outcome: 'unavailable', note: 'the lookup threw an error' }; }
-    return { status: 'answered', lookup, provider: this.verifier.name, checkedAt };
+    if (!licenceFormatOk(number)) return { status: 'invalid_format', lookup: null, httpStatus: null, body: null, provider: this.verifier.name, checkedAt };
+    const input = { number, ...splitName(fullName) };
+    try {
+      if (this.verifier.lookupDetailed) return { status: 'answered', ...(await this.verifier.lookupDetailed(input)), provider: this.verifier.name, checkedAt };
+      return { status: 'answered', lookup: await this.verifier.lookup(input), httpStatus: null, body: null, provider: this.verifier.name, checkedAt };
+    } catch {
+      return { status: 'answered', lookup: { outcome: 'unavailable', note: 'the lookup threw an error' }, httpStatus: null, body: null, provider: this.verifier.name, checkedAt };
+    }
+  }
+
+  /** For the admin inspection page only: asks the provider about a NIN now, answered as it came. Stores nothing, changes nothing. Billed. */
+  async inspectNin(nin: string, fullName: string): Promise<{ status: 'off' | 'unsupported' | 'invalid_format' | 'answered'; result: NinInspection | null; provider: string | null; checkedAt: string }> {
+    const checkedAt = new Date().toISOString();
+    if (!this.verifier) return { status: 'off', result: null, provider: null, checkedAt };
+    if (!this.verifier.inspectNin) return { status: 'unsupported', result: null, provider: this.verifier.name, checkedAt };
+    const digits = nin.replace(/\D/g, '');
+    if (!/^\d{11}$/.test(digits)) return { status: 'invalid_format', result: null, provider: this.verifier.name, checkedAt };
+    return { status: 'answered', result: await this.verifier.inspectNin({ nin: digits, ...splitName(fullName) }), provider: this.verifier.name, checkedAt };
   }
 
   /** What was kept from earlier checks of this number, for the inspection page. Never asks the provider. */

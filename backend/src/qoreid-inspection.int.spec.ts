@@ -58,6 +58,19 @@ suite('QoreID inspection (testing only)', () => {
     expect(await checksFor(driver.id)).toBe(before);
   });
 
+  it('running the NIN check shows what came back and compares the NIN, name and date of birth, and stores nothing', async () => {
+    const { driver, id } = await submitted('Ike Obi');
+    const admin = await h.staff('admin');
+    const support = await h.staff('support');
+    await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(support.token)).expect(403);
+    const res = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
+    expect(res.body).toMatchObject({ outcome: 'found', provider: 'stub', httpStatus: 200 });
+    const byField = Object.fromEntries(res.body.comparison.map((r: { field: string; result: string }) => [r.field, r.result]));
+    expect(byField).toEqual({ 'Full name': 'match', 'Date of birth': 'mismatch', NIN: 'match' }); // the record says 1990-01-01, the driver says 1990-05-15
+    expect(await checksFor(driver.id)).toBe(0);
+    expect((await h.pool.query(`SELECT status FROM driver_applications WHERE id = $1`, [id])).rows[0].status).toBe('SUBMITTED');
+  });
+
   it('running a check shows the provider\'s answer, stores nothing and changes no status', async () => {
     const { driver, id } = await submitted('Musa Bello');
     const admin = await h.staff('admin');
