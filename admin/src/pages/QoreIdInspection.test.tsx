@@ -36,15 +36,14 @@ describe('QoreID inspection page', () => {
     render(<Outlet />);
     expect(await screen.findByText('BDJ73535AA48')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Run both checks' }));
-    expect(await screen.findByText('Run both QoreID checks now?')).toBeInTheDocument(); // the dialog really appears
+    await userEvent.click(screen.getByRole('button', { name: 'Run NIN check' }));
+    expect(await screen.findByText('Run the NIN check now?')).toBeInTheDocument(); // the dialog really appears
     expect(api.post).not.toHaveBeenCalled(); // and nothing is asked until it is confirmed
     await userEvent.click(screen.getByRole('button', { name: 'Yes, run it' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/driver-applications/a1/qoreid/run-nin', {}));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/driver-applications/a1/qoreid/run', {}));
-    expect((await screen.findAllByText('Found in the official record')).length).toBe(2); // one for each check
-    expect(screen.getAllByText('HTTP status').length).toBe(2);
-    expect(screen.getAllByText('Match').length).toBe(2);
+    expect((await screen.findAllByText('Found in the official record')).length).toBe(1); // only the NIN check was run: the licence check is separate
+    expect(screen.getAllByText('HTTP status').length).toBe(1);
+    expect(screen.getAllByText('Match').length).toBe(1);
   });
 
   it('is closed to anyone who is not an administrator', async () => {

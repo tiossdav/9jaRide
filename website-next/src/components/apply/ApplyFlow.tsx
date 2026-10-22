@@ -19,6 +19,7 @@ import type { LoadResult, Versions } from "@/lib/draftSync";
 import { purgeExpired } from "@/lib/localDrafts";
 import { createStatusStore, ResumeChoice, SaveStatus } from "./SaveStatus";
 import { buildApplication } from "./payload";
+import { documentsToFix, draftFromApplication, stepsToFix } from "./update";
 import { usePictures } from "./usePictures";
 import { aboutProblems, arrangementProblems, documentProblems, kinProblems, stepOfField, vehicleProblems } from "./validate";
 import type { Problems } from "./validate";
@@ -57,6 +58,8 @@ export function ApplyFlow() {
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
   const [options, setOptions] = useState<Arrangement[] | null>(null);
   const [app, setApp] = useState<ExistingApplication | null>(null);
+  // set while a driver fixes what staff asked for (the items staff named; empty = nothing specific, so every step after "how you'll drive")
+  const [updating, setUpdating] = useState<string[] | null>(null);
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Problems>({});
   const [taken, setTaken] = useState<Record<string, boolean>>({});
@@ -77,7 +80,7 @@ export function ApplyFlow() {
   const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer((s) => (Object.keys(s).length ? {} : s)); setNotice(null); }, []);
   const { busyKind, preview, problem: uploadProblem, clearProblem, upload } = usePictures(d.uploads, setD, clearServer);
   const arr = useMemo(() => options?.find((o) => o.code === d.arrangement) ?? null, [options, d.arrangement]);
-  const flow = useMemo(() => stepsFor(d.arrangement), [d.arrangement]);
+  const flow = useMemo(() => (updating ? stepsToFix(updating, d.arrangement) : stepsFor(d.arrangement)), [d.arrangement, updating]);
   const position = flow.indexOf(step); // where this step is in the steps that apply to the chosen way of driving
   const reportTaken = useCallback((field: string, t: boolean) => setTaken((x) => (x[field] === t ? x : { ...x, [field]: t })), []);
 
@@ -163,7 +166,7 @@ export function ApplyFlow() {
 
   const blockedByTaken = step === 1 ? taken.nin || taken.lassdri : step === 4 ? taken.drivers_licence : false;
 
-  function goTo(n: number) { setStep(n); setTried(false); setNotice(null); clearProblem(); setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }
+  function goTo(n: number) { if (updating && !flow.includes(n)) n = flow[0]; setStep(n); setTried(false); setNotice(null); clearProblem(); setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }
 
   function next() {
     setTried(true);
@@ -199,10 +202,19 @@ export function ApplyFlow() {
     } finally { sending.current = false; setSubmitting(false); }
   }
 
+  /** The driver chose to fix what staff asked for: fill the form from what they sent, and show only the parts that were named. */
+  function startUpdate() {
+    if (!app) return;
+    const items = app.changeItems;
+    setD(draftFromApplication(app, items)); setUpdating(items); setServer({}); setTaken({}); setTried(false); setNotice(null); clearProblem();
+    setStep(stepsToFix(items, app.arrangement)[0]); setStage("steps");
+    setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+
   /** The online copy stays for next time; the device copy is removed unless it holds changes the server never received. */
   async function signOut() {
     await sync.current?.signOut(); sync.current = null; setSyncReady(false); setConflict(null);
-    await endSession(); forgetAvailability(); setD(EMPTY_DRAFT); setApp(null); setAccountMode("signin"); setStage("account");
+    await endSession(); forgetAvailability(); setD(EMPTY_DRAFT); setApp(null); setUpdating(null); setAccountMode("signin"); setStage("account");
   }
 
   async function startOver() {
@@ -229,9 +241,9 @@ export function ApplyFlow() {
   // ---- the page
   // A progress bar belongs to a multi-step form and only to it: creating the account and the steps after it. Signing in, the thank-you, the
   // application's status and the other screens show none.
-  const labels = ["Your number", ...flow.map((i) => STEP_LABELS[i])];
+  const labels = updating ? flow.map((i) => STEP_LABELS[i]) : ["Your number", ...flow.map((i) => STEP_LABELS[i])];
   const showProgress = stage === "steps" || (stage === "account" && liveMode === "create");
-  const current = stage === "steps" ? 1 + position : 0;
+  const current = stage === "steps" ? (updating ? position : 1 + position) : 0;
   const body = (() => {
     switch (stage) {
       case "loading": return <Card><Waiting /></Card>;
@@ -245,8 +257,8 @@ export function ApplyFlow() {
         </Card>
       );
       case "wrong": return <WrongKind onBack={() => { setAccountMode("create"); setStage("account"); }} />;
-      case "status": return app ? <Status app={app} onSignOut={() => void signOut()} /> : null;
-      case "done": return <Done email={d.email} />;
+      case "status": return app ? <Status app={app} onSignOut={() => void signOut()} onUpdate={startUpdate} /> : null;
+      case "done": return <Done email={d.email} updated={!!updating} />;
       case "account": return <>{notice ? <div className="mb-3"><Notice tone="info">{notice}</Notice></div> : null}<AccountFlow key={accountMode} initialMode={accountMode} onModeChange={setLiveMode} onSignedIn={() => void enter()} onWrongKind={() => setStage("wrong")} /></>;
       default: {
         if (conflict) return <ResumeChoice versions={conflict} onChoose={choose} />;
@@ -254,15 +266,16 @@ export function ApplyFlow() {
         return (
           <Card>
             <AutofillForm onSubmit={next} label={t.title}>
-            <CardHead step={position + 2} total={flow.length + 1} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
+            <CardHead step={updating ? position + 1 : position + 2} total={updating ? flow.length : flow.length + 1} title={t.title} intro={step === 3 ? (arr?.asksForOwner ? "Who you are paying for the vehicle." : arr?.asksForVehicle ? "The vehicle is yours." : "") : t.intro} />
+            {updating && app?.reviewNote ? <Notice tone="info">What we need: {app.reviewNote}</Notice> : null}
             {step === 0 ? <ArrangementStep d={d} set={set} problems={shown} options={options} /> : null}
             {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f), problem: uploadProblem?.kind === "selfie" ? uploadProblem.message : null }} /> : null}
             {step === 2 ? <KinStep d={d} set={set} problems={shown} /> : null}
             {step === 3 ? <VehicleStep d={d} set={set} problems={shown} arr={arr} /> : null}
-            {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} uploadProblem={uploadProblem} onUpload={(k, f) => void upload(k, f)} /> : null}
+            {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} uploadProblem={uploadProblem} onUpload={(k, f) => void upload(k, f)} only={updating ? documentsToFix(updating) : undefined} /> : null}
             {notice ? <Notice tone={tried ? "bad" : "info"}>{notice}</Notice> : null}
             <Buttons>
-              <Btn kind="ghost" onClick={() => (position <= 0 ? void signOut() : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? "Sign out" : "Back"}</Btn>
+              <Btn kind="ghost" onClick={() => (position <= 0 ? (updating ? (setUpdating(null), setStage("status")) : void signOut()) : goTo(flow[position - 1]))} disabled={submitting}>{position <= 0 ? (updating ? "Cancel" : "Sign out") : "Back"}</Btn>
               <Btn type="submit" disabled={submitting || !!busyKind || (step === 0 && !options?.length)}>{position < flow.length - 1 ? "Continue" : submitting ? "Sending..." : "Send application"}</Btn>
             </Buttons>
             <SaveStatus store={status} onRetry={() => sync.current?.retryNow()} onSignIn={signInAgain} onStartOver={() => void startOver()} onSwap={swapSaved} />

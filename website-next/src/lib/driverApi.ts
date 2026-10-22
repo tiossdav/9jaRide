@@ -174,13 +174,45 @@ export async function arrangements(): Promise<Arrangement[]> {
   }));
 }
 
-export interface ExistingApplication { status: string; reviewNote: string | null }
+/** What the server holds of an application, as much as an edit needs: the form is filled from it when staff ask for changes. */
+export interface ExistingApplication {
+  status: string; reviewNote: string | null;
+  /** What staff asked to be fixed: about_you, next_of_kin, vehicle, or a document kind (selfie is the driver photo). Empty when nothing specific was named. */
+  changeItems: string[];
+  arrangement: string;
+  vehicle: { category: string; make: string; colour: string; plate: string };
+  owner: { name: string; phone: string } | null;
+  deductionBps: number | null;
+  owedKobo: number | null;
+  personal: { email: string; dateOfBirth: string; nin: string; lassdri: string; address: string; kin: { name: string; phone: string; relationship: string; address: string } };
+  documents: { kind: string; number: string | null; fileId: string | null; expiresOn: string | null }[];
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Null when this driver has not applied yet. */
 export async function existingApplication(): Promise<ExistingApplication | null> {
   const o = await call("/driver/application", { auth: true });
   if (typeof o.status !== "string") return null;
-  return { status: o.status, reviewNote: typeof o.reviewNote === "string" ? o.reviewNote : null };
+  const p = (o.personal ?? {}) as Record<string, unknown>;
+  const kin = (p.nextOfKin ?? {}) as Record<string, unknown>;
+  const v = (o.vehicle ?? {}) as Record<string, unknown>;
+  const owner = o.owner as Record<string, unknown> | null | undefined;
+  const pay = o.payment as Record<string, unknown> | null | undefined;
+  return {
+    status: o.status, reviewNote: typeof o.reviewNote === "string" ? o.reviewNote : null,
+    changeItems: Array.isArray(o.changeItems) ? (o.changeItems as unknown[]).filter((x): x is string => typeof x === "string") : [],
+    arrangement: text(o.arrangement),
+    vehicle: { category: text(v.category) || "regular", make: text(v.make), colour: text(v.colour), plate: text(v.plate) },
+    owner: owner ? { name: text(owner.name), phone: text(owner.phone) } : null,
+    deductionBps: typeof o.deductionBps === "number" ? o.deductionBps : null,
+    owedKobo: pay && typeof pay.outstandingKobo === "number" ? pay.outstandingKobo : null,
+    personal: { email: text(p.email), dateOfBirth: text(p.dateOfBirth), nin: text(p.nin), lassdri: text(p.lassdri), address: text(p.address),
+      kin: { name: text(kin.name), phone: text(kin.phone), relationship: text(kin.relationship), address: text(kin.address) } },
+    documents: (Array.isArray(o.documents) ? (o.documents as Record<string, unknown>[]) : []).map((d) => ({
+      kind: text(d.kind), number: typeof d.number === "string" ? d.number : null, fileId: typeof d.fileId === "string" ? d.fileId : null, expiresOn: typeof d.expiresOn === "string" ? d.expiresOn : null,
+    })),
+  };
 }
 
 /** Asks about this driver's licence number. The server asks the official record only if it never has, for this driver and number, and remembers the answer. */
