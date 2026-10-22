@@ -25,7 +25,7 @@ export interface LicenceVerifier {
   readonly name: string;
   lookup(input: { number: string; firstName: string; lastName: string }): Promise<LicenceLookup>;
   /** Admin inspection only: the same look-up with the HTTP status and the provider's own answer as text. */
-  lookupDetailed?(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null }>;
+  lookupDetailed?(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null; photo?: string | null }>;
   /** Admin inspection only (testing): a NIN look-up, answered as the provider sent it. Not every provider has one. */
   inspectNin?(input: { nin: string; firstName: string; lastName: string }): Promise<import('./qoreid.verifier').NinInspection>;
 }

@@ -20,7 +20,7 @@ interface App {
   ninCheck: { status: 'not_checked' | 'pending' | 'verified' | 'failed'; reason: string | null };
   /** Null when the licence check is switched off. */
   licenceCheck: LicenceCheck | null;
-  /** The administrator's QoreID check of each document, kept apart. A result counts only for the details it was made for. */
+  /** The administrator's check of each document, kept apart. A result counts only for the details it was made for. */
   verification?: { nin: VerificationState; licence: VerificationState };
   personal: {
     email: string | null; contactPreference: string | null; dateOfBirth: string | null; nin: string | null; lassdri: string | null; address: string | null;
@@ -67,7 +67,7 @@ export default function OnboardingDetail() {
           <div className="card"><h3>Personal information</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 10px' }}>{selfie?.fileId ? <AuthImage fileId={selfie.fileId} alt={`${a.driverName} photo`} size={84} /> : <span className="chip red">Driver photo missing</span>}<div className="note">Driver photo</div></div>
             {kv('Name', a.driverName)}{kv('Phone number', a.phone)}{kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}{kv('Contact by', p.contactPreference ? title(p.contactPreference) : '-')}
-            {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}{kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{p.nin ?? '-'}{me?.role === 'admin' && p.nin && <VerifyButton appId={a.id} doc="nin" state={a.verification?.nin} onDone={reload} />}</span>)}{kv('LASDRI number', p.lassdri ?? '-')}{kv('Address', p.address ?? '-')}</div>
+            {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}{kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{p.nin ?? '-'}{me?.role === 'admin' && p.nin && <VerifyButton appId={a.id} doc="nin" state={a.verification?.nin} onDone={reload} details={[['Full name', a.driverName], ['Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : null], ['NIN', p.nin]]} />}</span>)}{kv('LASDRI number', p.lassdri ?? '-')}{kv('Address', p.address ?? '-')}</div>
           <div className="card"><h3>Next of kin</h3>
             {kv('Name', p.nextOfKin.name ?? '-')}{kv('Phone number', p.nextOfKin.phone ?? '-')}{kv('Relationship', p.nextOfKin.relationship ?? '-')}{kv('Address', p.nextOfKin.address ?? '-')}</div>
           <div className="card"><h3>Vehicle</h3>
@@ -83,18 +83,20 @@ export default function OnboardingDetail() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {a.reviewNote && <div className="card"><h3>Reviewer note</h3><p style={{ marginTop: 8 }}>{a.reviewNote}</p>{a.reviewedAt && <div className="note" style={{ marginTop: 6 }}>{dateTime(a.reviewedAt)}</div>}</div>}
           <div className="card"><h3>Documents</h3>
-            {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              {d.number && <span className="note">{d.number}</span>}
-              {d.kind === 'drivers_licence' && d.number && me?.role === 'admin' && <VerifyButton appId={a.id} doc="licence" state={a.verification?.licence} onDone={reload} />}
-              {d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
-              {d.expired ? <span className="chip red" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>Expired</span> : <span className="chip" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>On file</span>}
-              {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px', flexShrink: 0 }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
+            {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+              {d.number && <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}><span className="note">{d.number}</span>
+                {d.kind === 'drivers_licence' && me?.role === 'admin' && <VerifyButton appId={a.id} doc="licence" state={a.verification?.licence} onDone={reload}
+                  details={[['Full name', a.driverName], ['Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : null], ['Licence number', d.number], ['Licence expiry', d.expiresOn ? d.expiresOn.slice(0, 10) : null]]} />}</span>}
+              <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'nowrap' }}>
+                {d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
+                {d.expired ? <span className="chip red" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>Expired</span> : <span className="chip" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>On file</span>}
+                {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px', flexShrink: 0 }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span></span>))}
             {a.missingDocuments.map((m) => kv(title(m), <span className="chip red">Missing</span>))}</div>
           {open ? (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3>Decision</h3>
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
-              {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the QoreID inspection page).
+              {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the Verify buttons).
               {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>} */}
               <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>

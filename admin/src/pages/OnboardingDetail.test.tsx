@@ -80,46 +80,57 @@ describe('the NIN and driver\'s licence Verify buttons', () => {
     expect(screen.queryByRole('button', { name: /Verify/ })).not.toBeInTheDocument();
   });
 
-  it('show ✓ Verified (and cannot be pressed again) for a document already verified, and Retry Verification after a failed one; each on its own', async () => {
-    show('own', { status: 'verified', reason: 'Checked with QoreID', checkedAt: '2026-10-22T09:00:00Z', reference: 'r1' }, { status: 'failed', reason: 'QoreID\'s record does not match: date of birth.', checkedAt: '2026-10-22T09:00:00Z', reference: 'r2' });
-    const nin = await screen.findByRole('button', { name: /NIN verification/ });
-    expect(nin).toHaveTextContent('✓ Verified');
-    expect(nin).toBeDisabled();
-    const lic = screen.getByRole('button', { name: /licence verification/ });
-    expect(lic).toHaveTextContent('Retry Verification');
-    expect(lic).toBeEnabled();
+  it('turn into the plain green word ✓ Verified, not a button, once a document is verified; the other document keeps its Verify button', async () => {
+    show('own', { status: 'verified', reason: 'Checked', checkedAt: '2026-10-22T09:00:00Z', reference: 'r1' }, { status: 'failed', reason: 'The official record does not match: date of birth.', checkedAt: '2026-10-22T09:00:00Z', reference: 'r2' });
+    expect(await screen.findByText('✓ Verified')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /NIN verification/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /licence verification/ })).toHaveTextContent('Verify');
+    expect(screen.queryByText(/Retry Verification/)).not.toBeInTheDocument();
   });
 
-  it('pressing Verify opens the window, asks once, and shows the result next to what the driver submitted', async () => {
+  it('open a window first; its own Verify button asks once and shows the result next to what the driver submitted', async () => {
     show('own');
     api.post.mockResolvedValue({
-      checkedAt: '2026-10-22T09:00:00Z', provider: 'qoreid', outcome: 'found', statusLabel: 'Found in the official record', httpStatus: 200, reference: 'ref-1', note: null, photo: 'data:image/jpeg;base64,AAAA',
+      checkedAt: '2026-10-22T09:00:00Z', provider: 'x', outcome: 'found', statusLabel: 'Found in the official record', httpStatus: 200, reference: 'ref-1', note: null, photo: 'data:image/jpeg;base64,AAAA',
       comparison: [{ field: 'Full name', driver: 'Taye Taiwo', record: 'Taye Taiwo', result: 'match', note: null }],
-      verification: { status: 'verified', reason: 'Checked with QoreID: full name agrees.', checkedAt: '2026-10-22T09:00:00Z', reference: 'ref-1' },
+      verification: { status: 'verified', reason: 'Checked.', checkedAt: '2026-10-22T09:00:00Z', reference: 'ref-1' },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Verify NIN verification' }));
     const box = await screen.findByRole('heading', { name: 'NIN verification' });
+    const dialog = box.closest('.modal') as HTMLElement;
+    expect(api.post).not.toHaveBeenCalled(); // opening the window asks nobody
+    expect(within(dialog).getByText('91484350009')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post.mock.calls[0][0]).toBe('/admin/driver-applications/a1/qoreid/run-nin');
-    const dialog = box.closest('.modal') as HTMLElement;
-    expect(await within(dialog).findByText(/Verified\. QoreID found the record/)).toBeInTheDocument();
-    expect(within(dialog).getByAltText('Photograph on the QoreID record')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Verified\. The official record was found/)).toBeInTheDocument();
+    expect(within(dialog).getByAltText('Photograph on the official record')).toBeInTheDocument();
     expect(within(dialog).getByText('Match')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Retry Verification' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/qoreid/i);
   });
 
-  it('a technical failure says so, records nothing and offers Retry Verification', async () => {
+  it('a technical failure says so, records nothing, and the window\'s Verify button is there to try again', async () => {
     show('own');
     api.post.mockRejectedValueOnce(Object.assign(new Error('The provider did not answer.'), {}));
     await userEvent.click(await screen.findByRole('button', { name: "Verify Driver's licence verification" }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The provider did not answer.');
-    expect(screen.getAllByRole('button', { name: /Retry Verification/ }).length).toBeGreaterThan(0);
+    const dialog = (await screen.findByRole('heading', { name: "Driver's licence verification" })).closest('.modal') as HTMLElement;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The provider did not answer.');
+    expect(within(dialog).getByRole('button', { name: 'Verify' })).toBeEnabled();
   });
 
-  it('the licence row keeps its look: the number, then Verify, then expiry, On file and View', async () => {
+  it('the licence row: the number with Verify on top, then expiry, On file and View below', async () => {
     show('own');
-    const row = (await screen.findByText('BDJ73535AA48')).parentElement as HTMLElement;
-    const order = Array.from(row.children).map((c) => c.textContent);
-    expect(order).toEqual(['BDJ73535AA48', 'Verify', 'expires 2028-10-26', 'On file', 'View']);
+    const top = (await screen.findByText('BDJ73535AA48')).parentElement as HTMLElement;
+    expect(Array.from(top.children).map((c) => c.textContent)).toEqual(['BDJ73535AA48', 'Verify']);
+    const below = top.nextElementSibling as HTMLElement;
+    expect(Array.from(below.children).map((c) => c.textContent)).toEqual(['expires 2028-10-26', 'On file', 'View']);
+  });
+
+  it('say nothing about the provider anywhere on the page', async () => {
+    show('own');
+    await screen.findByRole('button', { name: 'Inspect and approve' });
+    expect(document.body.textContent).not.toMatch(/qoreid/i);
   });
 });

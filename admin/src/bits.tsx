@@ -127,14 +127,14 @@ export function LicenceChips({ c }: { c: LicenceCheck | null | undefined }) {
 }
 
 /**
- * What the NIN's chip says. Until a QoreID check has been run it only says the number was format-checked (11 digits, not used by another driver); after a
+ * What the NIN's chip says. Until a check has been run it only says the number was format-checked (11 digits, not used by another driver); after a
  * check it says Verified, or that the record did not match. It is information for the reviewer and never blocks approval.
  */
 export function NinChip({ c }: { c: { status: string; reason: string | null } | null | undefined }) {
   // No words for a good result: a green ringed tick, with the reason in the hover text. Nothing at all before a check. Only a mismatch is spelled out.
   if (c?.status === 'verified') {
     return (
-      <span role="img" aria-label="Verified" title={c.reason ?? 'Checked with QoreID'}
+      <span role="img" aria-label="Verified" title={c.reason ?? 'Checked with 9jaRide Verify'}
         style={{ display: 'inline-flex', width: 20, height: 20, alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px solid var(--accent)', color: 'var(--accent)' }}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </span>

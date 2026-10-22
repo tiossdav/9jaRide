@@ -48,7 +48,7 @@ interface Props extends StepProps {
 export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, onUpload, only }: Props) {
   const need = neededDocuments(arr?.code ?? d.arrangement).filter((k) => !only || only.includes(k));
   const licence = useAvailability("drivers_licence", d.licenceNumber.trim().toUpperCase(), need.includes("drivers_licence") && d.licenceNumber.trim().length >= 4);
-  // OFF (22 Oct 2026): the licence is no longer checked while a driver applies (only the admin inspection page asks QoreID), so the form asks nothing.
+  // OFF (22 Oct 2026): the licence is no longer checked while a driver applies (only the admin Verify buttons ask the provider), so the form asks nothing.
   const lic = useLicenceCheck(d.licenceNumber, false);
   const up = d.uploads;
   const err = (k: string) => <ErrorText>{problems[k]}</ErrorText>;
