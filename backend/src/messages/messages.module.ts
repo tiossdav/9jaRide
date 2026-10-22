@@ -1,6 +1,7 @@
-import { Controller, Get, HttpCode, Injectable, Logger, Module, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, Put, UseInterceptors } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
+import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { PushModule } from '../push/push.module';
 import { EMAIL_SENDER, SMS_SENDER, TermiiEmailSender, TermiiSmsSender } from './channels';
 import { MessagesService } from './messages.service';
@@ -21,7 +22,21 @@ export class MessagesController {
   }
 }
 
-/** Tries the texts and emails that failed again, every ten minutes, a few times, for a day. */
+/** The reminders to drivers who have not sent their application: when they go out is set by an admin. */
+@Controller('admin/reminders')
+export class ReminderSettingsController {
+  constructor(private readonly messages: MessagesService) {}
+
+  @Roles('admin') @Get()
+  current() { return this.messages.reminderSettings(); }
+
+  @Roles('admin') @Put() @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
+  save(@CurrentUser() me: Principal, @Body() body: { enabled?: unknown; afterDays?: unknown }) {
+    return this.messages.saveReminderSettings(me.id, { enabled: body?.enabled, afterDays: body?.afterDays });
+  }
+}
+
+/** Tries the texts and emails that failed again, every ten minutes, a few times, for a day. Also sends the reminders to drivers who have not sent their application, at 10:00 Lagos time. */
 @Injectable()
 export class MessagesWorker {
   private readonly log = new Logger(MessagesWorker.name);
@@ -34,11 +49,17 @@ export class MessagesWorker {
       if (n) this.log.log(`retried ${n} message delivery(ies)`);
     } catch (e) { this.log.error(`retrying message deliveries failed: ${e}`); }
   }
+
+  @Cron('0 10 * * *', { timeZone: 'Africa/Lagos' })
+  async remind() {
+    const n = await this.messages.remindIncomplete();
+    if (n) this.log.log(`sent ${n} reminder(s) to drivers with an unsent application`);
+  }
 }
 
 @Module({
   imports: [PushModule],
-  controllers: [MessagesController],
+  controllers: [MessagesController, ReminderSettingsController],
   providers: [
     MessagesService, MessagesWorker,
     // Both go through Termii. Texts need TERMII_API_KEY; email also needs TERMII_EMAIL_CONFIG_ID and TERMII_EMAIL_TEMPLATE_ID. Without them that channel is skipped.

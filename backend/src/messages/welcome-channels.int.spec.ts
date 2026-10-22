@@ -95,34 +95,64 @@ suite('welcome messages by text and email', () => {
       arrangement: 'own', vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate: `ABC${Math.floor(100 + Math.random() * 899)}XY` },
       agreement: h.agreement('own'), personal: { ...h.personal(), email: 'Femi@Example.com' }, documents: docs,
     }).expect(200);
-    // the email goes out in the background so submitting an application never waits on the mail service
-    for (let i = 0; i < 50 && h.emails.filter((m) => m.to === 'femi@example.com').length < 1; i++) await new Promise((r) => setTimeout(r, 100));
-    await new Promise((r) => setTimeout(r, 300)); // and long enough to see that no second email follows
+    await new Promise((r) => setTimeout(r, 600)); // long enough to see that nothing follows in the background
     const mine = () => h.emails.filter((m) => m.to === 'femi@example.com');
-    // one email, once: the driver welcome, which already says the registration was received (no second "we received your application" email)
-    expect(mine().map((m) => m.subject)).toEqual(['Welcome to 9jaRide Pro! 🚗']);
-    expect(mine().every((m) => m.role === 'driver')).toBe(true);
-    expect(mine()[0].message).toContain('Your registration has been received.');
-    expect(mine()[0].message).not.toMatch(/approved/i); // received, never approved
-    expect((await h.pool.query(`SELECT email FROM users WHERE id = $1`, [f.id])).rows[0].email).toBe('femi@example.com');
-    await h.app.get(MessagesService).emailKnown(f.id);
-    await h.app.get(MessagesService).applicationReceived(f.id, (await h.pool.query(`SELECT id FROM driver_applications WHERE driver_id = $1`, [f.id])).rows[0].id);
-    expect(mine()).toHaveLength(1); // asking again changes nothing
-    // the notice is in their Inbox too
+    expect(mine()).toHaveLength(0); // a driver's welcome email waits for their approval
+    expect((await h.pool.query(`SELECT email FROM users WHERE id = $1`, [f.id])).rows[0].email).toBe('femi@example.com'); // the address is still kept
+    await h.app.get(MessagesService).emailKnown(f.id); // a driver's address becoming known sends nothing either
+    expect(mine()).toHaveLength(0);
+    // the notice and the in-app welcome are in their Inbox, as before
     const inbox = await h.http().get('/me/messages').set(h.auth(f.token)).expect(200);
     expect(inbox.body.items.map((m: { title: string }) => m.title)).toContain('We received your application');
+    expect(inbox.body.items.map((m: { title: string }) => m.title)).toContain('Welcome to 9jaRide Pro');
   });
 
-  it('sends the rider email to a rider and the driver email to a driver, each after registration only, and nothing at sign-in or when a code is asked for again', async () => {
+  const applyAs = async (name: string, email: string) => {
+    const f = await h.login('driver', name);
+    const docs = await h.ownerDocs(f.token);
+    await h.verifyEmail(f.token, email);
+    const plate = `ABC${Math.floor(100 + Math.random() * 899)}XY`;
+    const sub = await h.http().post('/driver/application').set(h.auth(f.token)).send({
+      arrangement: 'own', vehicle: { category: 'regular', make: 'Honda', colour: 'Grey', plate },
+      agreement: h.agreement('own'), personal: { ...h.personal(), email }, documents: docs,
+    }).expect(200);
+    return { f, id: sub.body.id as string };
+  };
+
+  it('emails the driver the welcome once, when staff approve them, and a repeat sends nothing more', async () => {
+    const { f, id } = await applyAs('Gbenga Ola', 'gbenga@example.com');
+    const mine = () => h.emails.filter((m) => m.to === 'gbenga@example.com');
+    expect(mine()).toHaveLength(0);
+    const support = await h.staff('support');
+    await h.http().post(`/admin/driver-applications/${id}/approve`).set(h.auth(support.token)).expect(204);
+    for (let i = 0; i < 50 && mine().length < 1; i++) await new Promise((r) => setTimeout(r, 100)); // it goes out in the background
+    await new Promise((r) => setTimeout(r, 300));
+    expect(mine()).toHaveLength(1);
+    expect(mine()[0]).toMatchObject({ role: 'driver', subject: 'Welcome to 9jaRide Pro! 🚗', name: 'Gbenga' });
+    expect(mine()[0].message).toContain('Congratulations, Gbenga!');
+    expect(mine()[0].message).toContain('your driver account has been approved');
+    await h.app.get(MessagesService).driverApproved(f.id); // a repeat changes nothing
+    await h.http().post(`/admin/driver-applications/${id}/approve`).set(h.auth(support.token)).expect(409);
+    expect(mine()).toHaveLength(1);
+  });
+
+  it('a driver who is asked for changes gets no welcome email', async () => {
+    const { id } = await applyAs('Hauwa Musa', 'hauwa@example.com');
+    const support = await h.staff('support');
+    await h.http().post(`/admin/driver-applications/${id}/request-changes`).set(h.auth(support.token)).send({ note: 'Please check your address', items: ['about_you'] }).expect(204);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(h.emails.filter((m) => m.to === 'hauwa@example.com')).toHaveLength(0);
+  });
+
+  it('sends the welcome email to a rider at registration but not to a driver (theirs waits for approval), and nothing at sign-in or when a code is asked for again', async () => {
     const rider = await signUp('rider', 'ada obi', 'ada.rider@example.com');
     const driver = await signUp('driver', 'femi bello', 'femi.driver@example.com');
     const toRider = h.emails.filter((m) => m.to === 'ada.rider@example.com');
     const toDriver = h.emails.filter((m) => m.to === 'femi.driver@example.com');
     expect(toRider).toHaveLength(1);
-    expect(toDriver).toHaveLength(1);
+    expect(toDriver).toHaveLength(0);
     expect(toRider[0]).toMatchObject({ role: 'rider', subject: 'Welcome to 9jaRide', name: 'ada' });
-    expect(toDriver[0]).toMatchObject({ role: 'driver', subject: 'Welcome to 9jaRide Pro! 🚗', name: 'femi' });
-    expect(toRider[0].message).not.toBe(toDriver[0].message);
+    expect(h.texts.some((t) => t.phone === driver.p)).toBe(true); // the driver's text at sign-up is unchanged
 
     // signing in again, asking for another code, and registering again with the same ticket send nothing more
     const before = h.emails.length;

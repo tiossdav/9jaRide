@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PushService } from '../push/push.service';
 import { MessagesService } from '../messages/messages.service';
+import { createHash } from 'crypto';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { suspendedKey } from '../auth/auth.guard';
@@ -152,8 +153,51 @@ export function compareNin(nin: string | null, driver: { name: string; dateOfBir
   ];
 }
 
+/**
+ * What a NIN look-up means for the application's NIN chip. "verified": QoreID found a record and nothing it returned contradicts what the driver gave (a
+ * name in either order counts, and a field the record did not return is not held against them). "failed": no record, or a field that differs. Anything
+ * else (the provider down, the request refused) says nothing, so it changes nothing.
+ */
+export function ninVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
+  if (outcome === 'not_found') return { status: 'failed', reason: 'QoreID has no record of this NIN.' };
+  if (outcome !== 'found') return null;
+  const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
+  if (different.length) return { status: 'failed', reason: `QoreID's record does not match: ${different.join(', ')}.` };
+  const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
+  return { status: 'verified', reason: `Checked with QoreID${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
+}
+
+/** What one document's check shows the admin: not done (or done for details that have since changed), found to agree, or found not to. */
+export interface VerificationState { status: 'not_verified' | 'verified' | 'failed'; reason: string | null; checkedAt: string | null; reference: string | null }
+const NOT_VERIFIED: VerificationState = { status: 'not_verified', reason: null, checkedAt: null, reference: null };
+
+/** A digest of the details a check used. A stored result counts only while the application still produces the same digest. */
+export const detailsHash = (...parts: (string | null | undefined)[]) => createHash('sha256').update(parts.map((p) => (p ?? '').trim().toLowerCase()).join('|')).digest('hex');
+export const ninDetailsHash = (nin: string | null, name: string | null, dob: string | null) => detailsHash('nin', nin, name, dob);
+export const licenceDetailsHash = (number: string | null, name: string | null, dob: string | null, expiry: string | null) => detailsHash('licence', number, name, dob, expiry);
+
+/** The stored result as the admin sees it: only if it was made for exactly these details. */
+export function verificationState(stored: unknown, hash: string): VerificationState {
+  const s = stored as { status?: string; hash?: string; reason?: string; reference?: string | null; checkedAt?: string } | null;
+  if (!s || s.hash !== hash || (s.status !== 'verified' && s.status !== 'failed')) return NOT_VERIFIED;
+  return { status: s.status, reason: s.reason ?? null, checkedAt: s.checkedAt ?? null, reference: s.reference ?? null };
+}
+
+/** The same idea for the driver's licence: found and nothing it returned contradicts the driver (name, date of birth, expiry) is verified; no record, or a difference, is not. */
+export function licenceVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
+  if (outcome === 'not_found') return { status: 'failed', reason: "QoreID has no record of this driver's licence number." };
+  if (outcome !== 'found') return null;
+  const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
+  if (different.length) return { status: 'failed', reason: `QoreID's record does not match: ${different.join(', ')}.` };
+  const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
+  return { status: 'verified', reason: `Checked with QoreID${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
+}
+
 @Injectable()
 export class DriverApplicationsService {
+  /** Checks being asked of QoreID right now (application and document), so a second press while one runs asks nobody. */
+  private readonly verifying = new Set<string>();
+
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(REDIS) private readonly redis: Redis,
@@ -361,7 +405,8 @@ export class DriverApplicationsService {
       await client.query(`UPDATE users SET email = $2 WHERE id = $1 AND email IS NULL`, [driverId, email]);
       await client.query('COMMIT');
       // the welcome email first (it needs the address just saved), then the "application received" email; neither may hold up or fail the answer
-      void (async () => { await this.messages?.emailKnown(driverId); await this.messages?.applicationReceived(driverId, id); })();
+      // (the driver's welcome EMAIL is not sent here any more: it goes out when staff approve them)
+      void this.messages?.applicationReceived(driverId, id);
       return { id };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -394,6 +439,13 @@ export class DriverApplicationsService {
 
   // ------------------------------------------------------------------ staff side
 
+  /** The NIN's mark: from the administrator's check when the row has the name to compare (a changed NIN, name or date of birth makes it not verified again), otherwise as stored. */
+  private ninCheckOf(r: any): { status: string; reason: string | null } {
+    if (r.full_name === undefined) return { status: r.nin_status, reason: r.nin_reason };
+    const v = verificationState(r.nin_verification, ninDetailsHash(r.nin, r.full_name, r.date_of_birth ?? null));
+    return v.status === 'not_verified' ? { status: 'pending', reason: null } : { status: v.status, reason: v.reason };
+  }
+
   private presentSummary(r: any) {
     return {
       id: r.id,
@@ -408,7 +460,7 @@ export class DriverApplicationsService {
       agreement: r.agreement ? { ...r.agreement, acceptedAt: r.agreement_accepted_at, confirmedAt: r.agreement_confirmed_at ?? null, confirmedBy: r.agreement_confirmed_by ?? null } : null,
       vehicle: { category: r.vehicle_category, make: r.vehicle_make, colour: r.vehicle_colour, plate: r.vehicle_plate },
       approvedCategory: r.approved_category,
-      ninCheck: { status: r.nin_status, reason: r.nin_reason },
+      ninCheck: this.ninCheckOf(r),
       personal: {
         email: r.email, contactPreference: r.contact_preference, dateOfBirth: r.date_of_birth, nin: r.nin, lassdri: r.lassdri_number, address: r.address,
         nextOfKin: { name: r.next_of_kin_name, phone: r.next_of_kin_phone, relationship: r.next_of_kin_relationship, address: r.next_of_kin_address },
@@ -437,6 +489,15 @@ export class DriverApplicationsService {
     return Promise.all(rows.map(async (r) => ({ ...this.presentSummary(r), driverName: r.full_name, phone: r.phone, licenceCheck: await this.licenceFor(r.driver_id, r.licence_number) })));
   }
 
+  /** Each document's check state, kept apart: the NIN's depends on the NIN, name and date of birth; the licence's on the number, name, date of birth and expiry. */
+  private verificationsOf(r: any, licence: { number: string | null; expires_on: string | Date | null } | null): { nin: VerificationState; licence: VerificationState } {
+    const expiry = licence?.expires_on ? String(licence.expires_on).slice(0, 10) : null;
+    return {
+      nin: verificationState(r.nin_verification, ninDetailsHash(r.nin, r.full_name, r.date_of_birth ?? null)),
+      licence: verificationState(r.licence_verification, licenceDetailsHash(licence?.number ?? null, r.full_name, r.date_of_birth ?? null, expiry)),
+    };
+  }
+
   async get(id: string) {
     const { rows } = await this.pool.query(
       `SELECT a.*, u.full_name, u.phone, u.status AS user_status FROM driver_applications a JOIN users u ON u.id = a.driver_id WHERE a.id = $1`,
@@ -453,6 +514,7 @@ export class DriverApplicationsService {
       phone: rows[0].phone,
       accountStatus: rows[0].user_status,
       licenceCheck: await this.licenceFor(rows[0].driver_id, docs.rows.find((d) => d.kind === 'drivers_licence')?.number ?? null),
+      verification: this.verificationsOf(rows[0], docs.rows.find((d) => d.kind === 'drivers_licence') ?? null),
       documents: docs.rows.map((d) => ({ kind: d.kind, fileRef: d.file_ref, number: d.number, fileId: d.file_id, expiresOn: d.expires_on, expired: d.expired })),
       missingDocuments: requiredDocuments(rows[0].arrangement).filter((k) => !docs.rows.some((d) => d.kind === k)),
     };
@@ -551,6 +613,8 @@ export class DriverApplicationsService {
       await client.query('COMMIT');
       await this.redis.del(`driver:${app.driver_id}:category`); // pick up the new vehicle on the next ping
       void this.push?.toUser(app.driver_id, { type: 'application', title: 'Congratulations! You are approved', body: 'Open 9jaRide Pro to continue to the next step.' }, 'driver');
+      // onboarding is complete: now the welcome email
+      void this.messages?.driverApproved(app.driver_id);
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
@@ -601,7 +665,7 @@ export class DriverApplicationsService {
   /** Loads what the inspection page needs: the driver's submitted details for the licence check, and the application's own record. */
   private async inspectionBase(id: string) {
     const r = (await this.pool.query(
-      `SELECT a.driver_id, a.status, a.nin, u.full_name, to_char(a.date_of_birth, 'YYYY-MM-DD') AS dob, d.number AS licence_number, to_char(d.expires_on, 'YYYY-MM-DD') AS licence_expiry
+      `SELECT a.driver_id, a.status, a.nin, a.nin_verification, a.licence_verification, u.full_name, to_char(a.date_of_birth, 'YYYY-MM-DD') AS dob, d.number AS licence_number, to_char(d.expires_on, 'YYYY-MM-DD') AS licence_expiry
          FROM driver_applications a JOIN users u ON u.id = a.driver_id
          LEFT JOIN application_documents d ON d.application_id = a.id AND d.kind = 'drivers_licence'
         WHERE a.id = $1`, [id])).rows[0];
@@ -610,78 +674,103 @@ export class DriverApplicationsService {
       driverId: r.driver_id as string, applicationStatus: r.status as string,
       driver: { name: (r.full_name as string) ?? '', dateOfBirth: (r.dob as string | null) ?? null, licenceNumber: (r.licence_number as string | null) ?? null, licenceExpiry: (r.licence_expiry as string | null) ?? null },
       nin: (r.nin as string | null)?.trim() || null,
+      storedNin: r.nin_verification as unknown, storedLicence: r.licence_verification as unknown,
     };
   }
 
+  /** Runs one document's check unless the same one is already running (a second press, a second tab): that one is told so and asks nobody. */
+  private async guarded<T>(id: string, doc: 'nin' | 'licence', fn: () => Promise<T>): Promise<T> {
+    const key = `${id}:${doc}`;
+    if (this.verifying.has(key)) throw new ConflictException({ code: 'verification_running', message: 'This check is already running. Wait for it to finish.' });
+    this.verifying.add(key);
+    try { return await fn(); } finally { this.verifying.delete(key); }
+  }
+
   /**
-   * Asks QoreID about the driver's NIN now, once, and shows its answer as it came (pictures left out). Billed. Stores nothing, changes no status.
-   * Nothing calls this except an administrator pressing the button.
+   * Asks QoreID about the driver's NIN, once, and keeps the answer on the application. Billed. It is skipped when a check of these exact details already
+   * came out verified (nothing is asked, nothing is billed). Only a record that was found and agrees counts as verified; a request that merely completed does not.
+   * A technical failure (the provider down, the request refused) is not kept, so the button simply offers another try. Never approves or rejects anyone.
    */
   async qoreIdRunNin(id: string) {
     const base = await this.inspectionBase(id);
     if (!base.nin) throw new BadRequestException('this application has no NIN');
-    const v = await this.licence.inspectNin(base.nin, base.driver.name);
-    const empty = compareNin(base.nin, base.driver, null);
-    const head = { checkedAt: v.checkedAt, provider: v.provider, endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/nin/{nin}' : v.provider ? `${v.provider} stand-in lookup` : null };
-    if (v.status === 'off') return { ...head, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', httpStatus: null, reference: null, note: null, returned: null, comparison: empty };
-    if (v.status === 'unsupported') return { ...head, outcome: 'unsupported', statusLabel: 'This provider has no NIN look-up', httpStatus: null, reference: null, note: null, returned: null, comparison: empty };
-    if (v.status === 'invalid_format') return { ...head, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, httpStatus: null, reference: null, note: 'The NIN was not sent: it is not 11 digits.', returned: null, comparison: empty };
-    const r = v.result!;
-    return { ...head, outcome: r.outcome, statusLabel: OUTCOME_LABEL[r.outcome] ?? r.outcome, httpStatus: r.httpStatus, rawAnswer: r.body ?? null, reference: r.reference, note: r.note, returned: r.returned, comparison: compareNin(base.nin, base.driver, r.returned) };
+    const hash = ninDetailsHash(base.nin, base.driver.name, base.driver.dateOfBirth);
+    const had = verificationState(base.storedNin, hash);
+    return this.guarded(id, 'nin', async () => {
+      const empty = compareNin(base.nin, base.driver, null);
+      if (had.status === 'verified') return { alreadyVerified: true, outcome: 'found', statusLabel: 'Already verified', checkedAt: had.checkedAt, provider: null, endpoint: null, httpStatus: null, reference: had.reference, note: had.reason, returned: null, photo: null, comparison: empty, verification: had };
+      const v = await this.licence.inspectNin(base.nin!, base.driver.name);
+      const head = { checkedAt: v.checkedAt, provider: v.provider, endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/nin/{nin}' : v.provider ? `${v.provider} stand-in lookup` : null, photo: null as string | null };
+      if (v.status === 'off') return { ...head, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', httpStatus: null, reference: null, note: null, returned: null, comparison: empty, verification: had, technical: true };
+      if (v.status === 'unsupported') return { ...head, outcome: 'unsupported', statusLabel: 'This provider has no NIN look-up', httpStatus: null, reference: null, note: null, returned: null, comparison: empty, verification: had, technical: true };
+      if (v.status === 'invalid_format') return { ...head, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, httpStatus: null, reference: null, note: 'The NIN was not sent: it is not 11 digits.', returned: null, comparison: empty, verification: had };
+      const r = v.result!;
+      const comparison = compareNin(base.nin, base.driver, r.returned);
+      const verdict = ninVerdict(r.outcome, comparison);
+      let verification = had;
+      if (verdict) {
+        const checkedAt = new Date().toISOString();
+        verification = { status: verdict.status, reason: verdict.reason, checkedAt, reference: r.reference };
+        await this.pool.query(
+          `UPDATE driver_applications SET nin_verification = $2, nin_status = $3, nin_reason = $4, nin_reference = COALESCE($5, nin_reference), nin_checked_at = now() WHERE id = $1`,
+          [id, JSON.stringify({ ...verification, hash }), verdict.status, verdict.reason, r.reference],
+        );
+      }
+      return { ...head, photo: r.photo ?? null, outcome: r.outcome, statusLabel: OUTCOME_LABEL[r.outcome] ?? r.outcome, httpStatus: r.httpStatus, rawAnswer: r.body ?? null, reference: r.reference, note: r.note, returned: r.returned, comparison, verification, technical: !verdict };
+    });
   }
 
-  /**
-   * What staff see on the QoreID inspection page: the driver's submitted details next to what the last check kept. Asks nobody: opening the page is free and
-   * changes nothing. (The record's name is not kept after a check, so the name row shows only how the names compared.)
-   */
+  /** What the verification windows start from: the driver's submitted details and the state of each document's check. Asks nobody. */
   async qoreIdInspection(id: string) {
     const base = await this.inspectionBase(id);
-    const stored = base.driver.licenceNumber ? await this.licence.stored(base.driverId, base.driver.licenceNumber) : null;
-    const hasRecord = stored?.status === 'verified';
     return {
-      mode: 'testing' as const,
       checksOn: this.licence.enabled,
       applicationStatus: base.applicationStatus,
       driver: base.driver,
-      nin: { number: base.nin, comparison: compareNin(base.nin, base.driver, null) },
-      stored: stored && {
-        status: stored.status, statusLabel: STORED_LABEL[stored.status] ?? stored.status, last4: stored.last4, checkedAt: stored.checkedAt, attempts: stored.attempts,
-        provider: stored.provider, providerReference: stored.providerReference, lastNote: stored.lastNote, nameMatch: stored.nameMatch, expiry: stored.expiry, birthdate: stored.birthdate,
-      },
-      comparison: compareLicence(base.driver, { hasRecord, name: null, birthdate: stored?.birthdate ?? null, expiry: stored?.expiry ?? null }, stored?.nameMatch ?? null),
+      nin: { number: base.nin, comparison: compareNin(base.nin, base.driver, null), verification: verificationState(base.storedNin, ninDetailsHash(base.nin, base.driver.name, base.driver.dateOfBirth)) },
+      licence: { number: base.driver.licenceNumber, comparison: compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null),
+        verification: verificationState(base.storedLicence, licenceDetailsHash(base.driver.licenceNumber, base.driver.name, base.driver.dateOfBirth, base.driver.licenceExpiry)) },
     };
   }
 
-  /**
-   * Asks QoreID now, once, and shows its answer as it came. Billed. Stores nothing and changes no driver's status; the answer is only on this page.
-   * Nothing calls this except an administrator pressing the button.
-   */
+  /** The same for the driver's licence: asks QoreID once, keeps a verified or not-matching answer, never asks again for details already verified. Billed. */
   async qoreIdRun(id: string) {
     const base = await this.inspectionBase(id);
     if (!base.driver.licenceNumber) throw new BadRequestException("this application has no driver's licence number");
-    const v = await this.licence.inspect(base.driver.licenceNumber, base.driver.name);
-    if (v.status === 'off') {
-      return { checkedAt: v.checkedAt, provider: null, endpoint: null, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', reference: null, note: null, record: null, comparison: compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null) };
-    }
-    if (v.status === 'invalid_format') {
-      return { checkedAt: v.checkedAt, provider: v.provider, endpoint: null, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, reference: null, note: 'The number was not sent: it is not shaped like a licence number.', record: null, comparison: compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null) };
-    }
-    const lk = v.lookup!;
-    const record = lk.outcome === 'found' ? lk.record : null;
-    const nameResult = record ? matchNames(base.driver.name, record) : null;
-    return {
-      checkedAt: v.checkedAt,
-      provider: v.provider,
-      endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/drivers-license/{number}' : `${v.provider} stand-in lookup`,
-      outcome: lk.outcome,
-      statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome,
-      httpStatus: v.httpStatus,
-      rawAnswer: v.body,
-      reference: 'reference' in lk ? lk.reference : null,
-      note: 'note' in lk ? lk.note : null,
-      record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate },
-      comparison: compareLicence(base.driver, { hasRecord: !!record, name: record ? `${record.firstName} ${record.lastName}` : null, birthdate: record?.birthdate ?? null, expiry: record?.expiryDate ?? null }, nameResult),
-    };
+    const number = base.driver.licenceNumber;
+    const hash = licenceDetailsHash(number, base.driver.name, base.driver.dateOfBirth, base.driver.licenceExpiry);
+    const had = verificationState(base.storedLicence, hash);
+    return this.guarded(id, 'licence', async () => {
+      const none = compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null);
+      if (had.status === 'verified') return { alreadyVerified: true, checkedAt: had.checkedAt, provider: null, endpoint: null, outcome: 'found', statusLabel: 'Already verified', httpStatus: null, reference: had.reference, note: had.reason, record: null, comparison: none, verification: had };
+      const v = await this.licence.inspect(number, base.driver.name);
+      if (v.status === 'off') {
+        return { checkedAt: v.checkedAt, provider: null, endpoint: null, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', reference: null, note: null, record: null, comparison: none, verification: had, technical: true };
+      }
+      if (v.status === 'invalid_format') {
+        return { checkedAt: v.checkedAt, provider: v.provider, endpoint: null, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, reference: null, note: 'The number was not sent: it is not shaped like a licence number.', record: null, comparison: none, verification: had };
+      }
+      const lk = v.lookup!;
+      await this.licence.recordInspection(base.driverId, number, base.driver.name, lk);
+      const record = lk.outcome === 'found' ? lk.record : null;
+      const nameResult = record ? matchNames(base.driver.name, record) : null;
+      const comparison = compareLicence(base.driver, { hasRecord: !!record, name: record ? `${record.firstName} ${record.lastName}` : null, birthdate: record?.birthdate ?? null, expiry: record?.expiryDate ?? null }, nameResult);
+      const verdict = licenceVerdict(lk.outcome, comparison);
+      const reference = 'reference' in lk ? (lk.reference ?? null) : null;
+      let verification = had;
+      if (verdict) {
+        verification = { status: verdict.status, reason: verdict.reason, checkedAt: new Date().toISOString(), reference };
+        await this.pool.query(`UPDATE driver_applications SET licence_verification = $2 WHERE id = $1`, [id, JSON.stringify({ ...verification, hash })]);
+      }
+      return {
+        checkedAt: v.checkedAt, provider: v.provider,
+        endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/drivers-license/{number}' : `${v.provider} stand-in lookup`,
+        outcome: lk.outcome, statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome, httpStatus: v.httpStatus, rawAnswer: v.body, reference,
+        note: 'note' in lk ? lk.note : null,
+        record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate },
+        comparison, verification, technical: !verdict,
+      };
+    });
   }
 
   async acceptNinByHand(id: string, staffId: string, note: string): Promise<void> {

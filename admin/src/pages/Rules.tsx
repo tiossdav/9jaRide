@@ -1,3 +1,4 @@
+import { DatePicker } from '../DatePicker';
 import { ReactNode, useState } from 'react';
 import { del, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
@@ -81,7 +82,7 @@ function Shell({ title, hint, children, onClose, canSave, onSave, when, setWhen 
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>{title}</h3>
       <div className="note">{hint}</div>
       {children}
-      <div className="field"><label htmlFor="when">Starts</label><input id="when" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+      <div className="field"><label htmlFor="when">Starts</label><DatePicker id="when" withTime value={when} onChange={setWhen} />
         {!soonEnough && <div className="error">Choose a time at least 10 minutes from now.</div>}</div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>

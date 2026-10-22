@@ -15,7 +15,7 @@ function describe(method: string, path: string): string {
     [/adjustments$/, 'Requested an adjustment'], [/adjustments\/:id\/approve$/, 'Approved an adjustment'], [/adjustments\/:id\/reject$/, 'Rejected an adjustment'],
     [/payment-exceptions\/resolve$/, 'Resolved a payment exception'], [/reconciliation\/run$/, 'Ran reconciliation'],
     [/sos\/:id\/acknowledge$/, 'Acknowledged an SOS'], [/sos\/:id\/resolve$/, 'Resolved an SOS'], [/sos\/:id\/notes$/, 'Added an SOS note'], [/sos\/:id\/assign$/, 'Assigned an SOS'],
-    [/app-config$/, 'Changed app settings'], [/trip-checks\/:id\/review$/, 'Reviewed a trip check'],
+    [/app-config$/, 'Changed app settings'], [/\/reminders$/,'Changed driver reminders'], [/trip-checks\/:id\/review$/, 'Reviewed a trip check'],
   ];
   return known.find(([re]) => re.test(p))?.[1] ?? `${method} ${p}`;
 }

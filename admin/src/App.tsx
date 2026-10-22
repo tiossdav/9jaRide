@@ -9,7 +9,6 @@ import Drivers from './pages/Drivers';
 import Recordings from './pages/Recordings';
 import { Adjustments, Debts, Payouts, Reconciliation, Wallet } from './pages/Finance';
 import OnboardingDetail from './pages/OnboardingDetail';
-import QoreIdInspection from './pages/QoreIdInspection';
 import Person from './pages/Person';
 import { LedgerPage, Revenue } from './pages/Insights';
 import VehicleDetail from './pages/VehicleDetail';
@@ -22,6 +21,7 @@ import Promos from './pages/Promos';
 import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
+import DriverReminders from './pages/DriverReminders';
 import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup } from './pages/Rules';
 import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
@@ -56,7 +56,6 @@ export default function App() {
         <Route path="pricing" element={<Pricing />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
-        <Route path="onboarding/:id/qoreid" element={<QoreIdInspection />} />
         <Route path="people/:id" element={<Person />} />
         <Route path="setup/home-cards" element={<HomeCards />} />
         <Route path="fleet" element={<Fleet />} />
@@ -78,6 +77,7 @@ export default function App() {
         <Route path="setup/asset-types" element={<AssetTypes />} />
         <Route path="setup/revenue" element={<RevenueSetup />} />
         <Route path="setup/cancellation" element={<CancellationPolicy />} />
+        <Route path="setup/reminders" element={<DriverReminders />} />
         <Route path="setup/operating-area" element={<OperatingArea />} />
         <Route path="setup/vehicle-savings" element={<VehicleSavingsSetup />} />
         <Route path="finances/stakeholders" element={<StakeholderPayouts />} />

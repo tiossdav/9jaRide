@@ -30,17 +30,18 @@ export const RIDER_WELCOME_SMS_TEMPLATE = '';
 export const DRIVER_WELCOME_MESSAGE_TITLE = 'Welcome to 9jaRide Pro';
 
 /**
- * The longer EMAIL a driver gets after registering (the Inbox message, the push and the text keep the short wording above). It says the registration was
- * RECEIVED and will be reviewed: it never says approved. Environment variables of the same names override:
+ * The longer EMAIL a driver gets once, when staff APPROVE their application: the end of onboarding, not the start. (The Inbox message, the push and the text
+ * keep the short wording above and still go out at sign-up; a rider's welcome email still goes out at sign-up.) {firstName} and {fullName} are filled in.
+ * Environment variables of the same names override:
  *   DRIVER_WELCOME_EMAIL_TEMPLATE      DRIVER_WELCOME_EMAIL_TITLE
  */
 export const DRIVER_WELCOME_EMAIL_TITLE = 'Welcome to 9jaRide Pro! 🚗';
 export const DRIVER_WELCOME_EMAIL_TEMPLATE = [
   'Welcome to 9jaRide Pro! 🚗',
-  'Thank you for registering as a driver on our platform. We are excited to have you join us on our mission to make transportation in Lagos, Nigeria, more efficient, safer, and accessible to everyone.',
+  'Congratulations, {firstName}! Your onboarding is complete and your driver account has been approved. We are excited to have you join us on our mission to make transportation in Lagos, Nigeria, more efficient, safer, and accessible to everyone.',
   'What happens next?',
-  'Your registration has been received. Our team will review your details and vehicle documents, where applicable, and notify you of any further steps required to complete your onboarding.',
-  'In the meantime, please ensure that your information and submitted documents are accurate and up to date.',
+  'Open the 9jaRide Pro driver app and sign in with the phone number you registered with. Follow the steps shown to go online and start receiving ride requests.',
+  "Please keep your documents up to date, and renew your driver's licence and insurance before they expire.",
   'At 9jaRide Pro, we believe in creating better journeys, empowering drivers, and connecting people to reliable transportation opportunities.',
   'Thank you for choosing to be part of the journey. We look forward to moving Lagos forward together!',
   ['9jaRide Pro', 'Promises made. Promises kept.'].join('\n'),
@@ -90,4 +91,23 @@ export function fillTemplate(template: string, fullName: string): string {
 export function welcomeSmsTemplate(role: 'rider' | 'driver', env: NodeJS.ProcessEnv = process.env): string {
   const own = role === 'driver' ? env.DRIVER_WELCOME_SMS_TEMPLATE?.trim() || DRIVER_WELCOME_SMS_TEMPLATE : env.RIDER_WELCOME_SMS_TEMPLATE?.trim() || RIDER_WELCOME_SMS_TEMPLATE;
   return own || welcomeTemplate(role, env).body;
+}
+
+/**
+ * THE REMINDERS to a driver who signed up but has not sent their application. Up to three, on the days staff set in the admin dashboard (Setup, Driver reminders; 1, 3 and 7 days after sign-up until they do), each at 10:00 Lagos time,
+ * by text and email and in the Inbox; then no more. They stop the moment an application is sent. {firstName} is filled in; {link} is the address in
+ * APPLY_URL (left out, with its space, when APPLY_URL is not set). Environment variables override the wording: INCOMPLETE_REMINDER_1, _2, _3 (and _TITLE).
+ */
+export const INCOMPLETE_REMINDER_TITLE = 'Finish your 9jaRide Pro application';
+export const INCOMPLETE_REMINDER_TEMPLATES = [
+  'Hi {firstName}, you started your application to drive with 9jaRide Pro. Your details are saved, so you can pick up where you stopped and send it in. {link}',
+  'Hi {firstName}, your 9jaRide Pro application is still waiting to be sent. It only takes a few minutes to finish, and we cannot review it until you do. {link}',
+  'Hi {firstName}, this is our last reminder: your 9jaRide Pro application has not been sent yet. Sign in and finish it whenever you are ready. {link}',
+];
+export const DEFAULT_REMINDER_DAYS = [1, 3, 7];
+
+export function incompleteReminder(stage: number, env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
+  const body = env[`INCOMPLETE_REMINDER_${stage + 1}`]?.trim() || INCOMPLETE_REMINDER_TEMPLATES[stage] || '';
+  const link = env.APPLY_URL?.trim() ?? '';
+  return { title: env.INCOMPLETE_REMINDER_TITLE?.trim() || INCOMPLETE_REMINDER_TITLE, body: body.replace('{link}', link).replace(/\s+$/, '') };
 }

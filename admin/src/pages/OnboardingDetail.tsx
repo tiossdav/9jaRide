@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { openFile, post } from '../api';
-import { LicenceChips, ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
+import { ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
 import type { LicenceCheck } from '../bits';
+import { VerifyButton } from './Verification';
+import type { VerificationState } from './Verification';
 import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, moneyInput, moneyChange, naira, Pill, title, toKobo, useLoad } from '../ui';
 import { AssignModal } from './AssignVehicle';
 
@@ -18,6 +20,8 @@ interface App {
   ninCheck: { status: 'not_checked' | 'pending' | 'verified' | 'failed'; reason: string | null };
   /** Null when the licence check is switched off. */
   licenceCheck: LicenceCheck | null;
+  /** The administrator's QoreID check of each document, kept apart. A result counts only for the details it was made for. */
+  verification?: { nin: VerificationState; licence: VerificationState };
   personal: {
     email: string | null; contactPreference: string | null; dateOfBirth: string | null; nin: string | null; lassdri: string | null; address: string | null;
     nextOfKin: { name: string | null; phone: string | null; relationship: string | null; address: string | null };
@@ -38,17 +42,8 @@ export default function OnboardingDetail() {
   const confirm = useConfirm();
   const { me } = useOutletContext<{ me: { role: string } | null }>();
   const [assigning, setAssigning] = useState(false);
-  // "Continue to approval" on the QoreID inspection page comes back here with ?approve=1 and opens the approval box
-  const [params, setParams] = useSearchParams();
   const [approving, setApproving] = useState(false);
   const [planning, setPlanning] = useState(false);
-  // back from the inspection page: open the box that fits how this driver drives (the data is needed to know, so it waits for the application to load)
-  const resume = params.get('approve') === '1';
-  useEffect(() => {
-    if (!resume || !a) return;
-    setParams({}, { replace: true });
-    if (a.arrangement === 'platform_plan') setAssigning(true); else if (a.arrangement === 'own_payment_plan') setPlanning(true); else setApproving(true);
-  }, [resume, a]); // eslint-disable-line react-hooks/exhaustive-deps
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   if (!a) return <Loading error={error} retry={reload} />;
@@ -72,7 +67,7 @@ export default function OnboardingDetail() {
           <div className="card"><h3>Personal information</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 10px' }}>{selfie?.fileId ? <AuthImage fileId={selfie.fileId} alt={`${a.driverName} photo`} size={84} /> : <span className="chip red">Driver photo missing</span>}<div className="note">Driver photo</div></div>
             {kv('Name', a.driverName)}{kv('Phone number', a.phone)}{kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}{kv('Contact by', p.contactPreference ? title(p.contactPreference) : '-')}
-            {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}{kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}<span className="chip grey" title="The NIN has the right number of digits and is not used by another driver. It is not looked up in the official records.">Format checked</span></span>)}{kv('LASDRI number', p.lassdri ?? '-')}{kv('Address', p.address ?? '-')}</div>
+            {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}{kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{p.nin ?? '-'}{me?.role === 'admin' && p.nin && <VerifyButton appId={a.id} doc="nin" state={a.verification?.nin} onDone={reload} />}</span>)}{kv('LASDRI number', p.lassdri ?? '-')}{kv('Address', p.address ?? '-')}</div>
           <div className="card"><h3>Next of kin</h3>
             {kv('Name', p.nextOfKin.name ?? '-')}{kv('Phone number', p.nextOfKin.phone ?? '-')}{kv('Relationship', p.nextOfKin.relationship ?? '-')}{kv('Address', p.nextOfKin.address ?? '-')}</div>
           <div className="card"><h3>Vehicle</h3>
@@ -88,12 +83,12 @@ export default function OnboardingDetail() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {a.reviewNote && <div className="card"><h3>Reviewer note</h3><p style={{ marginTop: 8 }}>{a.reviewNote}</p>{a.reviewedAt && <div className="note" style={{ marginTop: 6 }}>{dateTime(a.reviewedAt)}</div>}</div>}
           <div className="card"><h3>Documents</h3>
-            {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-              {d.number && <span className="note">{d.number}</span>}{d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
-              {d.expired ? <span className="chip red">Expired</span> : <span className="chip">On file</span>}
-              {d.kind === 'drivers_licence' && <LicenceChips c={a.licenceCheck} />}
-              {d.kind === 'drivers_licence' && a.licenceCheck?.status === 'verified' && a.licenceCheck.expiry && <span className="note">record expiry {a.licenceCheck.expiry}</span>}
-              {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
+            {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {d.number && <span className="note">{d.number}</span>}
+              {d.kind === 'drivers_licence' && d.number && me?.role === 'admin' && <VerifyButton appId={a.id} doc="licence" state={a.verification?.licence} onDone={reload} />}
+              {d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
+              {d.expired ? <span className="chip red" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>Expired</span> : <span className="chip" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>On file</span>}
+              {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px', flexShrink: 0 }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
             {a.missingDocuments.map((m) => kv(title(m), <span className="chip red">Missing</span>))}</div>
           {open ? (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -101,7 +96,7 @@ export default function OnboardingDetail() {
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
               {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the QoreID inspection page).
               {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>} */}
-              <button className="btn" disabled={act.busy || blocked} onClick={() => (me?.role === 'admin' ? nav(`/onboarding/${a.id}/qoreid`) : platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
+              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>
               <button className="btn outline-red" onClick={() => setAsk('reject')}>Reject</button>
             </div>

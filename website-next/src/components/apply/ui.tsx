@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import { DatePicker } from "./DatePicker";
 import { formatMoneyInput } from "@/lib/money";
 import type { Availability } from "./draft";
 
@@ -110,9 +111,6 @@ export function AutofillForm({ onSubmit, children, label }: { onSubmit: () => vo
   );
 }
 
-/** A date box opens its calendar when any part of it is pressed, not only the small icon. */
-const openCalendar = (e: MouseEvent<HTMLInputElement>) => { try { e.currentTarget.showPicker?.(); } catch { /* the browser refused: the icon still works */ } };
-
 const CalendarIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 );
@@ -128,8 +126,6 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
     if (el && value === "" && el.value !== "") onChange(el.value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
   }, []);
-  /** The calendar icon: opens the date picker, or at least focuses the box where the browser has no picker to open. */
-  const openFromIcon = () => { const el = box.current; if (!el) return; try { el.showPicker?.(); } catch { /* refused */ } el.focus(); };
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-[12.5px] font-semibold text-muted">
@@ -138,11 +134,15 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
       <div className="flex gap-2">
         {prefix}
         <div className="relative flex min-w-0 flex-1">
-          <input
+          {isDate ? (
+            <DatePicker id={id} name={name} value={value} onChange={onChange} min={min} max={max} placeholder={placeholder} disabled={disabled || readOnly} invalid={!!error} describedBy={`${id}-n`}
+              label={typeof label === "string" ? label : "Date"}
+              className={`${inputBase} w-full pr-11 ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`} />
+          ) : <input
             ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength}
             onBlur={onBlur}
             onKeyDown={onEnter ? (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } } : undefined}
-            value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onClick={isDate ? openCalendar : undefined}
+            value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly}
             onChange={(e) => {
               if (!money) { onChange(e.target.value); return; }
               // format as it is typed and put the cursor back where it was, so editing in the middle does not jump to the end
@@ -153,13 +153,8 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
             }}
             aria-invalid={error ? true : undefined} aria-describedby={`${id}-n`}
             className={`${inputBase} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
-          />
-          {isDate ? (
-            <button type="button" onClick={openFromIcon} aria-label={`Open the calendar for ${typeof label === "string" ? label : "this date"}`}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-[10px] text-neon-soft hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/30">
-              <CalendarIcon />
-            </button>
-          ) : null}
+          />}
+          {isDate ? <span className="pointer-events-none absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neon-soft"><CalendarIcon /></span> : null}
         </div>
       </div>
       <div id={`${id}-n`} className="min-h-[1px] text-[12px] leading-[1.45]">

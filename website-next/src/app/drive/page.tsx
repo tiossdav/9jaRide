@@ -116,7 +116,7 @@ export default function Drive() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-6 rounded-lg bg-sage p-4 text-sm text-[#2c4435]">Photos of your licence and LASDRI card can be taken with the camera or chosen from your gallery.</p>
+              <p className="mt-6 rounded-lg bg-sage p-4 text-sm text-[#2c4435]">Photos of your licence, LASDRI card and insurance policy can be taken with the camera or chosen from your gallery or files.</p>
             </Reveal>
           </div>
         </section>

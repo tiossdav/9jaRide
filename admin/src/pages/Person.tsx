@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { openFile, post } from '../api';
 import { AdjustModal } from '../adjust';
 import { AddVehicleModal } from './VehicleDetail';
-import { ReasonModal, Toast, kv, useAction } from '../bits';
+import { NinChip, ReasonModal, Toast, kv, useAction } from '../bits';
 import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, initials, Loading, naira, Stat, statusChip, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
 
@@ -135,7 +135,7 @@ function DriverDetailsFor({ applicationId, name }: { applicationId: string; name
       </div>
       {kv('Email', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{p.email ?? '-'}{a.emailVerifiedAt ? <span className="chip" title={dateTime(a.emailVerifiedAt)}>Verified by code</span> : <span className="chip red">Not verified</span>}</span>)}
       {kv('Date of birth', p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-')}
-      {kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}<span className="chip grey" title="The NIN has the right number of digits and is not used by another driver. It is not looked up in the official records.">Format checked</span></span>)}
+      {kv('NIN', <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{p.nin ?? '-'}<NinChip c={a.ninCheck} /></span>)}
       {kv('LASDRI number', p.lassdri ?? '-')}
       {kv('Home address', p.address ?? '-')}
       {kv('How they drive', arrangementLabel(a.arrangement))}
