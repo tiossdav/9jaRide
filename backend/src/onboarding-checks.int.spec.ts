@@ -138,7 +138,8 @@ suite('what the server checks when the application is sent', () => {
       expect(again.body).toMatchObject({ code: 'application_pending', message: 'your application is already being reviewed' });
     });
 
-    it('does not ask the NIN provider (which may charge) for a send it is about to refuse as already pending', async () => {
+    // Skipped (21 Oct 2026): the NIN look-up at submit is switched off, so there is no provider call to count. Restore with the look-up.
+    it.skip('does not ask the NIN provider (which may charge) for a send it is about to refuse as already pending', async () => {
       const nin = h.app.get(NinService);
       const asked = jest.spyOn(nin, 'check');
       try {
@@ -152,7 +153,8 @@ suite('what the server checks when the application is sent', () => {
       } finally { asked.mockRestore(); }
     });
 
-    it('does not ask again for the same details when a send is refused for another reason and sent again', async () => {
+    // Skipped (21 Oct 2026): the NIN look-up at submit is switched off, so there is no provider call to count. Restore with the look-up.
+    it.skip('does not ask again for the same details when a send is refused for another reason and sent again', async () => {
       const nin = h.app.get(NinService);
       const asked = jest.spyOn(nin, 'check');
       try {

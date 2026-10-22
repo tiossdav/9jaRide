@@ -107,6 +107,31 @@ export class LicenceCheckService {
     return rows.map((r) => this.view(r));
   }
 
+  /**
+   * For the admin inspection page only (21 Oct 2026). Asks the provider now and hands back its answer as it came, including the record's name, so an
+   * administrator can see what QoreID really returns. Stores nothing, and changes no driver's application. Billed like any lookup.
+   */
+  async inspect(rawNumber: string, fullName: string): Promise<{ status: 'off' | 'invalid_format' | 'answered'; lookup: LicenceLookup | null; provider: string | null; checkedAt: string }> {
+    const checkedAt = new Date().toISOString();
+    if (!this.verifier) return { status: 'off', lookup: null, provider: null, checkedAt };
+    const number = normaliseIdentifier('drivers_licence', rawNumber);
+    if (!licenceFormatOk(number)) return { status: 'invalid_format', lookup: null, provider: this.verifier.name, checkedAt };
+    let lookup: LicenceLookup;
+    try { lookup = await this.verifier.lookup({ number, ...splitName(fullName) }); }
+    catch { lookup = { outcome: 'unavailable', note: 'the lookup threw an error' }; }
+    return { status: 'answered', lookup, provider: this.verifier.name, checkedAt };
+  }
+
+  /** What was kept from earlier checks of this number, for the inspection page. Never asks the provider. */
+  async stored(driverId: string, rawNumber: string) {
+    if (!this.verifier) return null;
+    const number = normaliseIdentifier('drivers_licence', rawNumber);
+    if (!licenceFormatOk(number)) return null;
+    const row = await this.find(driverId, this.hash(number));
+    if (!row) return null;
+    return { ...this.view(row), provider: row.provider as string, providerReference: (row.provider_reference as string | null) ?? null, lastNote: (row.last_note as string | null) ?? null };
+  }
+
   // ------------------------------------------------------------------ the lookup itself
 
   private async attempt(id: string, driverId: string, number: string): Promise<void> {

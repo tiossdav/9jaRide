@@ -21,9 +21,10 @@ export class VerificationController {
     return { enabled: this.licence.enabled, licence: all.map(forDriver) };
   }
 
-  /** Check this licence number now (asked of the provider only if it never has been, for this driver). */
-  @Post('licence') @HttpCode(200)
-  async check(@CurrentUser() me: Principal, @Body() dto: LicenceDto) {
-    return forDriver(await this.licence.check(me.id, dto.number, { waitMs: 3000 }));
-  }
+  // DISABLED (21 Oct 2026): drivers can no longer ask for a licence check, so nothing reaches QoreID from the onboarding form.
+  // The admin inspection page (admin only) is the only caller of the provider now.
+  // @Post('licence') @HttpCode(200)
+  // async check(@CurrentUser() me: Principal, @Body() dto: LicenceDto) {
+  //   return forDriver(await this.licence.check(me.id, dto.number, { waitMs: 3000 }));
+  // }
 }

@@ -214,7 +214,8 @@ suite('sign-up with the temporary code', () => {
       expect(a.rows[0]).toEqual({ deduction_bps: 2000, deduction_set_by: 'driver', name: 'Mr Owner', kind: 'individual' });
     }));
 
-    it('checks the NIN with a verification service instead of a photo of the card', async () => {
+    // Skipped (21 Oct 2026): the NIN is no longer looked up when an application is sent, so a number is never refused on its record. Restore with the look-up.
+    it.skip('checks the NIN with a verification service instead of a photo of the card', async () => {
       const driver = await h.login('driver');
       const admin = await h.staff('admin');
       const noPhoto = (await personDocs(driver.token)).filter((d) => d.kind !== 'nin'); // no NIN photo is sent or needed

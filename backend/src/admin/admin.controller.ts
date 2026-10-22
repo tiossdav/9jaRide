@@ -215,6 +215,18 @@ export class AdminDriversController {
     return { status: v.status, nameMatch: v.nameMatch, expiry: v.expiry, birthdate: v.birthdate, checkedAt: v.checkedAt, last4: v.last4 };
   }
 
+  /** Testing only (21 Oct 2026): the driver's details next to what the last QoreID check kept. Admins only; viewing asks nobody and changes nothing. */
+  @AuditReads() @Roles('admin') @Get('driver-applications/:id/qoreid')
+  qoreIdInspection(@Param('id', ParseUUIDPipe) id: string) {
+    return this.applications.qoreIdInspection(id);
+  }
+
+  /** Testing only: asks QoreID now (billed) and returns its answer as it came. Stores nothing and changes no status. Admins only. */
+  @Roles('admin') @Post('driver-applications/:id/qoreid/run') @HttpCode(200)
+  qoreIdRun(@Param('id', ParseUUIDPipe) id: string) {
+    return this.applications.qoreIdRun(id);
+  }
+
   @Roles('admin') @Post('driver-applications/:id/accept-nin') @HttpCode(204)
   async acceptNin(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
     await this.applications.acceptNinByHand(id, me.id, dto.note);
