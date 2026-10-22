@@ -70,17 +70,46 @@ export class QoreIdLicenceVerifier implements LicenceVerifier {
   }
 
   async lookup(input: { number: string; firstName: string; lastName: string }): Promise<LicenceLookup> {
+    return (await this.lookupDetailed(input)).lookup;
+  }
+
+  /** The same look-up, with the HTTP status and QoreID's own answer (pictures and long values cut) for the admin inspection page. */
+  async lookupDetailed(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null }> {
     try {
-      const first = await this.call(input);
-      if (first.status !== 401) return this.read(first.status, first.text);
+      let r = await this.call(input);
       // the token was refused (cut short, or another environment's): get a new one and ask once more
-      this.token.invalidate();
-      const again = await this.call(input);
-      return this.read(again.status, again.text);
+      if (r.status === 401) { this.token.invalidate(); r = await this.call(input); }
+      return { lookup: this.read(r.status, r.text), httpStatus: r.status, body: shortBody(r.text) };
     } catch (e) {
       const note = e instanceof Error ? e.name + (e.message.startsWith('token') ? `: ${e.message}` : '') : 'error';
       this.log.warn(`licence lookup not completed: ${note}`);
-      return { outcome: 'unavailable', note };
+      return { lookup: { outcome: 'unavailable', note }, httpStatus: null, body: null };
+    }
+  }
+
+  /**
+   * For the admin inspection page only (testing): looks a NIN up and hands back QoreID's answer as it came, minus any picture or signature. Billed like any
+   * lookup. Nothing in onboarding calls this.
+   */
+  async inspectNin({ nin, firstName, lastName }: { nin: string; firstName: string; lastName: string }): Promise<NinInspection> {
+    const ask = async () => {
+      const bearer = await this.token.get();
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), this.config.timeoutMs);
+      try {
+        const res = await this.http(`${this.config.baseUrl}/v1/ng/identities/nin/${encodeURIComponent(nin)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${bearer}` },
+          body: JSON.stringify({ firstname: firstName, lastname: lastName }), signal: abort.signal,
+        });
+        return { status: res.status, text: await res.text() };
+      } finally { clearTimeout(timer); }
+    };
+    try {
+      let r = await ask();
+      if (r.status === 401) { this.token.invalidate(); r = await ask(); }
+      return readNin(r.status, r.text);
+    } catch (e) {
+      return { outcome: 'unavailable', httpStatus: null, reference: null, note: e instanceof Error ? e.name + (e.message.startsWith('token') ? `: ${e.message}` : '') : 'error', returned: null };
     }
   }
 
@@ -115,6 +144,45 @@ export class QoreIdLicenceVerifier implements LicenceVerifier {
     // 401 after a fresh token, 403, 424 (their dependency failed), 429, 5xx: nothing was billed, try again later
     return { outcome: 'unavailable', note: `provider answered ${status}` };
   }
+}
+
+/** QoreID's answer as text for a person to read: values that are long (a picture) are cut, and the whole is capped. */
+export function shortBody(text: string): string | null {
+  const t = (text ?? '').replace(/"[^"]{300,}"/g, '"(long value left out)"').trim();
+  return t ? t.slice(0, 1500) : null;
+}
+
+/** What a NIN look-up answered, for the inspection page. `returned` is the record's own fields as QoreID sent them (text and numbers only, no pictures). */
+export interface NinInspection {
+  outcome: 'found' | 'not_found' | 'unavailable' | 'rejected';
+  httpStatus: number | null;
+  reference: string | null;
+  note: string | null;
+  returned: Record<string, string> | null;
+  /** QoreID's answer as text (long values cut). */
+  body?: string | null;
+}
+
+/** Fields that carry a picture or a signature are never passed on, and long text is cut. */
+const NOT_SHOWN = /photo|image|picture|signature|base64|thumb/i;
+
+export function readNin(status: number, text: string): NinInspection {
+  let json: any = null;
+  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  const reference = json?.id != null ? String(json.id) : null;
+  if (status === 200) {
+    const rec = json?.nin;
+    if (!rec || typeof rec !== 'object') return { outcome: 'unavailable', httpStatus: status, reference, note: 'answer without a record', returned: null, body: shortBody(text) };
+    const returned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rec as Record<string, unknown>)) {
+      if (NOT_SHOWN.test(k) || (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean')) continue;
+      returned[k] = String(v).slice(0, 200);
+    }
+    return { outcome: 'found', httpStatus: status, reference, note: null, returned, body: shortBody(text) };
+  }
+  if (status === 404) return { outcome: 'not_found', httpStatus: status, reference, note: null, returned: null, body: shortBody(text) };
+  if (status === 400 || status === 422) return { outcome: 'rejected', httpStatus: status, reference, note: `provider refused the request (${status})`, returned: null, body: shortBody(text) };
+  return { outcome: 'unavailable', httpStatus: status, reference, note: `provider answered ${status}`, returned: null, body: shortBody(text) };
 }
 
 /** The record's dates come as text in a few shapes; keep only a real YYYY-MM-DD. */

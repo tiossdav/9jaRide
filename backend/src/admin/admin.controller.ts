@@ -227,6 +227,12 @@ export class AdminDriversController {
     return this.applications.qoreIdRun(id);
   }
 
+  /** Testing only: asks QoreID about the driver's NIN now (billed), answered as it came. Stores nothing and changes no status. Admins only. */
+  @Roles('admin') @Post('driver-applications/:id/qoreid/run-nin') @HttpCode(200)
+  qoreIdRunNin(@Param('id', ParseUUIDPipe) id: string) {
+    return this.applications.qoreIdRunNin(id);
+  }
+
   @Roles('admin') @Post('driver-applications/:id/accept-nin') @HttpCode(204)
   async acceptNin(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
     await this.applications.acceptNinByHand(id, me.id, dto.note);
