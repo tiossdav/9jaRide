@@ -74,12 +74,14 @@ export class QoreIdLicenceVerifier implements LicenceVerifier {
   }
 
   /** The same look-up, with the HTTP status and QoreID's own answer (pictures and long values cut) for the admin inspection page. */
-  async lookupDetailed(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null }> {
+  async lookupDetailed(input: { number: string; firstName: string; lastName: string }): Promise<{ lookup: LicenceLookup; httpStatus: number | null; body: string | null; photo?: string | null }> {
     try {
       let r = await this.call(input);
       // the token was refused (cut short, or another environment's): get a new one and ask once more
       if (r.status === 401) { this.token.invalidate(); r = await this.call(input); }
-      return { lookup: this.read(r.status, r.text), httpStatus: r.status, body: shortBody(r.text) };
+      let photo: string | null = null;
+      try { const rec = JSON.parse(r.text)?.drivers_license; if (r.status === 200 && rec && typeof rec === 'object') photo = readPhoto(rec); } catch { /* not JSON */ }
+      return { lookup: this.read(r.status, r.text), httpStatus: r.status, body: shortBody(r.text), photo };
     } catch (e) {
       const note = e instanceof Error ? e.name + (e.message.startsWith('token') ? `: ${e.message}` : '') : 'error';
       this.log.warn(`licence lookup not completed: ${note}`);

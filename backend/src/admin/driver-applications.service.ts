@@ -149,7 +149,7 @@ export function compareNin(nin: string | null, driver: { name: string; dateOfBir
   return [
     { field: 'Full name', driver: driver.name || null, record: recordName, result: nameResult, note: null },
     { field: 'Date of birth', driver: driver.dateOfBirth, record: recordDob, result: !has ? 'not_compared' : !driver.dateOfBirth || !recordDob ? 'not_available' : driver.dateOfBirth === recordDob ? 'match' : 'mismatch', note: null },
-    { field: 'NIN', driver: nin, record: recordNin, result: !has ? 'not_compared' : !nin || !recordNin ? none : nin === recordNin ? 'match' : 'mismatch', note: has && !recordNin ? 'QoreID did not return the NIN in this answer.' : null },
+    { field: 'NIN', driver: nin, record: recordNin, result: !has ? 'not_compared' : !nin || !recordNin ? none : nin === recordNin ? 'match' : 'mismatch', note: has && !recordNin ? 'The NIN was not returned in this answer.' : null },
   ];
 }
 
@@ -159,12 +159,12 @@ export function compareNin(nin: string | null, driver: { name: string; dateOfBir
  * else (the provider down, the request refused) says nothing, so it changes nothing.
  */
 export function ninVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
-  if (outcome === 'not_found') return { status: 'failed', reason: 'QoreID has no record of this NIN.' };
+  if (outcome === 'not_found') return { status: 'failed', reason: 'No record of this NIN was found.' };
   if (outcome !== 'found') return null;
   const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
-  if (different.length) return { status: 'failed', reason: `QoreID's record does not match: ${different.join(', ')}.` };
+  if (different.length) return { status: 'failed', reason: `The official record does not match: ${different.join(', ')}.` };
   const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
-  return { status: 'verified', reason: `Checked with QoreID${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
+  return { status: 'verified', reason: `Checked with 9jaRide Verify${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
 }
 
 /** What one document's check shows the admin: not done (or done for details that have since changed), found to agree, or found not to. */
@@ -180,17 +180,18 @@ export const licenceDetailsHash = (number: string | null, name: string | null, d
 export function verificationState(stored: unknown, hash: string): VerificationState {
   const s = stored as { status?: string; hash?: string; reason?: string; reference?: string | null; checkedAt?: string } | null;
   if (!s || s.hash !== hash || (s.status !== 'verified' && s.status !== 'failed')) return NOT_VERIFIED;
-  return { status: s.status, reason: s.reason ?? null, checkedAt: s.checkedAt ?? null, reference: s.reference ?? null };
+  const reason = s.reason ? s.reason.replace(/QoreID has no record of/g, 'No record was found for').replace(/QoreID's record/g, 'The official record').replace(/QoreID/g, '9jaRide Verify') : null;
+  return { status: s.status, reason, checkedAt: s.checkedAt ?? null, reference: s.reference ?? null };
 }
 
 /** The same idea for the driver's licence: found and nothing it returned contradicts the driver (name, date of birth, expiry) is verified; no record, or a difference, is not. */
 export function licenceVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
-  if (outcome === 'not_found') return { status: 'failed', reason: "QoreID has no record of this driver's licence number." };
+  if (outcome === 'not_found') return { status: 'failed', reason: "No record of this driver's licence number was found." };
   if (outcome !== 'found') return null;
   const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
-  if (different.length) return { status: 'failed', reason: `QoreID's record does not match: ${different.join(', ')}.` };
+  if (different.length) return { status: 'failed', reason: `The official record does not match: ${different.join(', ')}.` };
   const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
-  return { status: 'verified', reason: `Checked with QoreID${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
+  return { status: 'verified', reason: `Checked with 9jaRide Verify${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
 }
 
 @Injectable()
@@ -765,7 +766,7 @@ export class DriverApplicationsService {
       return {
         checkedAt: v.checkedAt, provider: v.provider,
         endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/drivers-license/{number}' : `${v.provider} stand-in lookup`,
-        outcome: lk.outcome, statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome, httpStatus: v.httpStatus, rawAnswer: v.body, reference,
+        outcome: lk.outcome, statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome, httpStatus: v.httpStatus, rawAnswer: v.body, reference, photo: v.photo ?? null,
         note: 'note' in lk ? lk.note : null,
         record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate },
         comparison, verification, technical: !verdict,

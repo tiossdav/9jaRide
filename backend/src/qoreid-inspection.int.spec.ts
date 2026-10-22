@@ -4,7 +4,7 @@ import { bootApp, uniquePlate } from './testing/harness.testing';
 // Only an administrator can open the inspection page, and only the "run" asks QoreID (here the stand-in provider, which behaves like QoreID's test data).
 const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
 
-suite('QoreID inspection (testing only)', () => {
+suite('Manual NIN and licence verification', () => {
   let h: Awaited<ReturnType<typeof bootApp>>;
   const saved = process.env.LICENCE_PROVIDER;
   beforeAll(async () => { process.env.LICENCE_PROVIDER = 'stub'; h = await bootApp(); }, 60_000);
@@ -99,13 +99,13 @@ suite('QoreID inspection (testing only)', () => {
     expect(licenceBefore).not.toBe('not_verified');
   });
 
-  it('a NIN that QoreID does not know is recorded as not matched; nothing changes the application status', async () => {
+  it('a NIN the provider does not know is recorded as not matched; nothing changes the application status', async () => {
     const { id } = await submitted('Jide Okon');
     const admin = await h.staff('admin');
     await h.pool.query(`UPDATE driver_applications SET nin = '12345678404' WHERE id = $1`, [id]); // the stand-in does not know numbers ending 404
     const res = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
     expect(res.body).toMatchObject({ outcome: 'not_found', verification: { status: 'failed' } });
-    expect((await nin(id)).nin_reason).toContain('no record');
+    expect((await nin(id)).nin_reason).toContain('No record');
     expect(await nin(id)).toMatchObject({ status: 'SUBMITTED' });
   });
 

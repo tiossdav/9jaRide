@@ -112,7 +112,7 @@ export class LicenceCheckService {
    * For the admin inspection page only (21 Oct 2026). Asks the provider now and hands back its answer as it came, including the record's name, so an
    * administrator can see what QoreID really returns. Stores nothing, and changes no driver's application. Billed like any lookup.
    */
-  async inspect(rawNumber: string, fullName: string): Promise<{ status: 'off' | 'invalid_format' | 'answered'; lookup: LicenceLookup | null; httpStatus: number | null; body: string | null; provider: string | null; checkedAt: string }> {
+  async inspect(rawNumber: string, fullName: string): Promise<{ status: 'off' | 'invalid_format' | 'answered'; lookup: LicenceLookup | null; httpStatus: number | null; body: string | null; photo?: string | null; provider: string | null; checkedAt: string }> {
     const checkedAt = new Date().toISOString();
     if (!this.verifier) return { status: 'off', lookup: null, httpStatus: null, body: null, provider: null, checkedAt };
     const number = normaliseIdentifier('drivers_licence', rawNumber);
