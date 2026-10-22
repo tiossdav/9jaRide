@@ -84,6 +84,8 @@ export default function OnboardingDetail() {
               {d.expired ? <span className="chip red">Expired</span> : <span className="chip">On file</span>}
               {d.kind === 'drivers_licence' && <LicenceChips c={a.licenceCheck} />}
               {d.kind === 'drivers_licence' && a.licenceCheck?.status === 'verified' && a.licenceCheck.expiry && <span className="note">record expiry {a.licenceCheck.expiry}</span>}
+              {d.kind === 'drivers_licence' && me?.role === 'admin' && (
+                <Link to={`/onboarding/${a.id}/qoreid`} className="btn ghost" style={{ height: 26, padding: '0 10px', display: 'inline-flex', alignItems: 'center' }}>QoreID inspection</Link>)}
               {d.kind === 'drivers_licence' && a.licenceCheck && open && me?.role === 'admin' && (
                 <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} disabled={act.busy}
                   onClick={() => confirm.ask({ title: 'Check this licence again?', text: 'This asks the verification provider again, and the lookup is billed again.', confirm: 'Check again' }, () => go(() => post(`/admin/driver-applications/${a.id}/check-licence`, {}), () => { setToast('Licence checked'); reload(); }))}>
@@ -94,7 +96,8 @@ export default function OnboardingDetail() {
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3>Decision</h3>
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
-              {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>}
+              {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the QoreID inspection page).
+              {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>} */}
               <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>
               <button className="btn outline-red" onClick={() => setAsk('reject')}>Reject</button>

@@ -3,7 +3,9 @@ import { LicenceCheckService } from './verification/licence-check.service';
 
 // The driver's licence check: asked of the provider once per driver and number, remembered, never blocking while the provider is slow, and the
 // reason approval needs a verified licence. The provider here is the stand-in that behaves like QoreID's test data (see licence.verifier.ts).
-const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
+// Skipped by default (21 Oct 2026): the in-field licence check is switched off. These tests describe that feature for when it is switched back on;
+// run them with QOREID_IN_FIELD=on. The admin inspection tests are in qoreid-inspection.int.spec.ts.
+const suite = process.env.INTEGRATION && process.env.DATABASE_URL && process.env.QOREID_IN_FIELD === 'on' ? describe : describe.skip;
 const plate = () => `${'ABC'}${Math.floor(100 + Math.random() * 900)}${'XY'}`;
 
 const ENV = ['LICENCE_PROVIDER', 'LICENCE_DAILY_PER_DRIVER', 'LICENCE_MONTHLY_BUDGET'];

@@ -12,6 +12,7 @@ import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { EXPIRY_YEARS, OLDEST_BIRTH_DAY, addYears, dayOf, lagosToday, youngestBirthDay } from '../common/dates';
 import { hit, tooManyRequests } from '../common/rate-limit';
+import { matchNames, NameMatch } from '../verification/name-match';
 import { normalisePlate, parsePlate } from '../common/plate';
 import { VERIFY_MESSAGES } from '../common/verification-messages';
 import { IdentifierKind, claimIdentifiers, identifierAvailable } from '../common/identifiers';
@@ -91,6 +92,43 @@ export interface ApplicationInput {
 export interface Assignment {
   vehicle: { category: string; make: string; colour: string; plate: string };
   plan: PlanTerms;
+}
+
+/** What the QoreID inspection page says for each answer. An answer of "found" is only the provider's answer; the page keeps it apart from our own decision. */
+const OUTCOME_LABEL: Record<string, string> = {
+  found: 'Found in the official record',
+  not_found: 'Not found in the official record',
+  unavailable: 'Verification failed: the provider could not answer (it is asked again later)',
+  rejected: 'Verification failed: the provider refused the request',
+};
+const STORED_LABEL: Record<string, string> = {
+  verified: 'Found in the official record',
+  not_found: 'Not found in the official record',
+  pending: 'Verification pending',
+  error: 'Verification failed: the check gave up',
+};
+
+export type CompareResult = 'match' | 'partial' | 'mismatch' | 'not_available' | 'not_compared';
+export interface CompareRow { field: string; driver: string | null; record: string | null; result: CompareResult; note: string | null }
+
+/**
+ * The driver's submitted details next to what the record said, field by field. "not_compared": there is no answer from the provider to compare with.
+ * "not_available": there is an answer but one of the two values is missing. Same day means match; a different day is a mismatch.
+ */
+export function compareLicence(
+  driver: { name: string; dateOfBirth: string | null; licenceNumber: string | null; licenceExpiry: string | null },
+  record: { hasRecord: boolean; name: string | null; birthdate: string | null; expiry: string | null },
+  nameResult: NameMatch | null,
+): CompareRow[] {
+  const none = record.hasRecord ? 'not_available' : 'not_compared';
+  const same = (driverValue: string | null, recordValue: string | null): CompareResult =>
+    !record.hasRecord ? 'not_compared' : !driverValue || !recordValue ? 'not_available' : driverValue === recordValue ? 'match' : 'mismatch';
+  return [
+    { field: 'Full name', driver: driver.name || null, record: record.name, result: nameResult ?? (driver.name ? none : 'not_available'), note: nameResult || !record.hasRecord ? null : 'The record name is not kept after a check.' },
+    { field: 'Date of birth', driver: driver.dateOfBirth, record: record.birthdate, result: same(driver.dateOfBirth, record.birthdate), note: null },
+    { field: 'Licence expiry', driver: driver.licenceExpiry, record: record.expiry, result: same(driver.licenceExpiry, record.expiry), note: null },
+    { field: 'Licence number', driver: driver.licenceNumber, record: null, result: none, note: "The licence number is not in the fields this integration reads from the provider's answer." },
+  ];
 }
 
 @Injectable()
@@ -217,18 +255,22 @@ export class DriverApplicationsService {
     // The licence number is checked against the official record before anything is saved (when that check is switched on). Usually it was already checked
     // while the driver filled the form, and the answer is simply read back: the same number is never looked up twice. A provider that is slow or down
     // never stops the application: the check stays pending and settles in the background.
-    const licenceDoc = input.documents.find((d) => d.kind === 'drivers_licence');
-    if (licenceDoc?.number && this.licence.enabled) {
-      const found = await this.licence.check(driverId, licenceDoc.number, { waitMs: 3000 });
-      if (found.status === 'invalid_format') throw new BadRequestException({ code: 'licence_invalid', field: 'licenceNumber', message: "That does not look like a driver's licence number. Check it and try again." });
-      if (found.status === 'not_found') throw new BadRequestException({ code: 'licence_not_found', field: 'licenceNumber', message: "We could not find this driver's licence number in the official record. Check it and try again." });
-    }
+    // DISABLED (21 Oct 2026): the in-field licence check is off. Nothing is asked of the provider while a driver applies, and a number is never refused
+    // on its record. Only the admin inspection page asks QoreID. See docs/LICENCE_VERIFICATION.md.
+    // const licenceDoc = input.documents.find((d) => d.kind === 'drivers_licence');
+    // if (licenceDoc?.number && this.licence.enabled) {
+    //   const found = await this.licence.check(driverId, licenceDoc.number, { waitMs: 3000 });
+    //   if (found.status === 'invalid_format') throw new BadRequestException({ code: 'licence_invalid', field: 'licenceNumber', message: "That does not look like a driver's licence number. Check it and try again." });
+    //   if (found.status === 'not_found') throw new BadRequestException({ code: 'licence_not_found', field: 'licenceNumber', message: "We could not find this driver's licence number in the official record. Check it and try again." });
+    // }
 
     // The NIN is checked before anything is saved: a wrong number is the driver's to fix now, not a reviewer's to chase later.
     // (An answer already given for exactly these details is reused for a few minutes, so a repeated send does not ask, and pay, again.)
-    const who = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1`, [driverId])).rows[0]?.full_name ?? '';
-    const ninCheck = await this.nin.checkOnce(driverId, { nin: p.nin.trim(), fullName: who, dateOfBirth: born });
-    if (ninCheck.status === 'failed') throw new BadRequestException({ code: 'nin_failed', message: ninCheck.reason ?? VERIFY_MESSAGES.notConfirmed });
+    // DISABLED (21 Oct 2026): the NIN look-up is off. The NIN is only format-checked and kept unique, and is stored as pending.
+    // const who = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1`, [driverId])).rows[0]?.full_name ?? '';
+    // const ninCheck = await this.nin.checkOnce(driverId, { nin: p.nin.trim(), fullName: who, dateOfBirth: born });
+    // if (ninCheck.status === 'failed') throw new BadRequestException({ code: 'nin_failed', message: ninCheck.reason ?? VERIFY_MESSAGES.notConfirmed });
+    const ninCheck: { status: 'pending'; reason: null; reference: null } = { status: 'pending', reason: null, reference: null };
 
     const client = await this.pool.connect();
     try {
@@ -404,7 +446,8 @@ export class DriverApplicationsService {
    */
   async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null }; savings?: { outstandingKobo: number; bps: number } } = {}): Promise<void> {
     const { assignment } = opts;
-    await this.assertLicenceVerified(id); // outside the transaction: it may call the provider
+    // DISABLED (21 Oct 2026): approval no longer waits for the licence check. (assertLicenceVerified is kept below for when it is switched back on.)
+    // await this.assertLicenceVerified(id);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -530,6 +573,73 @@ export class DriverApplicationsService {
     if (!this.licence.enabled) return null;
     const v = number ? await this.licence.known(driverId, number) : null;
     return v ? { status: v.status, nameMatch: v.nameMatch, expiry: v.expiry, birthdate: v.birthdate, checkedAt: v.checkedAt, last4: v.last4 } : { status: 'not_checked', nameMatch: null, expiry: null, birthdate: null, checkedAt: null, last4: null };
+  }
+
+  // ------------------------------------------------------------------ admin: QoreID inspection (testing only, 21 Oct 2026)
+
+  /** Loads what the inspection page needs: the driver's submitted details for the licence check, and the application's own record. */
+  private async inspectionBase(id: string) {
+    const r = (await this.pool.query(
+      `SELECT a.driver_id, a.status, u.full_name, to_char(a.date_of_birth, 'YYYY-MM-DD') AS dob, d.number AS licence_number, to_char(d.expires_on, 'YYYY-MM-DD') AS licence_expiry
+         FROM driver_applications a JOIN users u ON u.id = a.driver_id
+         LEFT JOIN application_documents d ON d.application_id = a.id AND d.kind = 'drivers_licence'
+        WHERE a.id = $1`, [id])).rows[0];
+    if (!r) throw new NotFoundException('application not found');
+    return {
+      driverId: r.driver_id as string, applicationStatus: r.status as string,
+      driver: { name: (r.full_name as string) ?? '', dateOfBirth: (r.dob as string | null) ?? null, licenceNumber: (r.licence_number as string | null) ?? null, licenceExpiry: (r.licence_expiry as string | null) ?? null },
+    };
+  }
+
+  /**
+   * What staff see on the QoreID inspection page: the driver's submitted details next to what the last check kept. Asks nobody: opening the page is free and
+   * changes nothing. (The record's name is not kept after a check, so the name row shows only how the names compared.)
+   */
+  async qoreIdInspection(id: string) {
+    const base = await this.inspectionBase(id);
+    const stored = base.driver.licenceNumber ? await this.licence.stored(base.driverId, base.driver.licenceNumber) : null;
+    const hasRecord = stored?.status === 'verified';
+    return {
+      mode: 'testing' as const,
+      checksOn: this.licence.enabled,
+      applicationStatus: base.applicationStatus,
+      driver: base.driver,
+      stored: stored && {
+        status: stored.status, statusLabel: STORED_LABEL[stored.status] ?? stored.status, last4: stored.last4, checkedAt: stored.checkedAt, attempts: stored.attempts,
+        provider: stored.provider, providerReference: stored.providerReference, lastNote: stored.lastNote, nameMatch: stored.nameMatch, expiry: stored.expiry, birthdate: stored.birthdate,
+      },
+      comparison: compareLicence(base.driver, { hasRecord, name: null, birthdate: stored?.birthdate ?? null, expiry: stored?.expiry ?? null }, stored?.nameMatch ?? null),
+    };
+  }
+
+  /**
+   * Asks QoreID now, once, and shows its answer as it came. Billed. Stores nothing and changes no driver's status; the answer is only on this page.
+   * Nothing calls this except an administrator pressing the button.
+   */
+  async qoreIdRun(id: string) {
+    const base = await this.inspectionBase(id);
+    if (!base.driver.licenceNumber) throw new BadRequestException("this application has no driver's licence number");
+    const v = await this.licence.inspect(base.driver.licenceNumber, base.driver.name);
+    if (v.status === 'off') {
+      return { checkedAt: v.checkedAt, provider: null, endpoint: null, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', reference: null, note: null, record: null, comparison: compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null) };
+    }
+    if (v.status === 'invalid_format') {
+      return { checkedAt: v.checkedAt, provider: v.provider, endpoint: null, outcome: 'invalid_format', statusLabel: OUTCOME_LABEL.invalid_format, reference: null, note: 'The number was not sent: it is not shaped like a licence number.', record: null, comparison: compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null) };
+    }
+    const lk = v.lookup!;
+    const record = lk.outcome === 'found' ? lk.record : null;
+    const nameResult = record ? matchNames(base.driver.name, record) : null;
+    return {
+      checkedAt: v.checkedAt,
+      provider: v.provider,
+      endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/drivers-license/{number}' : `${v.provider} stand-in lookup`,
+      outcome: lk.outcome,
+      statusLabel: OUTCOME_LABEL[lk.outcome] ?? lk.outcome,
+      reference: 'reference' in lk ? lk.reference : null,
+      note: 'note' in lk ? lk.note : null,
+      record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate },
+      comparison: compareLicence(base.driver, { hasRecord: !!record, name: record ? `${record.firstName} ${record.lastName}` : null, birthdate: record?.birthdate ?? null, expiry: record?.expiryDate ?? null }, nameResult),
+    };
   }
 
   async acceptNinByHand(id: string, staffId: string, note: string): Promise<void> {

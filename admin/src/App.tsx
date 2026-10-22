@@ -9,6 +9,7 @@ import Drivers from './pages/Drivers';
 import Recordings from './pages/Recordings';
 import { Adjustments, Debts, Payouts, Reconciliation, Wallet } from './pages/Finance';
 import OnboardingDetail from './pages/OnboardingDetail';
+import QoreIdInspection from './pages/QoreIdInspection';
 import Person from './pages/Person';
 import { LedgerPage, Revenue } from './pages/Insights';
 import VehicleDetail from './pages/VehicleDetail';
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="pricing" element={<Pricing />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
+        <Route path="onboarding/:id/qoreid" element={<QoreIdInspection />} />
         <Route path="people/:id" element={<Person />} />
         <Route path="setup/home-cards" element={<HomeCards />} />
         <Route path="fleet" element={<Fleet />} />
