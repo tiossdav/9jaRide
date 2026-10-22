@@ -40,9 +40,15 @@ export default function OnboardingDetail() {
   const [assigning, setAssigning] = useState(false);
   // "Continue to approval" on the QoreID inspection page comes back here with ?approve=1 and opens the approval box
   const [params, setParams] = useSearchParams();
-  const [approving, setApproving] = useState(params.get('approve') === '1');
-  useEffect(() => { if (params.get('approve')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [approving, setApproving] = useState(false);
   const [planning, setPlanning] = useState(false);
+  // back from the inspection page: open the box that fits how this driver drives (the data is needed to know, so it waits for the application to load)
+  const resume = params.get('approve') === '1';
+  useEffect(() => {
+    if (!resume || !a) return;
+    setParams({}, { replace: true });
+    if (a.arrangement === 'platform_plan') setAssigning(true); else if (a.arrangement === 'own_payment_plan') setPlanning(true); else setApproving(true);
+  }, [resume, a]); // eslint-disable-line react-hooks/exhaustive-deps
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   if (!a) return <Loading error={error} retry={reload} />;
@@ -95,7 +101,7 @@ export default function OnboardingDetail() {
               {blocked && <div className="note">Approval is blocked until every required document is present and in date.</div>}
               {/* DISABLED (21 Oct 2026): approval does not wait for the licence check any more (testing only; see the QoreID inspection page).
               {a.licenceCheck && a.licenceCheck.status !== 'verified' && <div className="note">Approval needs the driver's licence found in the official record{a.licenceCheck.status === 'pending' ? '. The check is still running; try again in a minute.' : a.licenceCheck.status === 'not_found' ? ', and it was not found. The driver can correct the number and send again.' : '. Use Check now beside the licence.'}</div>} */}
-              <button className="btn" disabled={act.busy || blocked} onClick={() => (platform ? setAssigning(true) : payingOff ? setPlanning(true) : me?.role === 'admin' && !business ? nav(`/onboarding/${a.id}/qoreid`) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
+              <button className="btn" disabled={act.busy || blocked} onClick={() => (me?.role === 'admin' ? nav(`/onboarding/${a.id}/qoreid`) : platform ? setAssigning(true) : payingOff ? setPlanning(true) : setApproving(true))}>{platform ? 'Assign vehicle and approve' : payingOff ? 'Confirm payment plan and approve' : business ? 'Approve driver' : 'Inspect and approve'}</button>
               <button className="btn ghost" onClick={() => setAsk('changes')}>Request changes</button>
               <button className="btn outline-red" onClick={() => setAsk('reject')}>Reject</button>
             </div>

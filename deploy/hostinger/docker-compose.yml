@@ -70,6 +70,12 @@ services:
       OTP_ALLOW_TEST_IN_PRODUCTION: ${OTP_ALLOW_TEST_IN_PRODUCTION:-false}
       # who checks NINs: unset on a live service means staff confirm every NIN by hand (the admin portal's "accept NIN by hand"); "stub" accepts any 11 digits (test copies only)
       NIN_PROVIDER: ${NIN_PROVIDER:-}
+      # QoreID, for the admin inspection page only (testing): onboarding never asks it. Unset or "off" means the page says the provider is not set up.
+      LICENCE_PROVIDER: ${LICENCE_PROVIDER:-off}
+      QOREID_CLIENT_ID: ${QOREID_CLIENT_ID:-}
+      QOREID_SECRET: ${QOREID_SECRET:-}
+      QOREID_BASE_URL: ${QOREID_BASE_URL:-}
+      IDENTITY_HASH_KEY: ${IDENTITY_HASH_KEY:-}
       # withdrawals: how many a driver may have waiting at once (unset = 3, 0 = no limit), and the most one driver may ask for in 24 hours, in kobo (unset or 0 = no limit)
       PAYOUT_MAX_OPEN: ${PAYOUT_MAX_OPEN:-}
       PAYOUT_DAILY_LIMIT_KOBO: ${PAYOUT_DAILY_LIMIT_KOBO:-}
