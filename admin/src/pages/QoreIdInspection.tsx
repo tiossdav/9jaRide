@@ -121,20 +121,17 @@ function Inspect({ id }: { id: string }) {
         {kv('Licence expiry', shown(d.driver.licenceExpiry))}
         <div className="note" style={{ marginTop: 10 }}>Only the fields QoreID's checks use are shown. LASDRI is not checked by QoreID.</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
-          <button className="btn" disabled={act.busy || (!canNin && !canLic)} onClick={() => ask('both QoreID checks', async () => { if (canNin) await runNin(); if (canLic) await runLic(); })}>
-            {act.busy ? 'Asking QoreID…' : 'Run both checks'}
-          </button>
           <button className="btn ghost" onClick={() => nav(`/onboarding/${id}?approve=1`)}>Continue to approval</button>
         </div>
       </div>
 
-      <div className="grid g2">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="card">
           <h3>NIN check</h3>
           {!canNin && <div className="note">This application has no NIN.</div>}
           {canNin && <div className="note">Compares the NIN, name and date of birth with the NIN record.</div>}
           {nin && <RunDetails run={nin} />}
-          {canNin && <button className="btn ghost" style={{ marginTop: 12 }} disabled={act.busy} onClick={() => ask('the NIN check', runNin)}>Run NIN check only</button>}
+          {canNin && <button className="btn ghost" style={{ marginTop: 12 }} disabled={act.busy} onClick={() => ask('the NIN check', runNin)}>Run NIN check</button>}
           <div style={{ marginTop: 14 }}><ComparisonTable rows={nin ? nin.comparison : d.nin.comparison} /></div>
         </div>
 
@@ -149,7 +146,7 @@ function Inspect({ id }: { id: string }) {
             </div>
           ) : <div className="note">No check has been stored for this licence number yet.</div>}
           {lic && <RunDetails run={lic} />}
-          {canLic && <button className="btn ghost" style={{ marginTop: 12 }} disabled={act.busy} onClick={() => ask('the licence check', runLic)}>Run licence check only</button>}
+          {canLic && <button className="btn ghost" style={{ marginTop: 12 }} disabled={act.busy} onClick={() => ask('the licence check', runLic)}>Run licence check</button>}
           <div style={{ marginTop: 14 }}><ComparisonTable rows={lic ? lic.comparison : d.comparison} /></div>
         </div>
       </div>
@@ -170,7 +167,7 @@ export default function QoreIdInspection() {
         <div>
           <Link to={`/onboarding/${id}`} className="note">← Application</Link>
           <h1>QoreID inspection</h1>
-          <div className="sub">Compare what the driver submitted with what QoreID returns, for the NIN and the driver's licence. Testing only.</div>
+          <div className="sub">Compare what the driver submitted with what QoreID returns. The NIN check and the driver's licence check are run separately. Testing only.</div>
         </div>
       </div>
       {!isAdmin ? (

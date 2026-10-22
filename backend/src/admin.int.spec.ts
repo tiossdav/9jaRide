@@ -74,6 +74,27 @@ suite('admin essentials', () => {
       await get('offset=-1').expect(400);
     });
 
+    it('lets a driver fix only what staff named: the saved application holds everything, and a corrected NIN is sent with the same pictures', async () => {
+      const driver = await h.login('driver');
+      const support = await h.staff('support');
+      const first = await application(driver.token);
+      const sub = await h.http().post('/driver/application').set(h.auth(driver.token)).send(first).expect(200);
+      await h.http().post(`/admin/driver-applications/${sub.body.id}/request-changes`).set(h.auth(support.token)).send({ note: 'NIN is not correct', items: ['about_you'] }).expect(204);
+
+      // what the website fills its form from
+      const mine = (await h.http().get('/driver/application').set(h.auth(driver.token)).expect(200)).body;
+      expect(mine).toMatchObject({ status: 'CHANGES_REQUESTED', reviewNote: 'NIN is not correct', changeItems: ['about_you'], arrangement: 'own' });
+      expect(mine.personal).toMatchObject({ nin: first.personal.nin, email: first.personal.email, address: first.personal.address });
+      expect(mine.documents.map((d: { kind: string }) => d.kind).sort()).toEqual(first.documents.map((d) => d.kind).sort());
+
+      // the driver sends the same application again with the same pictures and no agreement, changing only the NIN
+      const fixed = { ...first, agreement: undefined, personal: { ...first.personal, nin: '12345678901' } };
+      const again = await h.http().post('/driver/application').set(h.auth(driver.token)).send(fixed).expect(200);
+      expect(again.body.id).toBe(sub.body.id);
+      const row = (await h.pool.query(`SELECT status, nin, agreement IS NOT NULL AS has_agreement FROM driver_applications WHERE id = $1`, [sub.body.id])).rows[0];
+      expect(row).toEqual({ status: 'SUBMITTED', nin: '12345678901', has_agreement: true }); // back in the queue, new NIN, what they accepted before kept
+    });
+
     it('will not approve with a missing or expired document, and says which', async () => {
       const driver = await h.login('driver');
       const support = await h.staff('support');

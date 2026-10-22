@@ -39,12 +39,15 @@ interface Props extends StepProps {
   uploadProblem: UploadProblem | null;
   /** Prepares and sends one picture (or PDF) as the document of this kind. */
   onUpload: (kind: DocKind, file: File) => void;
+  /** When staff asked for changes: only these documents are shown. Left out, every document is. */
+  only?: string[];
 }
 
-export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, onUpload }: Props) {
-  const need = neededDocuments(arr?.code ?? d.arrangement);
+export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, onUpload, only }: Props) {
+  const need = neededDocuments(arr?.code ?? d.arrangement).filter((k) => !only || only.includes(k));
   const licence = useAvailability("drivers_licence", d.licenceNumber.trim().toUpperCase(), need.includes("drivers_licence") && d.licenceNumber.trim().length >= 4);
-  const lic = useLicenceCheck(d.licenceNumber, need.includes("drivers_licence"));
+  // OFF (22 Oct 2026): the licence is no longer checked while a driver applies (only the admin inspection page asks QoreID), so the form asks nothing.
+  const lic = useLicenceCheck(d.licenceNumber, false);
   const up = d.uploads;
   const err = (k: string) => <ErrorText>{problems[k]}</ErrorText>;
   const sent = (k: string) => (uploadProblem?.kind === k ? <ErrorText>{uploadProblem.message}</ErrorText> : null);

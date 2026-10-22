@@ -87,10 +87,6 @@ export default function OnboardingDetail() {
               {d.expired ? <span className="chip red">Expired</span> : <span className="chip">On file</span>}
               {d.kind === 'drivers_licence' && <LicenceChips c={a.licenceCheck} />}
               {d.kind === 'drivers_licence' && a.licenceCheck?.status === 'verified' && a.licenceCheck.expiry && <span className="note">record expiry {a.licenceCheck.expiry}</span>}
-              {d.kind === 'drivers_licence' && a.licenceCheck && open && me?.role === 'admin' && (
-                <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} disabled={act.busy}
-                  onClick={() => confirm.ask({ title: 'Check this licence again?', text: 'This asks the verification provider again, and the lookup is billed again.', confirm: 'Check again' }, () => go(() => post(`/admin/driver-applications/${a.id}/check-licence`, {}), () => { setToast('Licence checked'); reload(); }))}>
-                  {a.licenceCheck.status === 'verified' || a.licenceCheck.status === 'not_found' ? 'Check again' : 'Check now'}</button>)}
               {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px' }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
             {a.missingDocuments.map((m) => kv(title(m), <span className="chip red">Missing</span>))}</div>
           {open ? (

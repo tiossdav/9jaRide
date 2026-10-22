@@ -13,15 +13,15 @@ function AppButton() {
 }
 
 /** Shown right after the application is sent. */
-export function Done({ email }: { email: string }) {
+export function Done({ email, updated }: { email: string; updated?: boolean }) {
   return (
     <Card>
       <div className="flex flex-col items-center gap-4 text-center">
         <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-9 w-auto" />
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-neon"><Check size={26} /></span>
         <div className="flex flex-col gap-2">
-          <h2 className="display text-[28px] leading-[1.15]">Thank you for signing up</h2>
-          <p className="text-[16px] font-semibold">Our agents will review your application.</p>
+          <h2 className="display text-[28px] leading-[1.15]">{updated ? "Your changes are with us" : "Thank you for signing up"}</h2>
+          <p className="text-[16px] font-semibold">{updated ? "Our agents will look at what you updated." : "Our agents will review your application."}</p>
           <p className="text-[14px] leading-[1.6] text-muted">We will email you as soon as there is a decision. You can close this page and come back later by signing in; we will keep your place.</p>
         </div>
         <ol className="flex w-full flex-col gap-3 rounded-[14px] border border-line bg-deep p-4 text-left">
@@ -45,13 +45,13 @@ export function Done({ email }: { email: string }) {
 
 const WORDS: Record<string, { title: string; text: string }> = {
   SUBMITTED: { title: "Your application is under review", text: "Our agents are checking it. We will email you as soon as there is a decision. There is nothing more you need to do." },
-  CHANGES_REQUESTED: { title: "We need a few changes", text: "Please update your application in the 9jaRide Pro driver app: sign in with this number and it shows exactly what to change." },
+  CHANGES_REQUESTED: { title: "We need a few changes", text: "Update only what we asked for below. Everything else stays as you sent it." },
   APPROVED: { title: "You are approved", text: "Congratulations! Download the 9jaRide Pro driver app and sign in with this number to get started." },
   REJECTED: { title: "We could not approve your application", text: "" },
 };
 
 /** A driver who comes back after applying sees where it stands. */
-export function Status({ app, onSignOut }: { app: ExistingApplication; onSignOut: () => void }) {
+export function Status({ app, onSignOut, onUpdate }: { app: ExistingApplication; onSignOut: () => void; onUpdate?: () => void }) {
   const w = WORDS[app.status] ?? { title: "Your application is with us", text: "We will be in touch by email." };
   return (
     <Card>
@@ -62,7 +62,7 @@ export function Status({ app, onSignOut }: { app: ExistingApplication; onSignOut
         {app.reviewNote && (app.status === "CHANGES_REQUESTED" || app.status === "REJECTED") ? (
           <div className="rounded-[12px] border border-line bg-deep p-3.5"><div className="text-[12px] font-semibold text-quiet">{app.status === "REJECTED" ? "Reason" : "What we need"}</div><p className="mt-1 text-[14px] leading-[1.55]">{app.reviewNote}</p></div>
         ) : null}
-        <div className="flex flex-wrap gap-2.5 pt-1"><AppButton /><Btn kind="ghost" onClick={onSignOut}>Sign out</Btn></div>
+        <div className="flex flex-wrap gap-2.5 pt-1">{app.status === "CHANGES_REQUESTED" && onUpdate ? <Btn onClick={onUpdate}>Update my application</Btn> : <AppButton />}<Btn kind="ghost" onClick={onSignOut}>Sign out</Btn></div>
         <p className="text-[12.5px] text-quiet">Questions? Write to <a className="text-neon-soft underline" href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p>
       </div>
     </Card>
