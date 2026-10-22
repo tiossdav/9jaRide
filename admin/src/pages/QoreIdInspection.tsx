@@ -137,6 +137,7 @@ function Inspect({ id, isAdmin }: { id: string; isAdmin: boolean }) {
         </div>
         <ComparisonTable rows={shownRows} />
       </div>
+      {confirm.node}
     </>
   );
 }
