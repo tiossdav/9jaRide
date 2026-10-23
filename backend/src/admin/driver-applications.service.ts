@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, GatewayTimeoutException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PushService } from '../push/push.service';
 import { MessagesService } from '../messages/messages.service';
 import { createHash } from 'crypto';
@@ -684,7 +684,11 @@ export class DriverApplicationsService {
     const key = `${id}:${doc}`;
     if (this.verifying.has(key)) throw new ConflictException({ code: 'verification_running', message: 'This check is already running. Wait for it to finish.' });
     this.verifying.add(key);
-    try { return await fn(); } finally { this.verifying.delete(key); }
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      // never wait for ever on the provider: after 30 seconds the admin is told, and a later press can try again
+      return await Promise.race([fn(), new Promise<never>((_, no) => { timer = setTimeout(() => no(new GatewayTimeoutException({ code: 'verification_timeout', message: 'The check took too long. Try again in a minute.' })), 30_000); })]);
+    } finally { clearTimeout(timer); this.verifying.delete(key); }
   }
 
   /**

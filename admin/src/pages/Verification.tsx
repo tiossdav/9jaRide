@@ -32,22 +32,20 @@ const TITLE: Record<Doc, string> = { nin: 'NIN verification', licence: "Driver's
 const PATH: Record<Doc, string> = { nin: 'qoreid/run-nin', licence: 'qoreid/run' };
 const shown = (v: string | null | undefined) => (v ? v : '-');
 
-function ComparisonTable({ rows }: { rows: CompareRow[] }) {
+/** Field by field, one small block each (no table, so nothing scrolls sideways): what the driver submitted, what came back, and whether they agree. */
+function Comparison({ rows }: { rows: CompareRow[] }) {
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table>
-        <thead><tr><th>Field</th><th>Submitted by the driver</th><th>Returned by the check</th><th>Comparison</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.field}>
-              <td>{r.field}</td>
-              <td>{shown(r.driver)}</td>
-              <td>{shown(r.record)}{r.note && <div className="note">{r.note}</div>}</td>
-              <td><Pill tone={RESULT[r.result].tone}>{RESULT[r.result].label}</Pill></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {rows.map((r) => (
+        <div key={r.field} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px', overflowWrap: 'anywhere' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <b>{r.field}</b><Pill tone={RESULT[r.result].tone}>{RESULT[r.result].label}</Pill>
+          </div>
+          <div className="note" style={{ marginTop: 4 }}>Submitted: {shown(r.driver)}</div>
+          <div className="note">Returned: {shown(r.record)}</div>
+          {r.note && <div className="note">{r.note}</div>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -70,7 +68,13 @@ export function VerifyButton({ appId, doc, state, details, disabled, onDone }: {
     if (running || verified) return;
     setRunning(true); setError(null); setRun(null);
     try {
-      setRun(await post<Run>(`/admin/driver-applications/${appId}/${PATH[doc]}`, {}));
+      const answer = await Promise.race([
+        post<Run>(`/admin/driver-applications/${appId}/${PATH[doc]}`, {}),
+        new Promise<never>((_, no) => setTimeout(() => no(new Error('The check is taking too long. Close this window and try again in a minute.')), 45_000)),
+      ]);
+      // an older server answers without the new fields: read what it did say
+      setRun({ ...answer, comparison: answer.comparison ?? [], verification: answer.verification ?? { status: 'not_verified', reason: null, checkedAt: null, reference: null } });
+      if (answer.verification?.status === 'verified') onDone();
     } catch (e) {
       setError((e as ApiError).message ?? 'The check could not be completed. Try again.');
     } finally {
@@ -119,7 +123,7 @@ function Outcome({ doc, run }: { doc: Doc; run: Run }) {
           {run.returned && Object.entries(run.returned).filter(([k]) => !/^(nin|firstname|lastname|birthdate)$/i.test(k)).map(([k, val]) => kv(k, val))}
         </div>
       </div>
-      <ComparisonTable rows={run.comparison} />
+      {run.comparison.some((r) => r.result !== 'not_compared') && <Comparison rows={run.comparison} />}
       {run.rawAnswer && (
         <details>
           <summary className="note" style={{ cursor: 'pointer' }}>Answer as received</summary>
