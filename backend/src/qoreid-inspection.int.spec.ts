@@ -67,16 +67,16 @@ suite('Manual NIN and licence verification', () => {
     const support = await h.staff('support');
     await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(support.token)).expect(403);
 
-    // the record says 1990-01-01 and the driver says 1990-05-15: found, but it does not match, so it is not verified and can be retried
+    // the record says 1990-01-01 and the driver says 1990-05-15: the number is found so it is verified, with the difference flagged for the reviewer
     const first = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
-    expect(first.body).toMatchObject({ outcome: 'found', provider: 'stub', httpStatus: 200, verification: { status: 'failed' } });
+    expect(first.body).toMatchObject({ outcome: 'found', provider: 'stub', httpStatus: 200, verification: { status: 'verified' } });
     const byField = Object.fromEntries(first.body.comparison.map((r: { field: string; result: string }) => [r.field, r.result]));
     expect(byField).toEqual({ 'Full name': 'match', 'Date of birth': 'mismatch', NIN: 'match' });
-    expect(await nin(id)).toMatchObject({ status: 'SUBMITTED', nin_status: 'failed' });
+    expect(await nin(id)).toMatchObject({ status: 'SUBMITTED', nin_status: 'verified' });
     expect((await nin(id)).nin_reason).toContain('date of birth');
-    expect((await detail(id, admin.token)).verification.nin.status).toBe('failed');
+    expect((await detail(id, admin.token)).verification.nin.status).toBe('verified');
 
-    // the date of birth is corrected: the old result no longer counts, and the new check agrees on everything and survives a reload
+    // the date of birth is corrected: the old result no longer counts, and the new check agrees on everything
     await h.pool.query(`UPDATE driver_applications SET date_of_birth = '1990-01-01' WHERE id = $1`, [id]);
     expect((await detail(id, admin.token)).verification.nin.status).toBe('not_verified');
     const second = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
@@ -113,14 +113,14 @@ suite('Manual NIN and licence verification', () => {
     const { driver, id } = await submitted('Musa Bello');
     const admin = await h.staff('admin');
     const res = await h.http().post(`/admin/driver-applications/${id}/qoreid/run`).set(h.auth(admin.token)).expect(200);
-    expect(res.body).toMatchObject({ outcome: 'found', provider: 'stub', statusLabel: 'Found in the official record', record: { firstName: 'Musa', lastName: 'Bello', birthdate: '1990-01-01' }, verification: { status: 'failed' } });
+    expect(res.body).toMatchObject({ outcome: 'found', provider: 'stub', statusLabel: 'Found in the official record', record: { firstName: 'Musa', lastName: 'Bello', birthdate: '1990-01-01' }, verification: { status: 'verified' } });
     const byField = Object.fromEntries(res.body.comparison.map((r: { field: string; result: string }) => [r.field, r.result]));
     expect(byField['Full name']).toBe('match');
     expect(byField['Date of birth']).toBe('mismatch'); // the driver says 1990-05-15, the record says 1990-01-01
     expect(await checksFor(driver.id)).toBe(1);
     expect((await nin(id)).status).toBe('SUBMITTED');
     const shown = await detail(id, admin.token);
-    expect(shown.verification).toMatchObject({ licence: { status: 'failed' }, nin: { status: 'not_verified' } });
+    expect(shown.verification).toMatchObject({ licence: { status: 'verified' }, nin: { status: 'not_verified' } });
     // the date of birth and expiry are corrected: verified, and a repeat press asks nobody
     await h.pool.query(`UPDATE driver_applications SET date_of_birth = '1990-01-01' WHERE id = $1`, [id]);
     await h.pool.query(`UPDATE application_documents SET expires_on = $2 WHERE application_id = $1 AND kind = 'drivers_licence'`, [id, res.body.record.expiryDate]); // the record's expiry date

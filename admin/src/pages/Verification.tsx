@@ -109,7 +109,7 @@ function Outcome({ doc, run }: { doc: Doc; run: Run }) {
   const technical = run.technical || (v.status === 'not_verified');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {v.status === 'verified' && <div className="banner">{run.alreadyVerified ? 'Already verified. It was not looked up again.' : 'Verified. The official record was found and it agrees with what the driver submitted.'}</div>}
+      {v.status === 'verified' && <div className="banner">{run.alreadyVerified ? 'Already verified. It was not looked up again.' : `Verified. ${v.reason ?? ''}`}</div>}
       {v.status === 'failed' && <div className="banner error">Not verified. {v.reason}</div>}
       {technical && v.status !== 'failed' && <div className="banner error">The check could not be completed{run.note ? `: ${run.note}` : ` (${run.statusLabel})`}. Nothing was recorded. Try again.</div>}
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
