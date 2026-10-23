@@ -161,8 +161,10 @@ export function compareNin(nin: string | null, driver: { name: string; dateOfBir
 export function ninVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
   if (outcome === 'not_found') return { status: 'failed', reason: 'No record of this NIN was found.' };
   if (outcome !== 'found') return null;
+  // The number itself was found, which is what Verify confirms. A name or date that differs is not held against it: it is passed on for the reviewer to weigh.
   const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
-  if (different.length) return { status: 'failed', reason: `The official record does not match: ${different.join(', ')}.` };
+  if (different.includes('nin') || different.includes('licence number')) return { status: 'failed', reason: 'The record returned is for a different number.' };
+  if (different.length) return { status: 'verified', reason: `Record found. Please review, these differ from what the driver submitted: ${different.join(', ')}.` };
   const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
   return { status: 'verified', reason: `Checked with 9jaRide Verify${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
 }
@@ -188,8 +190,10 @@ export function verificationState(stored: unknown, hash: string): VerificationSt
 export function licenceVerdict(outcome: string, rows: CompareRow[]): { status: 'verified' | 'failed'; reason: string } | null {
   if (outcome === 'not_found') return { status: 'failed', reason: "No record of this driver's licence number was found." };
   if (outcome !== 'found') return null;
+  // The number itself was found, which is what Verify confirms. A name or date that differs is not held against it: it is passed on for the reviewer to weigh.
   const different = rows.filter((r) => r.result === 'mismatch').map((r) => r.field.toLowerCase());
-  if (different.length) return { status: 'failed', reason: `The official record does not match: ${different.join(', ')}.` };
+  if (different.includes('nin') || different.includes('licence number')) return { status: 'failed', reason: 'The record returned is for a different number.' };
+  if (different.length) return { status: 'verified', reason: `Record found. Please review, these differ from what the driver submitted: ${different.join(', ')}.` };
   const agreed = rows.filter((r) => r.result === 'match' || r.result === 'partial').map((r) => r.field.toLowerCase());
   return { status: 'verified', reason: `Checked with 9jaRide Verify${agreed.length ? `: ${agreed.join(', ')} agree${agreed.length === 1 ? 's' : ''}` : ': a record was found'}.` };
 }

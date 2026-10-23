@@ -103,7 +103,7 @@ describe('the NIN and driver\'s licence Verify buttons', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post.mock.calls[0][0]).toBe('/admin/driver-applications/a1/qoreid/run-nin');
-    expect(await within(dialog).findByText(/Verified\. The official record was found/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Verified\. Checked\./)).toBeInTheDocument();
     expect(within(dialog).getByAltText('Photograph on the official record')).toBeInTheDocument();
     expect(within(dialog).getByText('Match')).toBeInTheDocument();
     expect(dialog.querySelector('table')).toBeNull(); // no table, so nothing scrolls sideways
