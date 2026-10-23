@@ -111,10 +111,6 @@ export function AutofillForm({ onSubmit, children, label }: { onSubmit: () => vo
   );
 }
 
-const CalendarIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
-);
-
 export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, onEnter, onBlur, why }: FieldProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
@@ -137,7 +133,7 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
           {isDate ? (
             <DatePicker id={id} name={name} value={value} onChange={onChange} min={min} max={max} placeholder={placeholder} disabled={disabled || readOnly} invalid={!!error} describedBy={`${id}-n`}
               label={typeof label === "string" ? label : "Date"}
-              className={`${inputBase} w-full pr-11 ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`} />
+              className={`${inputBase} w-full ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`} />
           ) : <input
             ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength}
             onBlur={onBlur}
@@ -154,7 +150,6 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
             aria-invalid={error ? true : undefined} aria-describedby={`${id}-n`}
             className={`${inputBase} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
           />}
-          {isDate ? <span className="pointer-events-none absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neon-soft"><CalendarIcon /></span> : null}
         </div>
       </div>
       <div id={`${id}-n`} className="min-h-[1px] text-[12px] leading-[1.45]">

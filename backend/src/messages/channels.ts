@@ -65,7 +65,8 @@ export class TermiiEmailSender implements EmailSender {
     try {
       await termiiCall(this.http, `${c.baseUrl}/api/templates/send-email`, {
         api_key: c.apiKey, email: mail.to, subject: mail.subject, email_configuration_id: c.configurationId, template_id: c.templateId,
-        variables: { name: mail.name, message: mail.message },
+        // `placeholder` is the variable the live Termii template is built on (it refused every email without it); `name` and `message` stay for a template that uses them
+        variables: { name: mail.name, message: mail.message, placeholder: mail.message },
       }, c.timeoutMs);
     } catch (e) { throw tidy(e, this.log, 'email'); }
   }

@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { DEFAULT_REMINDER_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { DEFAULT_REMINDER_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, incompleteReminderSms, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
 
 /** What staff set on the admin dashboard for the reminders to drivers who have not sent their application. */
 export interface ReminderSettings { enabled: boolean; afterDays: number[] }
@@ -46,8 +46,9 @@ export class MessagesService {
       await this.push.toUser(user.id, { type: 'message', title: t.title, body }).catch((e) => this.log.warn(`welcome notification not sent: ${e}`));
       const id = (await this.pool.query(`SELECT id FROM user_messages WHERE user_id = $1 AND dedupe_key = 'welcome'`, [user.id])).rows[0].id as string;
       await this.deliver(id, 'sms');
-      // A driver's welcome EMAIL is sent when they are approved (driverApproved), not here: it marks the end of onboarding. A rider's is sent now.
-      if (user.role === 'rider') await this.deliver(id, 'email');
+      // The welcome email too (when they gave an address; a driver who gives it later in the application gets it then, see emailKnown). A driver's separate
+      // approval email comes later, from driverApproved.
+      await this.deliver(id, 'email');
       return true;
     } catch (e) {
       this.log.error(`welcome message failed for ${user.id}: ${e}`);
@@ -107,22 +108,27 @@ export class MessagesService {
    */
   async emailKnown(userId: string): Promise<void> {
     try {
-      // riders only: a driver's welcome email waits for their approval
-      const id = (await this.pool.query(`SELECT m.id FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.user_id = $1 AND m.dedupe_key = 'welcome' AND u.role = 'rider'`, [userId])).rows[0]?.id as string | undefined;
+      const id = (await this.pool.query(`SELECT m.id FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.user_id = $1 AND m.dedupe_key = 'welcome'`, [userId])).rows[0]?.id as string | undefined;
       if (id) await this.deliver(id, 'email');
     } catch (e) { this.log.error(`welcome email check failed for ${userId}: ${e}`); }
   }
 
   /**
-   * A driver's application was APPROVED: their onboarding is complete, so now (and only now) the welcome email goes out, once (the delivery row's key makes a
-   * second approval, a retry or a double tap do nothing). Nothing is written if mail is not set up or they have no address, so it is not lost for ever.
-   * Never throws: approving a driver must not fail because an email could not be sent.
+   * A driver's application was APPROVED: their onboarding is complete, so now their approval email goes out, once. It is its own message (kind approved, shown in
+   * their Inbox too), separate from the welcome they got at sign-up, so the one does not use up the other's once-only mark. Email only: the approval already
+   * sends a notification. Nothing is written if mail is not set up or they have no address. Never throws: approving a driver must not fail over an email.
    */
   async driverApproved(userId: string): Promise<void> {
     try {
-      const id = (await this.pool.query(`SELECT m.id FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.user_id = $1 AND m.dedupe_key = 'welcome' AND u.role = 'driver'`, [userId])).rows[0]?.id as string | undefined;
-      if (id) await this.deliver(id, 'email');
-    } catch (e) { this.log.error(`approval welcome email failed for ${userId}: ${e}`); }
+      const u = (await this.pool.query(`SELECT full_name FROM users WHERE id = $1 AND role = 'driver'`, [userId])).rows[0];
+      if (!u) return;
+      const t = driverWelcomeEmail();
+      await this.pool.query(
+        `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'approved', $2, $3, 'approved') ON CONFLICT DO NOTHING`,
+        [userId, t.title, fillTemplate(t.body, u.full_name as string)]);
+      const id = (await this.pool.query(`SELECT id FROM user_messages WHERE user_id = $1 AND dedupe_key = 'approved'`, [userId])).rows[0].id as string;
+      await this.deliver(id, 'email');
+    } catch (e) { this.log.error(`approval email failed for ${userId}: ${e}`); }
   }
 
   /**
@@ -150,11 +156,10 @@ export class MessagesService {
 
   private async attempt(messageId: string, channel: 'sms' | 'email', m: { kind: string; title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
     try {
-      if (channel === 'sms') await this.sms.send(to, m.kind === 'reminder' ? m.body : fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
+      if (channel === 'sms') await this.sms.send(to, m.kind === 'reminder' ? fillTemplate(incompleteReminderSms(), m.full_name) : fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
       else {
-        // a driver's welcome EMAIL has its own, longer wording; everything else is emailed as it is shown in the Inbox
-        const mail = m.kind === 'welcome' && m.role === 'driver' ? driverWelcomeEmail() : { title: m.title, body: m.body };
-        await this.email.send({ to, subject: mail.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.kind === 'welcome' && m.role === 'driver' ? fillTemplate(mail.body, m.full_name) : mail.body, role: m.role });
+        // an email says what the Inbox says: the message's own title and body
+        await this.email.send({ to, subject: m.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.body, role: m.role });
       }
       await this.pool.query(`UPDATE message_deliveries SET status = 'SENT', attempts = attempts + 1, detail = NULL, attempted_at = now() WHERE message_id = $1 AND channel = $2`, [messageId, channel]);
     } catch (e) {
