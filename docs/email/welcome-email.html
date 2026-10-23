@@ -4,76 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
-<title>Welcome to 9jaRide</title>
+<title>9jaRide Pro</title>
 </head>
 <!--
-  9jaRide welcome email, for the Termii template editor (Email > Templates > HTML tab).
+  9jaRide Pro email, for the Termii template editor (Email > Templates > HTML tab). The same template carries every email the server sends
+  (the welcome at sign-up, the approval email, the reminder to finish registering): the wording comes from the server.
 
   It uses exactly TWO placeholders, which the server fills in:
     {{name}}     the person's first name
-    {{message}}  the welcome wording (backend/src/messages/welcome.templates.ts or the *_WELCOME_MESSAGE_TEMPLATE variables)
-  Do not add any other {{placeholder}}: Termii needs a value for every one, and the server only sends these two.
+    {{message}}  the wording of that email
+  Do not add any other {{placeholder}}: Termii needs a value for every one. (The server also sends the message as {{placeholder}}, so a template that
+  still uses that name keeps working, but use {{message}} here.)
 
-  TO FILL IN LATER (search this file for "TODO"): company name, address, support email, and the four social links.
-  The same template serves riders and drivers. If you want separate ones, copy this file and change the heading text only.
-  The logo has white lettering, so it sits on the dark green band at the top.
+  The small 9 at the bottom is https://9jaridepro.com/images/email-mark.png (website-next/public/images/email-mark.png): it must be live on the website
+  before the first email goes out. A template cannot be edited once created, so check everything here before submitting it.
 -->
-<body style="margin:0;padding:0;background:#eef3ef;-webkit-text-size-adjust:100%;">
+<body style="margin:0;padding:0;background:#f3f6f4;-webkit-text-size-adjust:100%;">
   <!-- hidden preview line shown beside the subject in the inbox -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eef3ef;font-size:1px;line-height:1px;">Welcome to 9jaRide, {{name}}.</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f3f6f4;font-size:1px;line-height:1px;">A message from 9jaRide Pro for {{name}}.</div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef3ef;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f6f4;">
     <tr>
-      <td align="center" style="padding:24px 12px;">
+      <td align="center" style="padding:28px 12px;">
 
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;">
-
-          <!-- logo band -->
+        <!-- the card -->
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e1e9e3;border-top:4px solid #0f7a12;border-radius:14px;">
           <tr>
-            <td align="center" style="background:#06130c;padding:28px 24px;">
-              <img src="https://9jaridepro.com/images/logo.png" width="220" alt="9jaRide Pro" style="display:block;width:220px;max-width:70%;height:auto;border:0;outline:none;text-decoration:none;">
-            </td>
-          </tr>
-          <tr><td style="background:#01ff07;height:4px;line-height:4px;font-size:0;">&nbsp;</td></tr>
-
-          <!-- greeting and the welcome wording -->
-          <tr>
-            <td style="padding:36px 36px 8px 36px;font-family:Arial,Helvetica,sans-serif;color:#12301f;">
-              <h1 style="margin:0 0 18px 0;font-size:26px;line-height:32px;font-weight:700;color:#06130c;">Hello, {{name}}</h1>
+            <td style="padding:36px 36px 32px 36px;font-family:Arial,Helvetica,sans-serif;color:#12301f;">
+              <h1 style="margin:0 0 18px 0;font-size:26px;line-height:32px;font-weight:700;color:#0b3b1e;">Hello, {{name}}</h1>
               <div style="margin:0;font-size:16px;line-height:26px;color:#2b3f33;white-space:pre-line;">{{message}}</div>
+              <div style="margin-top:28px;padding-top:22px;border-top:1px solid #e8eeea;font-size:14px;line-height:22px;color:#5b6d62;">
+                Need help? Write to us at <a href="mailto:support@9jaridepro.com" style="color:#0f7a12;text-decoration:underline;">support@9jaridepro.com</a>.
+              </div>
             </td>
           </tr>
+        </table>
 
+        <!-- under the card: the small 9, the website, the address, the legal links -->
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
           <tr>
-            <td style="padding:28px 36px 36px 36px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#5b6d62;">
-              Need help? Write to us at <a href="mailto:support@9jaridepro.com" style="color:#0f7a12;text-decoration:underline;">support@9jaridepro.com</a>. <!-- TODO: confirm the support address -->
-            </td>
-          </tr>
-
-          <!-- footer -->
-          <tr>
-            <td align="center" style="background:#f4f7f5;padding:26px 24px;font-family:Arial,Helvetica,sans-serif;">
-              <!-- TODO: put each social page address in place of the "#" -->
-              <p style="margin:0 0 14px 0;font-size:13px;line-height:20px;">
-                <a href="#" style="color:#0f7a12;text-decoration:none;font-weight:700;">Facebook</a>
-                <span style="color:#a7b5ac;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-                <a href="#" style="color:#0f7a12;text-decoration:none;font-weight:700;">X (Twitter)</a>
-                <span style="color:#a7b5ac;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-                <a href="#" style="color:#0f7a12;text-decoration:none;font-weight:700;">Instagram</a>
-                <span style="color:#a7b5ac;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-                <a href="https://9jaridepro.com" style="color:#0f7a12;text-decoration:none;font-weight:700;">Website</a>
-              </p>
-              <p style="margin:0 0 6px 0;font-size:12px;line-height:18px;color:#6b7c72;">
-                9jaRide Pro Limited &middot; [TODO: street address], [TODO: city], Nigeria
-              </p>
-              <p style="margin:0;font-size:12px;line-height:18px;color:#6b7c72;">
-                <a href="https://9jaridepro.com/privacy/" style="color:#6b7c72;text-decoration:underline;">Privacy</a>
+            <td align="center" style="padding:22px 16px 0 16px;font-family:Arial,Helvetica,sans-serif;color:#5b6d62;">
+              <img src="https://9jaridepro.com/images/email-mark.png" width="26" alt="9jaRide Pro" style="display:block;margin:0 auto 10px auto;width:26px;height:auto;border:0;outline:none;text-decoration:none;">
+              <p style="margin:0 0 6px 0;font-size:13px;line-height:20px;"><a href="https://9jaridepro.com" style="color:#0f7a12;text-decoration:none;font-weight:700;">9jaridepro.com</a></p>
+              <p style="margin:0 0 4px 0;font-size:12px;line-height:18px;color:#5b6d62;">9jaRide Pro Limited &middot; Ikeja, Lagos, Nigeria</p>
+              <p style="margin:0 0 10px 0;font-size:12px;line-height:18px;color:#5b6d62;">
+                <a href="https://9jaridepro.com/privacy/" style="color:#5b6d62;text-decoration:underline;">Privacy</a>
                 &nbsp;&middot;&nbsp;
-                <a href="https://9jaridepro.com/terms/" style="color:#6b7c72;text-decoration:underline;">Terms</a>
+                <a href="https://9jaridepro.com/terms/" style="color:#5b6d62;text-decoration:underline;">Terms</a>
               </p>
-              <p style="margin:12px 0 0 0;font-size:11px;line-height:16px;color:#8a998f;">
-                You are getting this because you created a 9jaRide account. This is a one-time welcome message.
-              </p>
+              <p style="margin:0;font-size:11px;line-height:16px;color:#5b6d62;">You are getting this email because you have an account or an application with 9jaRide Pro.</p>
             </td>
           </tr>
         </table>

@@ -246,7 +246,7 @@ private fun DocumentsStep(vm: DriverViewModel, pics: PictureSource) {
                     kind = if (done) BtnKind.Outline else BtnKind.Primary, enabled = !busy, height = 46.dp, size = 14.5f)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn(if (vm.uploading == kind) "Uploading..." else if (done) "Retake" else "Take photo", { pics.camera(kind) }, Modifier.weight(1f),
+                    Btn(if (vm.uploading == kind) "Uploading..." else if (done) "Retake photo" else "Take photo", { pics.camera(kind) }, Modifier.weight(1f),
                         kind = if (done) BtnKind.Outline else BtnKind.Primary, enabled = !busy, height = 46.dp, size = 14f)
                     Btn("From gallery", { pics.gallery(kind) }, Modifier.weight(1f), kind = BtnKind.Outline, enabled = !busy, height = 46.dp, size = 14f)
                 }

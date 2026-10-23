@@ -136,45 +136,6 @@ val PlateTransformation = androidx.compose.ui.text.input.VisualTransformation { 
 }
 
 /**
- * A date chosen from a calendar instead of typed, so an impossible date can never be entered. The value is kept as
- * DD/MM/YYYY (empty until chosen). [earliest] and [latest] grey out the days that are not allowed.
- */
-@Composable
-fun DateField(
-    label: String,
-    value: String,
-    onPick: (String) -> Unit,
-    hint: String = "Choose a date",
-    earliest: java.time.LocalDate? = null,
-    latest: java.time.LocalDate? = null,
-    opensAt: java.time.LocalDate = java.time.LocalDate.now(),
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    fun parse(v: String): java.time.LocalDate? = Regex("^([0-9]{2})/([0-9]{2})/([0-9]{4})$").matchEntire(v)?.let {
-        runCatching { java.time.LocalDate.of(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Txt(label, 12.5f, 600, C.Muted)
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp))
-                .tap({
-                    val start = parse(value) ?: opensAt
-                    val dialog = android.app.DatePickerDialog(context, { _, y, m, d -> onPick("%02d/%02d/%04d".format(d, m + 1, y)) }, start.year, start.monthValue - 1, start.dayOfMonth)
-                    val zone = java.time.ZoneId.systemDefault()
-                    earliest?.let { dialog.datePicker.minDate = it.atStartOfDay(zone).toInstant().toEpochMilli() }
-                    latest?.let { dialog.datePicker.maxDate = it.atStartOfDay(zone).toInstant().toEpochMilli() }
-                    dialog.show()
-                }, label)
-                .padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) { Txt(value.ifEmpty { hint }, 15f, 500, if (value.isEmpty()) C.Disabled else C.Ink) }
-            Icon24(Ic.Calendar, C.Muted, 20.dp)
-        }
-    }
-}
-
-/**
  * Shows stored digits with thousands separators (2500000 becomes 2,500,000). Only the display changes; what is stored stays plain digits, so the amount
  * sent to the server never contains a comma, and the transformation maps every cursor position both ways so typing, deleting and pasting in the middle
  * keep the cursor where it belongs.

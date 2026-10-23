@@ -15,12 +15,12 @@ describe('email through Termii', () => {
     expect(new TermiiEmailSender(full).configured).toBe(true);
   });
 
-  it('sends through the template with the name and the message as its variables', async () => {
+  it('sends through the template with the name, the message and the placeholder as its variables', async () => {
     const http = answer(200, '{"code":"ok","message_id":"1","message":"Successfully Sent"}');
     await new TermiiEmailSender(full, http).send({ to: 'ada@example.com', subject: 'Welcome to 9jaRide', name: 'Ada', message: 'Hello Ada', role: 'rider' });
     expect((http.mock.calls[0] as unknown as [string])[0]).toBe('https://t.example/api/templates/send-email');
     expect(sentBody(http)).toEqual({
-      api_key: 'SECRETKEY', email: 'ada@example.com', subject: 'Welcome to 9jaRide', email_configuration_id: 'cfg-1', template_id: 'tpl-1', variables: { name: 'Ada', message: 'Hello Ada' },
+      api_key: 'SECRETKEY', email: 'ada@example.com', subject: 'Welcome to 9jaRide', email_configuration_id: 'cfg-1', template_id: 'tpl-1', variables: { name: 'Ada', message: 'Hello Ada', placeholder: 'Hello Ada' },
     });
   });
 

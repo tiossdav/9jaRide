@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* The 9jaRide look: night green, one bright green for action, deep brand green on light sections,
    orange only for destinations, red only for SOS. */
@@ -19,6 +20,45 @@
   --font-sans: var(--font-figtree);
   --font-display: var(--font-bricolage);
   --font-app: var(--font-jakarta);
+
+  /* shadcn/ui reads its colours from these names; they point at the 9jaRide palette (set in :root below) */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+/* The shadcn/ui colours, in the 9jaRide look (night green, one bright green for action). The site is dark in every mode. */
+:root {
+  --radius: 0.625rem;
+  --background: #082116;
+  --foreground: #eaf5ee;
+  --popover: #0a2016;
+  --popover-foreground: #eaf5ee;
+  --primary: #01ff07;
+  --primary-foreground: #06130c;
+  --secondary: #123022;
+  --secondary-foreground: #eaf5ee;
+  --muted: #123022;
+  --muted-foreground: #a9bdb0;
+  --accent: #123022;
+  --accent-foreground: #eaf5ee;
+  --destructive: #ff6b6b;
+  --border: #16301f;
+  --input: #16301f;
+  --ring: #01ff07;
 }
 
 html {

@@ -94,20 +94,33 @@ export function welcomeSmsTemplate(role: 'rider' | 'driver', env: NodeJS.Process
 }
 
 /**
- * THE REMINDERS to a driver who signed up but has not sent their application. Up to three, on the days staff set in the admin dashboard (Setup, Driver reminders; 1, 3 and 7 days after sign-up until they do), each at 10:00 Lagos time,
- * by text and email and in the Inbox; then no more. They stop the moment an application is sent. {firstName} is filled in; {link} is the address in
- * APPLY_URL (left out, with its space, when APPLY_URL is not set). Environment variables override the wording: INCOMPLETE_REMINDER_1, _2, _3 (and _TITLE).
+ * THE REMINDERS to a driver who signed up but has not sent their application. Up to three, on the days staff set in the admin dashboard (Setup, Driver reminders;
+ * 1, 3 and 7 days after sign-up until they do), each at 10:00 Lagos time, by text, email and in the Inbox; then no more. They stop the moment an application is sent.
+ * The email and the Inbox carry the full wording below (the email's own heading already says "Hello, <first name>"); the text message is the short one.
+ * {firstName} is filled in; {link} is the Driver Onboarding Portal (APPLY_URL on the server changes it). Environment variables override the wording:
+ * INCOMPLETE_REMINDER_1, _2, _3, INCOMPLETE_REMINDER_SMS and INCOMPLETE_REMINDER_TITLE.
  */
-export const INCOMPLETE_REMINDER_TITLE = 'Finish your 9jaRide Pro application';
-export const INCOMPLETE_REMINDER_TEMPLATES = [
-  'Hi {firstName}, you started your application to drive with 9jaRide Pro. Your details are saved, so you can pick up where you stopped and send it in. {link}',
-  'Hi {firstName}, your 9jaRide Pro application is still waiting to be sent. It only takes a few minutes to finish, and we cannot review it until you do. {link}',
-  'Hi {firstName}, this is our last reminder: your 9jaRide Pro application has not been sent yet. Sign in and finish it whenever you are ready. {link}',
-];
+export const INCOMPLETE_REMINDER_TITLE = 'Finish your 9jaRide Pro registration';
+export const DEFAULT_APPLY_URL = 'https://9jaridepro.com/drive/apply/';
+const REMINDER_TEXT = [
+  'Thank you for choosing 9jaRide Pro, your trusted journey partner.',
+  'We noticed that you are yet to complete your registration. Kindly visit our Driver Onboarding Portal below and complete all the required steps so we can proceed with your verification.',
+  '{link}',
+  'We look forward to having you onboard as we build a safer, smarter, and more rewarding driving experience together.',
+  '9jaRide Pro \u2014 Your Trusted Journey Partner.',
+].join('\n\n');
+export const INCOMPLETE_REMINDER_TEMPLATES = [REMINDER_TEXT, REMINDER_TEXT, REMINDER_TEXT];
+export const INCOMPLETE_REMINDER_SMS = '9jaRide Pro: Hi {firstName}, you are yet to complete your registration. Finish it here so we can verify you: {link}';
 export const DEFAULT_REMINDER_DAYS = [1, 3, 7];
+
+const applyLink = (env: NodeJS.ProcessEnv) => env.APPLY_URL?.trim() || DEFAULT_APPLY_URL;
 
 export function incompleteReminder(stage: number, env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
   const body = env[`INCOMPLETE_REMINDER_${stage + 1}`]?.trim() || INCOMPLETE_REMINDER_TEMPLATES[stage] || '';
-  const link = env.APPLY_URL?.trim() ?? '';
-  return { title: env.INCOMPLETE_REMINDER_TITLE?.trim() || INCOMPLETE_REMINDER_TITLE, body: body.replace('{link}', link).replace(/\s+$/, '') };
+  return { title: env.INCOMPLETE_REMINDER_TITLE?.trim() || INCOMPLETE_REMINDER_TITLE, body: body.replace('{link}', applyLink(env)).trim() };
+}
+
+/** The short text-message version of the reminder (one text, not three). */
+export function incompleteReminderSms(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.INCOMPLETE_REMINDER_SMS?.trim() || INCOMPLETE_REMINDER_SMS).replace('{link}', applyLink(env));
 }

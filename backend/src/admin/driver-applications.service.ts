@@ -417,9 +417,9 @@ export class DriverApplicationsService {
       // the email the driver gave is kept on their account, and their welcome email goes out now if it has not already (once only)
       await client.query(`UPDATE users SET email = $2 WHERE id = $1 AND email IS NULL`, [driverId, email]);
       await client.query('COMMIT');
-      // the welcome email first (it needs the address just saved), then the "application received" email; neither may hold up or fail the answer
-      // (the driver's welcome EMAIL is not sent here any more: it goes out when staff approve them)
-      void this.messages?.applicationReceived(driverId, id);
+      // the welcome email first (it needs the address just saved), then the "application received" notice; neither may hold up or fail the answer.
+      // (The approval email is separate and goes out when staff approve them.)
+      void this.messages?.emailKnown(driverId).then(() => this.messages?.applicationReceived(driverId, id));
       return { id };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
