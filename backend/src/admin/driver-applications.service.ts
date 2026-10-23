@@ -170,7 +170,15 @@ export function ninVerdict(outcome: string, rows: CompareRow[]): { status: 'veri
 }
 
 /** What one document's check shows the admin: not done (or done for details that have since changed), found to agree, or found not to. */
-export interface VerificationState { status: 'not_verified' | 'verified' | 'failed'; reason: string | null; checkedAt: string | null; reference: string | null }
+/**
+ * not_verified: nothing checked (or checked for details that have since changed). found: the provider found the record and it waits for an administrator to confirm it.
+ * verified: an administrator confirmed it. failed: no record, or the record is for a different number. `held` is what the check showed, kept so it can be looked at again
+ * without asking (and paying) again.
+ */
+export interface VerificationState {
+  status: 'not_verified' | 'found' | 'verified' | 'failed'; reason: string | null; checkedAt: string | null; reference: string | null;
+  held?: { comparison: CompareRow[]; returned?: Record<string, string> | null; record?: { firstName: string; lastName: string; birthdate: string | null; expiryDate: string | null } | null; httpStatus?: number | null } | null;
+}
 const NOT_VERIFIED: VerificationState = { status: 'not_verified', reason: null, checkedAt: null, reference: null };
 
 /** A digest of the details a check used. A stored result counts only while the application still produces the same digest. */
@@ -180,10 +188,10 @@ export const licenceDetailsHash = (number: string | null, name: string | null, d
 
 /** The stored result as the admin sees it: only if it was made for exactly these details. */
 export function verificationState(stored: unknown, hash: string): VerificationState {
-  const s = stored as { status?: string; hash?: string; reason?: string; reference?: string | null; checkedAt?: string } | null;
-  if (!s || s.hash !== hash || (s.status !== 'verified' && s.status !== 'failed')) return NOT_VERIFIED;
+  const s = stored as { status?: string; hash?: string; reason?: string; reference?: string | null; checkedAt?: string; held?: VerificationState['held'] } | null;
+  if (!s || s.hash !== hash || (s.status !== 'verified' && s.status !== 'failed' && s.status !== 'found')) return NOT_VERIFIED;
   const reason = s.reason ? s.reason.replace(/QoreID has no record of/g, 'No record was found for').replace(/QoreID's record/g, 'The official record').replace(/QoreID/g, '9jaRide Verify') : null;
-  return { status: s.status, reason, checkedAt: s.checkedAt ?? null, reference: s.reference ?? null };
+  return { status: s.status, reason, checkedAt: s.checkedAt ?? null, reference: s.reference ?? null, held: s.held ?? null };
 }
 
 /** The same idea for the driver's licence: found and nothing it returned contradicts the driver (name, date of birth, expiry) is verified; no record, or a difference, is not. */
@@ -448,7 +456,7 @@ export class DriverApplicationsService {
   private ninCheckOf(r: any): { status: string; reason: string | null } {
     if (r.full_name === undefined) return { status: r.nin_status, reason: r.nin_reason };
     const v = verificationState(r.nin_verification, ninDetailsHash(r.nin, r.full_name, r.date_of_birth ?? null));
-    return v.status === 'not_verified' ? { status: 'pending', reason: null } : { status: v.status, reason: v.reason };
+    return v.status === 'verified' || v.status === 'failed' ? { status: v.status, reason: v.reason } : { status: 'pending', reason: null };
   }
 
   private presentSummary(r: any) {
@@ -708,6 +716,10 @@ export class DriverApplicationsService {
     return this.guarded(id, 'nin', async () => {
       const empty = compareNin(base.nin, base.driver, null);
       if (had.status === 'verified') return { alreadyVerified: true, outcome: 'found', statusLabel: 'Already verified', checkedAt: had.checkedAt, provider: null, endpoint: null, httpStatus: null, reference: had.reference, note: had.reason, returned: null, photo: null, comparison: empty, verification: had };
+      if (had.status === 'found') {
+        // already looked up and waiting for an administrator to confirm: show what was kept, ask nobody
+        return { awaitingConfirmation: true, outcome: 'found', statusLabel: 'Found in the official record', checkedAt: had.checkedAt, provider: null, endpoint: null, httpStatus: had.held?.httpStatus ?? null, reference: had.reference, note: had.reason, returned: had.held?.returned ?? null, photo: null as string | null, comparison: had.held?.comparison ?? empty, verification: had };
+      }
       const v = await this.licence.inspectNin(base.nin!, base.driver.name);
       const head = { checkedAt: v.checkedAt, provider: v.provider, endpoint: v.provider === 'qoreid' ? 'POST /v1/ng/identities/nin/{nin}' : v.provider ? `${v.provider} stand-in lookup` : null, photo: null as string | null };
       if (v.status === 'off') return { ...head, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', httpStatus: null, reference: null, note: null, returned: null, comparison: empty, verification: had, technical: true };
@@ -719,14 +731,35 @@ export class DriverApplicationsService {
       let verification = had;
       if (verdict) {
         const checkedAt = new Date().toISOString();
-        verification = { status: verdict.status, reason: verdict.reason, checkedAt, reference: r.reference };
+        // a record that was found waits for an administrator to confirm it; only "not found" or another number's record is settled here
+        const status = verdict.status === 'verified' ? 'found' : 'failed';
+        verification = { status, reason: verdict.reason, checkedAt, reference: r.reference, held: { comparison, returned: r.returned, httpStatus: r.httpStatus } };
         await this.pool.query(
           `UPDATE driver_applications SET nin_verification = $2, nin_status = $3, nin_reason = $4, nin_reference = COALESCE($5, nin_reference), nin_checked_at = now() WHERE id = $1`,
-          [id, JSON.stringify({ ...verification, hash }), verdict.status, verdict.reason, r.reference],
+          [id, JSON.stringify({ ...verification, hash }), status === 'found' ? 'pending' : 'failed', verdict.reason, r.reference],
         );
       }
       return { ...head, photo: r.photo ?? null, outcome: r.outcome, statusLabel: OUTCOME_LABEL[r.outcome] ?? r.outcome, httpStatus: r.httpStatus, rawAnswer: r.body ?? null, reference: r.reference, note: r.note, returned: r.returned, comparison, verification, technical: !verdict };
     });
+  }
+
+  /**
+   * An administrator confirms a document's check: the provider found the record, they looked at it next to what the driver submitted, and they say it is verified.
+   * Only a found record for the application's current details can be confirmed (a changed detail asks for a new check first). Changes nothing else; approves nobody.
+   */
+  async confirmVerification(id: string, doc: 'nin' | 'licence', staffId: string): Promise<VerificationState> {
+    const base = await this.inspectionBase(id);
+    const hash = doc === 'nin' ? ninDetailsHash(base.nin, base.driver.name, base.driver.dateOfBirth) : licenceDetailsHash(base.driver.licenceNumber, base.driver.name, base.driver.dateOfBirth, base.driver.licenceExpiry);
+    const stored = (doc === 'nin' ? base.storedNin : base.storedLicence) as Record<string, unknown> | null;
+    const current = verificationState(stored, hash);
+    if (current.status === 'verified') return current;
+    if (current.status !== 'found') throw new ConflictException({ code: 'nothing_to_confirm', message: 'There is no found record to confirm for these details. Run Verify first.' });
+    const next = { ...stored, status: 'verified', confirmedBy: staffId, confirmedAt: new Date().toISOString() };
+    const column = doc === 'nin' ? 'nin_verification' : 'licence_verification'; // one of two fixed names, never the caller's text
+    const done = await this.pool.query(`UPDATE driver_applications SET ${column} = $2 WHERE id = $1 AND ${column}->>'hash' = $3 AND ${column}->>'status' = 'found'`, [id, JSON.stringify(next), hash]);
+    if (!done.rowCount) throw new ConflictException({ code: 'changed', message: 'The details changed while you were confirming. Run Verify again.' });
+    if (doc === 'nin') await this.pool.query(`UPDATE driver_applications SET nin_status = 'verified', nin_reason = $2 WHERE id = $1`, [id, `Confirmed by an administrator. ${current.reason ?? ''}`.trim()]);
+    return verificationState(next, hash);
   }
 
   /** What the verification windows start from: the driver's submitted details and the state of each document's check. Asks nobody. */
@@ -752,6 +785,9 @@ export class DriverApplicationsService {
     return this.guarded(id, 'licence', async () => {
       const none = compareLicence(base.driver, { hasRecord: false, name: null, birthdate: null, expiry: null }, null);
       if (had.status === 'verified') return { alreadyVerified: true, checkedAt: had.checkedAt, provider: null, endpoint: null, outcome: 'found', statusLabel: 'Already verified', httpStatus: null, reference: had.reference, note: had.reason, record: null, comparison: none, verification: had };
+      if (had.status === 'found') {
+        return { awaitingConfirmation: true, checkedAt: had.checkedAt, provider: null, endpoint: null, outcome: 'found', statusLabel: 'Found in the official record', httpStatus: had.held?.httpStatus ?? null, reference: had.reference, note: had.reason, record: had.held?.record ?? null, comparison: had.held?.comparison ?? none, verification: had };
+      }
       const v = await this.licence.inspect(number, base.driver.name);
       if (v.status === 'off') {
         return { checkedAt: v.checkedAt, provider: null, endpoint: null, outcome: 'off', statusLabel: 'The check is switched off (no provider is set)', reference: null, note: null, record: null, comparison: none, verification: had, technical: true };
@@ -768,7 +804,7 @@ export class DriverApplicationsService {
       const reference = 'reference' in lk ? (lk.reference ?? null) : null;
       let verification = had;
       if (verdict) {
-        verification = { status: verdict.status, reason: verdict.reason, checkedAt: new Date().toISOString(), reference };
+        verification = { status: verdict.status === 'verified' ? 'found' : 'failed', reason: verdict.reason, checkedAt: new Date().toISOString(), reference, held: { comparison, record: record && { firstName: record.firstName, lastName: record.lastName, birthdate: record.birthdate, expiryDate: record.expiryDate }, httpStatus: v.httpStatus } };
         await this.pool.query(`UPDATE driver_applications SET licence_verification = $2 WHERE id = $1`, [id, JSON.stringify({ ...verification, hash })]);
       }
       return {

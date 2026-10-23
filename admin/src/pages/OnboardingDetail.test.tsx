@@ -88,12 +88,12 @@ describe('the NIN and driver\'s licence Verify buttons', () => {
     expect(screen.queryByText(/Retry Verification/)).not.toBeInTheDocument();
   });
 
-  it('open a window first; its own Verify button asks once and shows the result next to what the driver submitted', async () => {
+  it('open a window first; its Verify button asks once and shows the record next to what the driver submitted; the administrator then confirms', async () => {
     show('own');
-    api.post.mockResolvedValue({
+    api.post.mockResolvedValueOnce({
       checkedAt: '2026-10-22T09:00:00Z', provider: 'x', outcome: 'found', statusLabel: 'Found in the official record', httpStatus: 200, reference: 'ref-1', note: null, photo: 'data:image/jpeg;base64,AAAA',
       comparison: [{ field: 'Full name', driver: 'Taye Taiwo', record: 'Taye Taiwo', result: 'match', note: null }],
-      verification: { status: 'verified', reason: 'Checked.', checkedAt: '2026-10-22T09:00:00Z', reference: 'ref-1' },
+      verification: { status: 'found', reason: 'Record found.', checkedAt: '2026-10-22T09:00:00Z', reference: 'ref-1' },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Verify NIN verification' }));
     const box = await screen.findByRole('heading', { name: 'NIN verification' });
@@ -103,12 +103,30 @@ describe('the NIN and driver\'s licence Verify buttons', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post.mock.calls[0][0]).toBe('/admin/driver-applications/a1/qoreid/run-nin');
-    expect(await within(dialog).findByText(/Verified\. Checked\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Record found\. Look at it next to what the driver submitted/)).toBeInTheDocument();
     expect(within(dialog).getByAltText('Photograph on the official record')).toBeInTheDocument();
     expect(within(dialog).getByText('Match')).toBeInTheDocument();
     expect(dialog.querySelector('table')).toBeNull(); // no table, so nothing scrolls sideways
-    expect(within(dialog).queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/qoreid/i);
+    // found is not verified yet: only the administrator's confirmation makes it so
+    expect(within(dialog).queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    api.post.mockResolvedValueOnce({ status: 'verified', reason: 'Record found.', checkedAt: null, reference: 'ref-1' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm verified' }));
+    expect(api.post.mock.calls[1][0]).toBe('/admin/driver-applications/a1/verification/nin/confirm');
+    expect(await within(dialog).findByText(/Confirmed\. This is now shown as Verified/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Confirm verified' })).not.toBeInTheDocument();
+  });
+
+  it('a record that was found earlier is labelled Review, and opening it shows what was kept and offers Confirm', async () => {
+    show('own', { status: 'found', reason: 'Record found.', checkedAt: '2026-10-22T09:00:00Z', reference: 'r1' });
+    api.post.mockResolvedValueOnce({ awaitingConfirmation: true, outcome: 'found', statusLabel: 'Found in the official record', checkedAt: null, provider: null, httpStatus: 200, reference: 'r1', note: null,
+      comparison: [{ field: 'NIN', driver: '91484350009', record: '91484350009', result: 'match', note: null }],
+      verification: { status: 'found', reason: 'Record found.', checkedAt: null, reference: 'r1' } });
+    const review = await screen.findByRole('button', { name: /Review NIN verification/ });
+    await userEvent.click(review);
+    const dialog = (await screen.findByRole('heading', { name: 'NIN verification' })).closest('.modal') as HTMLElement;
+    expect(await within(dialog).findByRole('button', { name: 'Confirm verified' })).toBeInTheDocument();
+    expect(screen.queryByText('✓ Verified')).not.toBeInTheDocument();
   });
 
   it('a technical failure says so, records nothing, and the window\'s Verify button is there to try again', async () => {
