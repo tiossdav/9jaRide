@@ -106,6 +106,7 @@ describe('the NIN and driver\'s licence Verify buttons', () => {
     expect(await within(dialog).findByText(/Verified\. The official record was found/)).toBeInTheDocument();
     expect(within(dialog).getByAltText('Photograph on the official record')).toBeInTheDocument();
     expect(within(dialog).getByText('Match')).toBeInTheDocument();
+    expect(dialog.querySelector('table')).toBeNull(); // no table, so nothing scrolls sideways
     expect(within(dialog).queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/qoreid/i);
   });
