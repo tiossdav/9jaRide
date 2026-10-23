@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsDefined, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested, IsBoolean, IsNumber,
@@ -231,6 +231,13 @@ export class AdminDriversController {
   @Roles('admin') @Post('driver-applications/:id/qoreid/run-nin') @HttpCode(200)
   qoreIdRunNin(@Param('id', ParseUUIDPipe) id: string) {
     return this.applications.qoreIdRunNin(id);
+  }
+
+  /** An administrator confirms a document's check after looking at the record the provider found. Only a found record can be confirmed. */
+  @Roles('admin') @Post('driver-applications/:id/verification/:doc/confirm') @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
+  confirmVerification(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Param('doc') doc: string) {
+    if (doc !== 'nin' && doc !== 'licence') throw new NotFoundException('unknown document');
+    return this.applications.confirmVerification(id, doc, me.id);
   }
 
   @Roles('admin') @Post('driver-applications/:id/accept-nin') @HttpCode(204)

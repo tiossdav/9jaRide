@@ -69,18 +69,29 @@ suite('Manual NIN and licence verification', () => {
 
     // the record says 1990-01-01 and the driver says 1990-05-15: the number is found so it is verified, with the difference flagged for the reviewer
     const first = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
-    expect(first.body).toMatchObject({ outcome: 'found', provider: 'stub', httpStatus: 200, verification: { status: 'verified' } });
+    expect(first.body).toMatchObject({ outcome: 'found', provider: 'stub', httpStatus: 200, verification: { status: 'found' } });
     const byField = Object.fromEntries(first.body.comparison.map((r: { field: string; result: string }) => [r.field, r.result]));
     expect(byField).toEqual({ 'Full name': 'match', 'Date of birth': 'mismatch', NIN: 'match' });
-    expect(await nin(id)).toMatchObject({ status: 'SUBMITTED', nin_status: 'verified' });
+    expect(await nin(id)).toMatchObject({ status: 'SUBMITTED', nin_status: 'pending' }); // a found record waits for an administrator to confirm it
     expect((await nin(id)).nin_reason).toContain('date of birth');
-    expect((await detail(id, admin.token)).verification.nin.status).toBe('verified');
+    expect((await detail(id, admin.token)).verification.nin.status).toBe('found');
 
     // the date of birth is corrected: the old result no longer counts, and the new check agrees on everything
     await h.pool.query(`UPDATE driver_applications SET date_of_birth = '1990-01-01' WHERE id = $1`, [id]);
     expect((await detail(id, admin.token)).verification.nin.status).toBe('not_verified');
     const second = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
-    expect(second.body).toMatchObject({ outcome: 'found', verification: { status: 'verified' } });
+    expect(second.body).toMatchObject({ outcome: 'found', verification: { status: 'found' } });
+    // looking again at a found record shows what was kept and asks nobody
+    const kept = await h.http().post(`/admin/driver-applications/${id}/qoreid/run-nin`).set(h.auth(admin.token)).expect(200);
+    expect(kept.body).toMatchObject({ awaitingConfirmation: true, provider: null, verification: { status: 'found' } });
+    expect(kept.body.comparison).toHaveLength(3);
+    expect((await detail(id, admin.token)).ninCheck).toMatchObject({ status: 'pending' });
+
+    // only an administrator confirms; nothing to confirm before a check; then it is verified
+    await h.http().post(`/admin/driver-applications/${id}/verification/nin/confirm`).set(h.auth(support.token)).expect(403);
+    await h.http().post(`/admin/driver-applications/${id}/verification/passport/confirm`).set(h.auth(admin.token)).expect(404);
+    const confirmed = await h.http().post(`/admin/driver-applications/${id}/verification/nin/confirm`).set(h.auth(admin.token)).expect(200);
+    expect(confirmed.body).toMatchObject({ status: 'verified' });
     const shown = await detail(id, admin.token);
     expect(shown.verification.nin.status).toBe('verified');
     expect(shown.ninCheck).toMatchObject({ status: 'verified' });
@@ -90,6 +101,7 @@ suite('Manual NIN and licence verification', () => {
     expect(again.body).toMatchObject({ alreadyVerified: true, verification: { status: 'verified' }, provider: null });
 
     // a different NIN needs a new check; the licence's state is untouched
+    await h.http().post(`/admin/driver-applications/${id}/verification/licence/confirm`).set(h.auth(admin.token)).expect(409); // not checked yet: nothing to confirm
     await h.http().post(`/admin/driver-applications/${id}/qoreid/run`).set(h.auth(admin.token)).expect(200);
     const licenceBefore = (await detail(id, admin.token)).verification.licence.status;
     await h.pool.query(`UPDATE driver_applications SET nin = '12345678901' WHERE id = $1`, [id]);
@@ -113,19 +125,20 @@ suite('Manual NIN and licence verification', () => {
     const { driver, id } = await submitted('Musa Bello');
     const admin = await h.staff('admin');
     const res = await h.http().post(`/admin/driver-applications/${id}/qoreid/run`).set(h.auth(admin.token)).expect(200);
-    expect(res.body).toMatchObject({ outcome: 'found', provider: 'stub', statusLabel: 'Found in the official record', record: { firstName: 'Musa', lastName: 'Bello', birthdate: '1990-01-01' }, verification: { status: 'verified' } });
+    expect(res.body).toMatchObject({ outcome: 'found', provider: 'stub', statusLabel: 'Found in the official record', record: { firstName: 'Musa', lastName: 'Bello', birthdate: '1990-01-01' }, verification: { status: 'found' } });
     const byField = Object.fromEntries(res.body.comparison.map((r: { field: string; result: string }) => [r.field, r.result]));
     expect(byField['Full name']).toBe('match');
     expect(byField['Date of birth']).toBe('mismatch'); // the driver says 1990-05-15, the record says 1990-01-01
     expect(await checksFor(driver.id)).toBe(1);
     expect((await nin(id)).status).toBe('SUBMITTED');
     const shown = await detail(id, admin.token);
-    expect(shown.verification).toMatchObject({ licence: { status: 'verified' }, nin: { status: 'not_verified' } });
-    // the date of birth and expiry are corrected: verified, and a repeat press asks nobody
+    expect(shown.verification).toMatchObject({ licence: { status: 'found' }, nin: { status: 'not_verified' } });
+    // the date of birth and expiry are corrected: found, then confirmed by the administrator, and a repeat press asks nobody
     await h.pool.query(`UPDATE driver_applications SET date_of_birth = '1990-01-01' WHERE id = $1`, [id]);
     await h.pool.query(`UPDATE application_documents SET expires_on = $2 WHERE application_id = $1 AND kind = 'drivers_licence'`, [id, res.body.record.expiryDate]); // the record's expiry date
     const ok = await h.http().post(`/admin/driver-applications/${id}/qoreid/run`).set(h.auth(admin.token)).expect(200);
-    expect(ok.body.verification.status).toBe('verified');
+    expect(ok.body.verification.status).toBe('found');
+    await h.http().post(`/admin/driver-applications/${id}/verification/licence/confirm`).set(h.auth(admin.token)).expect(200);
     const repeat = await h.http().post(`/admin/driver-applications/${id}/qoreid/run`).set(h.auth(admin.token)).expect(200);
     expect(repeat.body).toMatchObject({ alreadyVerified: true, provider: null });
     expect(await checksFor(driver.id)).toBe(1);
