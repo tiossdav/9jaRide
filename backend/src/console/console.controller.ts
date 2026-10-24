@@ -74,6 +74,9 @@ export class ConsoleController {
 
   @Get('dashboard') dashboard() { return this.console.dashboard(); }
   @Get('live') live() { return this.console.live(); }
+  /** Live trip GPS monitoring: every trip in progress with its driver's position, and one trip in full. */
+  @Get('live-trips') liveTrips() { return this.console.liveTrips(); }
+  @Get('live-trips/:id') liveTrip(@Param('id', ParseUUIDPipe) id: string) { return this.console.liveTrip(id); }
   @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
 
   @Get('trips')

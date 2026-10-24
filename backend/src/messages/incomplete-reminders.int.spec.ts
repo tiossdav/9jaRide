@@ -9,7 +9,9 @@ suite('reminders to drivers who have not sent their application', () => {
   let h: Awaited<ReturnType<typeof bootApp>>;
   beforeAll(async () => { h = await bootApp({ otpMode: 'live' }); }, 60_000);
   afterAll(async () => { await setDays(true, [1, 3, 7]); await h.close(); });
-  beforeEach(async () => { await setDays(true, [1, 3, 7]); h.texts.length = 0; h.emails.length = 0; Object.assign(h.channels, { sms: true, email: true, failSms: false, failEmail: false }); });
+  // The test database keeps every driver earlier runs signed up. A run handles the 200 longest-waiting, so move those out of the window first.
+  const clearBacklog = () => h.pool.query(`UPDATE users SET created_at = now() - interval '90 days' WHERE role = 'driver' AND created_at > now() - interval '60 days' AND NOT EXISTS (SELECT 1 FROM driver_applications a WHERE a.driver_id = users.id)`);
+  beforeEach(async () => { await clearBacklog(); await setDays(true, [1, 3, 7]); h.texts.length = 0; h.emails.length = 0; Object.assign(h.channels, { sms: true, email: true, failSms: false, failEmail: false }); });
 
   const setDays = async (enabled: boolean, afterDays: number[]) => {
     const admin = await h.staff('admin');

@@ -22,6 +22,7 @@ import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
 import DriverReminders from './pages/DriverReminders';
+import LiveTrips from './pages/LiveTrips';
 import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup } from './pages/Rules';
 import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
@@ -48,6 +49,7 @@ export default function App() {
       <Route element={signedIn() ? <Layout toggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} /> : <Navigate to="/login" replace />}>
         <Route index element={<Dashboard />} />
         <Route path="live" element={<Live />} />
+        <Route path="gps-monitoring" element={<LiveTrips />} />
         <Route path="safety" element={<Safety />} />
         <Route path="safety/:id" element={<SosDetail />} />
         <Route path="customers" element={<Customers />} />

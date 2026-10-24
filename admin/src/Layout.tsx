@@ -26,6 +26,7 @@ const NAV: { group: string; items: Item[] }[] = [
     group: 'Operations',
     items: [
       { label: 'Live operations', icon: 'map', to: '/live', roles: OPS },
+      { label: 'Live trip GPS', icon: 'pin', to: '/gps-monitoring', roles: OPS },
       { label: 'Safety Center', icon: 'shield', to: '/safety', roles: OPS },
       { label: 'Users', icon: 'users', roles: OPS, children: [{ label: 'Drivers', icon: 'steer', to: '/drivers' }, { label: 'Customers', icon: 'users', to: '/customers' }] },
       { label: 'Vehicles', icon: 'car', to: '/vehicles', roles: OPS },
@@ -67,6 +68,7 @@ const NAV: { group: string; items: Item[] }[] = [
 
 /** Breadcrumb trail for each page, like "Dashboard / Setup / Trip Fees". */
 const CRUMBS: [string, string[]][] = [
+  ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
   ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
   ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
