@@ -63,8 +63,8 @@ export class TermiiEmailSender implements EmailSender {
     const c = termiiEmailConfig(this.env, mail.role);
     if (!c) throw new Error('email is not set up for this kind of account');
     try {
-      await termiiCall(this.http, `${c.baseUrl}/api/templates/send-email`, {
-        api_key: c.apiKey, email: mail.to, subject: mail.subject, email_configuration_id: c.configurationId, template_id: c.templateId,
+      await termiiCall(this.http, `${c.emailBaseUrl ?? c.baseUrl}/api/templates/send-email`, {
+        api_key: c.emailApiKey ?? c.apiKey, email: mail.to, subject: mail.subject, email_configuration_id: c.configurationId, template_id: c.templateId,
         // `placeholder` is the variable the live Termii template is built on (it refused every email without it); `name` and `message` stay for a template that uses them
         variables: { name: mail.name, message: mail.message, placeholder: mail.message },
       }, c.timeoutMs);
