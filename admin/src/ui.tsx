@@ -256,14 +256,26 @@ export function Modal({ children, onClose }: { children: ReactNode; onClose: () 
   return <div className="scrim" onClick={onClose}><div className="modal" onClick={(e) => e.stopPropagation()}>{children}</div></div>;
 }
 
-export interface MapDot { lat: number; lng: number; color: string; label?: string }
+export interface MapDot {
+  lat: number; lng: number; color: string; label?: string;
+  /** Pressing the dot. */
+  onClick?: () => void;
+  /** The dot being looked at: drawn larger with a heavier ring. */
+  selected?: boolean;
+  /** A reading that cannot be trusted (old): drawn faded. */
+  faded?: boolean;
+  /** A place rather than a moving thing (a pickup or a destination): a small square ring. */
+  place?: boolean;
+}
+/** A path on the map, for example the way a trip has travelled. */
+export interface MapLine { points: [number, number][]; color: string; dashed?: boolean; weight?: number }
 
 /**
  * The live map. Mapbox's map pictures when VITE_MAPBOX_TOKEN is set (a public pk. token restricted to this portal's address), OpenStreetMap's
  * own otherwise so a build without a token still shows a map. It frames whatever it is given the first time dots appear (and shows all of
  * Nigeria until then), then leaves the camera alone so staff can pan and zoom while the dots move.
  */
-export function LiveMap({ dots, height = 340 }: { dots: MapDot[]; height?: number }) {
+export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -280,15 +292,28 @@ export function LiveMap({ dots, height = 340 }: { dots: MapDot[]; height?: numbe
   useEffect(() => {
     if (!map.current || !layer.current) return;
     layer.current.clearLayers();
+    lines.forEach((l) => { if (l.points.length > 1) L.polyline(l.points, { color: l.color, weight: l.weight ?? 4, opacity: 0.85, dashArray: l.dashed ? '6 8' : undefined }).addTo(layer.current!); });
     dots.forEach((d) => {
-      const m = L.circleMarker([d.lat, d.lng], { radius: 8, color: '#fff', weight: 2, fillColor: d.color, fillOpacity: 1 }).addTo(layer.current!);
+      const m = d.place
+        ? L.circleMarker([d.lat, d.lng], { radius: 6, color: d.color, weight: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(layer.current!)
+        : L.circleMarker([d.lat, d.lng], { radius: d.selected ? 11 : 8, color: d.selected ? '#111' : '#fff', weight: d.selected ? 3 : 2, fillColor: d.color, fillOpacity: d.faded ? 0.45 : 1 }).addTo(layer.current!);
       if (d.label) m.bindTooltip(d.label);
+      if (d.onClick) m.on('click', d.onClick);
     });
     if (dots.length && !fitted.current) {
+      map.current.invalidateSize();
       map.current.fitBounds(L.latLngBounds(dots.map((d) => [d.lat, d.lng] as [number, number])).pad(0.3), { maxZoom: 15 });
       fitted.current = true;
     }
-  }, [dots]);
+  }, [dots, lines]);
+  // asked to look at one place (a chosen trip): frame its points, once each time the choice changes
+  const focusKey = focus && focus.length ? focus.map((p) => p.join(',')).join(';') : '';
+  useEffect(() => {
+    if (!map.current || !focusKey) return;
+    map.current.invalidateSize();
+    map.current.fitBounds(L.latLngBounds(focus!).pad(0.25), { maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the points to frame are a different set
+  }, [focusKey]);
   return <div className="map" ref={el} style={{ height }} />;
 }
 

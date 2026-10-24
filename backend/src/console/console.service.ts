@@ -151,6 +151,99 @@ export class ConsoleService {
     };
   }
 
+  // ------------------------------------------------------------------ live trip GPS monitoring
+
+  /**
+   * How fresh a GPS reading is. A phone sends a reading every few seconds while it has signal, so: live up to 30 seconds old, delayed up to two minutes,
+   * stale after that, and none when no reading has come in for this trip at all. Staff are shown this beside every position so a dot is never trusted blindly.
+   */
+  static signalOf(ageSeconds: number | null): 'live' | 'delayed' | 'stale' | 'none' {
+    if (ageSeconds == null) return 'none';
+    return ageSeconds <= 30 ? 'live' : ageSeconds <= 120 ? 'delayed' : 'stale';
+  }
+
+  /** At most `max` points of a trail, always keeping the first and the last, so a long trip does not make a heavy answer. */
+  static thin<T>(points: T[], max: number): T[] {
+    if (points.length <= max) return points;
+    const step = (points.length - 1) / (max - 1);
+    return Array.from({ length: max }, (_, i) => points[Math.round(i * step)]);
+  }
+
+  /** The driver's readings for one trip since they accepted it, oldest first (the newest `limit` of them). */
+  private async trailOf(driverId: string, since: Date | null, limit: number) {
+    const rows = await this.q(
+      `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
+         FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= COALESCE($2::timestamptz, now() - interval '6 hours')
+        ORDER BY p.recorded_at DESC LIMIT $3`, [driverId, since, limit],
+    );
+    return rows.reverse().map((p) => ({ lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at as Date, accuracyM: p.accuracy_m == null ? null : Number(p.accuracy_m), speedKmh: p.speed_kmh == null ? null : Number(p.speed_kmh) }));
+  }
+
+  /** Where the driver is now: their newest reading of this trip, or (before any was stored) the live position the matching system holds. */
+  private async currentOf(driverId: string | null, trail: { lat: number; lng: number; at: Date; accuracyM: number | null; speedKmh: number | null }[]) {
+    const last = trail[trail.length - 1];
+    let now = last ? { lat: last.lat, lng: last.lng, at: last.at.toISOString(), speedKmh: last.speedKmh, accuracyM: last.accuracyM } : null;
+    if (!now && driverId) {
+      const s = await this.redis.hgetall(`driver:${driverId}:state`);
+      if (s.lat && s.lng && s.at) now = { lat: Number(s.lat), lng: Number(s.lng), at: new Date(Number(s.at)).toISOString(), speedKmh: null, accuracyM: null };
+    }
+    const ageSeconds = now ? Math.max(0, Math.round((Date.now() - new Date(now.at).getTime()) / 1000)) : null;
+    return { ...(now ?? { lat: null, lng: null, at: null, speedKmh: null, accuracyM: null }), ageSeconds, signal: ConsoleService.signalOf(ageSeconds) };
+  }
+
+  private liveTripRows(where: string, params: unknown[]) {
+    return this.q(
+      `SELECT r.id, r.short_code, r.status, r.category, r.driver_id, r.pickup_address, r.dropoff_address, r.created_at,
+              ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
+              rd.id AS rider_id, rd.full_name AS rider_name, rd.phone AS rider_phone, dr.full_name AS driver_name, dr.phone AS driver_phone,
+              v.make, v.colour, v.plate,
+              (SELECT min(h.created_at) FROM ride_status_history h WHERE h.ride_id = r.id AND h.to_status = 'DRIVER_ASSIGNED') AS assigned_at,
+              (SELECT min(h.created_at) FROM ride_status_history h WHERE h.ride_id = r.id AND h.to_status = 'IN_TRANSIT') AS started_at,
+              t.pickup_leg_m, t.trip_m
+         FROM rides r JOIN users rd ON rd.id = r.rider_id LEFT JOIN users dr ON dr.id = r.driver_id
+         LEFT JOIN vehicles v ON v.driver_id = r.driver_id AND v.active
+         LEFT JOIN ride_tracking t ON t.ride_id = r.id
+        WHERE ${where} ORDER BY r.created_at`, params,
+    );
+  }
+
+  private shapeLiveTrip(r: any, current: Awaited<ReturnType<ConsoleService['currentOf']>>, route: { lat: number; lng: number }[]) {
+    return {
+      id: r.id, code: r.short_code, status: r.status, category: r.category,
+      pickup: { lat: r.plat, lng: r.plng, address: r.pickup_address }, dropoff: { lat: r.dlat, lng: r.dlng, address: r.dropoff_address },
+      rider: { id: r.rider_id, name: r.rider_name, phone: r.rider_phone },
+      driver: r.driver_id ? { id: r.driver_id, name: r.driver_name, phone: r.driver_phone, vehicle: r.plate ? `${r.colour} ${r.make} ${displayPlate(r.plate)}` : null } : null,
+      acceptedAt: r.assigned_at, startedAt: r.started_at,
+      current, route,
+      // distance the phone has covered, from the checked readings (jumps and poor fixes are left out): the way to the pickup, and the trip itself
+      distanceM: { toPickup: Number(r.pickup_leg_m ?? 0), trip: Number(r.trip_m ?? 0) },
+    };
+  }
+
+  /** Every trip in progress: where its driver is, how fresh that is, and the way travelled so far (thinned), for the live map. */
+  async liveTrips() {
+    const rows = await this.liveTripRows(`r.status IN ${ACTIVE}`, []);
+    const trips = await Promise.all(rows.map(async (r) => {
+      const trail = r.driver_id ? await this.trailOf(r.driver_id, r.assigned_at, 400) : [];
+      const route = ConsoleService.thin(trail, 60).map((p) => ({ lat: p.lat, lng: p.lng }));
+      return this.shapeLiveTrip(r, await this.currentOf(r.driver_id, trail), route);
+    }));
+    const count = (s: string) => trips.filter((t) => t.current.signal === s).length;
+    return { at: new Date().toISOString(), trips, counts: { ongoing: trips.length, live: count('live'), delayed: count('delayed'), stale: count('stale'), none: count('none') } };
+  }
+
+  /** One trip in progress in full: both people, the addresses, the live reading, the whole route so far, and the distance covered. */
+  async liveTrip(id: string) {
+    const [r] = await this.liveTripRows('r.id = $1', [id]);
+    if (!r) throw new NotFoundException('trip not found');
+    const active = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT'].includes(r.status);
+    const trail = r.driver_id ? await this.trailOf(r.driver_id, r.assigned_at, 1500) : [];
+    const route = ConsoleService.thin(trail, 400).map((p) => ({ lat: p.lat, lng: p.lng, at: p.at, speedKmh: p.speedKmh, accuracyM: p.accuracyM }));
+    const current = await this.currentOf(r.driver_id, trail);
+    const history = await this.q(`SELECT to_status, reason, created_at FROM ride_status_history WHERE ride_id = $1 ORDER BY created_at, id`, [id]);
+    return { ...this.shapeLiveTrip(r, active ? current : { ...current, signal: 'none' as const }, route), ongoing: active, timeline: history.map((h) => ({ status: h.to_status, reason: h.reason, at: h.created_at })) };
+  }
+
   // ------------------------------------------------------------------ trips
 
   private statusFilter(status?: TripQuery['status']): string {
