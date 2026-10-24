@@ -24,6 +24,18 @@ describe('email through Termii', () => {
     });
   });
 
+  it('can send email through a second Termii account (its own key and address) while texts stay on the first', async () => {
+    const two = { ...full, TERMII_EMAIL_API_KEY: 'EMAILKEY', TERMII_EMAIL_BASE_URL: 'https://mail.example/' };
+    const mail = answer(200, '{"code":"ok"}');
+    await new TermiiEmailSender(two, mail).send({ to: 'a@b.co', subject: 's', name: 'n', message: 'm', role: 'rider' });
+    expect((mail.mock.calls[0] as unknown as [string])[0]).toBe('https://mail.example/api/templates/send-email');
+    expect(sentBody(mail)).toMatchObject({ api_key: 'EMAILKEY' });
+    const text = answer(200, '{"code":"ok"}');
+    await new TermiiSmsSender(two, text).send('+2348030000000', 'hi');
+    expect((text.mock.calls[0] as unknown as [string])[0]).toBe('https://t.example/api/sms/send');
+    expect(sentBody(text)).toMatchObject({ api_key: 'SECRETKEY' });
+  });
+
   it('uses a separate Termii template for a rider and a driver, falling back to the shared one', async () => {
     const split = { ...full, TERMII_EMAIL_TEMPLATE_ID: '', TERMII_EMAIL_TEMPLATE_ID_RIDER: 'tpl-r', TERMII_EMAIL_TEMPLATE_ID_DRIVER: 'tpl-d' };
     expect(termiiEmailConfig(split, 'rider')?.templateId).toBe('tpl-r');

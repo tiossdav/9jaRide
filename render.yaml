@@ -72,6 +72,8 @@ services:
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT  # the Firebase service-account JSON (push notifications); paste it in the dashboard, never in git
         sync: false
+      - key: MAPBOX_ACCESS_TOKEN       # place search, addresses and routes in the rider and driver apps; paste it in the dashboard, never in git
+        sync: false
 
   # The admin portal (static files)
   - type: web

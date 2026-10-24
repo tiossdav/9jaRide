@@ -15,6 +15,9 @@ export interface TermiiConfig {
   timeoutMs: number;
   /** The sending address made on the Termii dashboard (the one used for email codes and for welcome emails). Without it, email codes are off. */
   emailConfigurationId?: string;
+  /** A second Termii account for EMAIL only (its own key, and its own address if it has one). Left out, email goes through the same account as texts. */
+  emailApiKey?: string;
+  emailBaseUrl?: string;
 }
 
 /** Reads the settings from the environment. Returns null when the key is missing. */
@@ -28,6 +31,8 @@ export function termiiConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Termi
     channel: env.TERMII_CHANNEL?.trim() || 'generic',
     timeoutMs: Number(env.TERMII_TIMEOUT_MS ?? 8000),
     emailConfigurationId: env.TERMII_EMAIL_CONFIG_ID?.trim() || undefined,
+    emailApiKey: env.TERMII_EMAIL_API_KEY?.trim() || undefined,
+    emailBaseUrl: env.TERMII_EMAIL_BASE_URL?.trim().replace(/\/+$/, '') || undefined,
   };
 }
 
@@ -77,7 +82,7 @@ export class TermiiOtpSender implements OtpSender {
     if (channel === 'email') {
       if (!email || !this.config.emailConfigurationId) throw new TermiiError('refused', 'email codes are not set up (TERMII_EMAIL_CONFIG_ID)');
       path = '/api/email/otp/send';
-      body = { api_key: this.config.apiKey, email_address: email, code, email_configuration_id: this.config.emailConfigurationId };
+      body = { api_key: this.config.emailApiKey ?? this.config.apiKey, email_address: email, code, email_configuration_id: this.config.emailConfigurationId };
     } else {
       path = '/api/sms/send';
       body = {
@@ -86,7 +91,7 @@ export class TermiiOtpSender implements OtpSender {
       };
     }
     try {
-      const id = await this.once(path, body);
+      const id = await this.once(path, body, channel === 'email' ? this.config.emailBaseUrl : undefined);
       this.log.debug(`${channel} code accepted (message ${id ?? 'unknown'})`);
     } catch (e) {
       if (e instanceof TermiiError) this.log.error(`${channel} code not sent: ${e.message}`);
@@ -95,11 +100,11 @@ export class TermiiOtpSender implements OtpSender {
   }
 
   /** One call to Termii. Termii can answer 200 with an error in the body, so the body is read too. Returns Termii's message id. */
-  private async once(path: string, body: unknown): Promise<string | null> {
+  private async once(path: string, body: unknown, baseUrl?: string): Promise<string | null> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), this.config.timeoutMs);
     try {
-      const res = await this.http(this.config.baseUrl + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal });
+      const res = await this.http((baseUrl ?? this.config.baseUrl) + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal });
       const text = await res.text();
       if (!res.ok) throw classifyTermii(res.status, text);
       let json: any = null;
