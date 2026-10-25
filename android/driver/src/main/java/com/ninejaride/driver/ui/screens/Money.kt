@@ -156,44 +156,111 @@ private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.sta
 @Composable
 fun EarningsScreen(vm: DriverViewModel) {
     val gross = vm.trips.sumOf { it.receipt.total }
+    val last = vm.transactions.firstOrNull()
+    val money = com.ninejaride.core.ui.components.AmountPrivacy
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 36.dp)) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt("Earnings", 24f, 800)
-                Txt("Your wallet and earnings", 13f, 500, C.Muted)
-            }
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon24(Ic.Wallet, C.OnGreenMuted, 22.dp)
-                        Txt("Driver wallet", 13f, 500, C.OnGreenMuted)
-                    }
-                    Txt(naira(vm.walletKobo, vm.walletKobo % 100L != 0L), 38f, 800, Color.White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Btn("+ Fund wallet", { vm.push(Dest.FundWallet) }, Modifier.weight(1f), height = 44.dp, size = 14f, kind = BtnKind.Light)
-                        Btn("Transactions", { vm.push(Dest.Transactions) }, Modifier.weight(1f), height = 44.dp, size = 14f, kind = BtnKind.Light)
-                    }
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // who, help and the bell
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.ninejaride.core.ui.components.Avatar(vm.profile.name.take(1), 40.dp, 16f, photo = vm.photo)
+                Column(Modifier.weight(1f)) {
+                    Txt("Hi, " + vm.profile.name.substringBefore(' '), 15f, 800, maxLines = 1)
+                    Txt("Earnings and wallet", 11.5f, 500, C.Muted)
                 }
-                vm.vehicleSavings?.let { VehicleSavingsCard(vm, it) }
-                vm.debt?.takeIf { it.outstandingKobo > 0 || it.history.isNotEmpty() }?.let { DebtCard(it) }
+                com.ninejaride.core.ui.components.CircleIconButton(Ic.Headset, "Help", { vm.push(Dest.Help) }, 40.dp)
+                com.ninejaride.core.ui.components.BellButton(vm.unreadMessages > 0, { vm.push(Dest.Inbox) })
+            }
+
+            // the balance box: Available and the eye on the left, Fund wallet on the right, the amount whole below, then earned today, and the last movement
+            com.ninejaride.core.ui.components.BalanceCard(
+                label = "Available",
+                amount = naira(vm.walletKobo, true),
+                actionLabel = "Fund wallet",
+                onAction = { vm.push(Dest.FundWallet) },
+                metaLabel = "Earned today",
+                metaValue = naira(vm.earningsKobo),
+                facts = listOf(if (vm.tripsToday == 1) "1 trip" else "${vm.tripsToday} trips"),
+                strip = last?.let { t ->
+                    com.ninejaride.core.ui.components.BalanceStrip(t.title, (if (t.direction == TxDirection.In) "+" else "−") + naira(t.amount, true)) { vm.push(Dest.Transactions) }
+                },
+            )
+
+            // only what matters now
+            if (vm.walletKobo < 0) {
+                SmartNote(Ic.Warning, "Wallet owes ${money.shown(naira(-vm.walletKobo))}. Top up to go online.", "Top up", { vm.push(Dest.FundWallet) }, warn = true)
+            } else if (vm.walletKobo > 0) {
+                SmartNote(
+                    Ic.Clock,
+                    if (vm.walletKobo >= 500_000L) "${money.shown(naira(vm.walletKobo))} ready for payout." else "${money.shown(naira(vm.walletKobo))} so far. Payouts start at ${naira(500_000L)}.",
+                    "Payout", { vm.push(Dest.Payout) }, warn = false,
+                )
+            }
+
+            // quick actions
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(vertical = 12.dp, horizontal = 6.dp)) {
+                QuickTile(Ic.Bank, "Payout", Modifier.weight(1f)) { vm.push(Dest.Payout) }
+                QuickTile(Ic.Wallet, "Fund wallet", Modifier.weight(1f)) { vm.push(Dest.FundWallet) }
+                QuickTile(Ic.Calendar, "Daily", Modifier.weight(1f)) { vm.push(Dest.DailyEarnings) }
+                QuickTile(Ic.Gift, "Bonus", Modifier.weight(1f)) { vm.push(Dest.Bonus) }
+            }
+
+            // the four figures in one box; each one fits its tile whatever the amount
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt("EARNINGS OVERVIEW", 12f, 600, C.Muted, Modifier.weight(1f), letterSpacing = 1f)
-                    Box(Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(999.dp)).tap({ vm.dialog = Dialog.DateFilter }, "Filter by date").padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Txt(vm.filterLabel ?: "Filter", 12.5f, 600)
+                    Txt("Earnings overview", 14f, 800, modifier = Modifier.weight(1f))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(999.dp)).background(C.Raised).border(1.dp, C.Border, RoundedCornerShape(999.dp)).tap({ vm.dialog = Dialog.DateFilter }, "Filter by date").padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Txt(vm.filterLabel ?: "Filter", 12f, 700, maxLines = 1)
+                        Icon24(Ic.ArrowDownIos, C.Ink, 12.dp, 2.6f)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(naira(gross), "REVENUE MADE", Modifier.weight(1f))
-                    StatTile(naira(gross), "SUCCESSFUL", Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FigureTile("REVENUE", money.shown(naira(gross)), Modifier.weight(1f))
+                    FigureTile("TRIPS DONE", vm.trips.size.toString(), Modifier.weight(1f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(naira(vm.bonusKobo), "BONUS", Modifier.weight(1f))
-                    StatTile(naira(0), "PENDING", Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FigureTile("BONUS", money.shown(naira(vm.bonusKobo)), Modifier.weight(1f))
+                    FigureTile("PENDING", money.shown(naira(0)), Modifier.weight(1f))
                 }
-                MenuRow(Ic.Calendar, "Daily earnings", "Breakdown of successful trip settlements", { vm.push(Dest.DailyEarnings) })
-                MenuRow(Ic.Bank, "Payout", "Your payouts and next payout balance", { vm.push(Dest.Payout) })
             }
+
+            vm.vehicleSavings?.let { VehicleSavingsCard(vm, it) }
+            vm.debt?.takeIf { it.outstandingKobo > 0 || it.history.isNotEmpty() }?.let { DebtCard(it) }
+            MenuRow(Ic.Calendar, "Daily earnings", "Breakdown of settled trips", { vm.push(Dest.DailyEarnings) })
+            MenuRow(Ic.Bank, "Payout history", "Your payouts and the next one", { vm.push(Dest.Payout) })
         }
+    }
+}
+
+/** A short line that matters now, with the one action that answers it. */
+@Composable
+private fun SmartNote(icon: List<String>, text: String, action: String, onAction: () -> Unit, warn: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (warn) C.OrangeTint else C.Surface).border(1.dp, if (warn) C.Orange.copy(alpha = 0.4f) else C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(if (warn) C.OrangeTint else C.GreenTint), contentAlignment = Alignment.Center) { Icon24(icon, if (warn) C.Orange else C.GreenAccent, 15.dp, 2.2f) }
+        Txt(text, 12f, 600, modifier = Modifier.weight(1f))
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (warn) C.Orange else C.Green).tap(onAction, action).padding(horizontal = 11.dp, vertical = 7.dp)) { Txt(action, 12f, 700, Color.White, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun QuickTile(icon: List<String>, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).tap(onClick, label), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(icon, C.GreenAccent, 23.dp) }
+        Txt(label, 11.5f, 700, maxLines = 1)
+    }
+}
+
+/** One of the four figures: its label, and the amount at its largest that still fits the tile without being shortened. */
+@Composable
+private fun FigureTile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(C.Raised).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt(label, 10f, 700, C.Muted, letterSpacing = 0.6f)
+        com.ninejaride.core.ui.components.AmountText(value, maxSize = 16f, minSize = 10f, modifier = Modifier.fillMaxWidth())
     }
 }
 

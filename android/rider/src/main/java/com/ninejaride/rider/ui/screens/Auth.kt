@@ -236,27 +236,17 @@ fun NoticeSheet(vm: RiderViewModel) {
     }
 }
 
+/**
+ * There is no page of our own for location any more: Android asks by itself (right after sign-in) and the app goes straight on with the answer. If location is
+ * off or refused, a small sheet says so (see LocationGuard), and only then.
+ */
 @Composable
 fun LocationPermissionScreen(vm: RiderViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.locationDone() }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Gap(40.dp)
-            Box(Modifier.size(88.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Pin, C.GreenAccent, 40.dp) }
-            Txt("Allow location", 24f, 800, align = TextAlign.Center)
-            Txt("We use your location to set your pickup point and show nearby drivers. You can also type or pin any address instead.", 14f, 500, C.Muted, align = TextAlign.Center)
-            Gap(8.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                listOf("Set your pickup point automatically", "See your driver arrive in real time", "Share your trip with people you trust").forEach {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Check, C.GreenAccent, 16.dp, 2.4f) }
-                        Txt(it, 14.5f, 600)
-                    }
-                }
-            }
-        }
-        Btn("Allow while using the app", { launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }, Modifier.fillMaxWidth())
-        Gap(8.dp)
-        Btn("Not now", vm::locationDone, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (com.ninejaride.core.ui.components.locationAllowed(ctx)) vm.locationDone()
+        else launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
+    Box(Modifier.fillMaxSize().background(C.Bg))
 }

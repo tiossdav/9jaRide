@@ -1165,7 +1165,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         online = on
         if (on && demo) scheduleOffer(6)
         if (on && !demo) startRealRideLoop()
-        if (!on) { pollJob?.cancel() }
+        if (!on) { pollJob?.cancel(); rideEventsJob?.cancel() }
         if (on) maybeShowBatteryTips()
     }
 
@@ -1321,6 +1321,30 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun say(title: String, text: String) { toastWarn = true; toast = title to text }
 
+    private var rideEventsJob: Job? = null
+
+    /**
+     * One look at the ride in progress. While the driver is on the way, waiting for the rider, or on the trip, it sees whether the ride is still on, and whether the
+     * rider changed the drop-off (the screens, route and fare follow it, and a notice tells the driver). The first look only learns where things stand.
+     */
+    private suspend fun watchRide() {
+        when (phase) {
+            Phase.None -> {} // offers arrive from the background service
+            Phase.ToPickup, Phase.Waiting -> {
+                val r = api.activeRide()
+                if (r == null) {
+                    // The rider cancelled (or the ride ended some other way): nothing left to do here.
+                    rideJob?.cancel(); clearRide(); realRideId = null; phase = Phase.None
+                    say("Ride cancelled", "The rider cancelled this ride.")
+                } else {
+                    destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r)
+                }
+            }
+            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r) }
+            else -> {}
+        }
+    }
+
     /** While online: pick up a ride already in progress, then keep asking the server for offers and watching the ride. */
     private fun startRealRideLoop() {
         if (demo) return
@@ -1329,20 +1353,18 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { api.activeRide() }.getOrNull()?.let { restoreRide(it) }
             while (true) {
                 try {
-                    when (phase) {
-                        Phase.None -> {} // offers arrive from the background service
-                        Phase.ToPickup, Phase.Waiting -> if (api.activeRide() == null) {
-                            // The rider cancelled (or the ride ended some other way): nothing left to do here.
-                            rideJob?.cancel(); clearRide(); realRideId = null; phase = Phase.None
-                            say("Ride cancelled", "The rider cancelled this ride.")
-                        }
-                        Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r) }
-                        else -> {}
-                    }
+                    watchRide()
                 } catch (e: ApiException) {
                     if (e.status == 401 || e.status == 403) return@launch // signed out or suspended: stop asking
                 }
-                delay(if (phase == Phase.None) 30_000 else 6_000) // only a ride in progress needs watching, and not every few seconds
+                delay(if (phase == Phase.None) 30_000 else 4_000) // only a ride in progress needs watching
+            }
+        }
+        // A push that says the rider changed the drop-off looks at the ride at once, instead of waiting for the next turn of the loop above.
+        rideEventsJob?.cancel()
+        rideEventsJob = viewModelScope.launch {
+            com.ninejaride.driver.alert.RideEvents.refresh.collect {
+                try { if (phase != Phase.None) watchRide() } catch (e: ApiException) { /* the loop above deals with a signed-out phone */ }
             }
         }
     }

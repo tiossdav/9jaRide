@@ -41,10 +41,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ninejaride.driver.state.Dest
+import com.ninejaride.driver.state.Check
 import com.ninejaride.driver.state.Dialog
 import com.ninejaride.driver.state.DriverViewModel
 import com.ninejaride.core.format.naira
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.ninejaride.core.data.MapPoint
 import com.ninejaride.core.ui.components.Avatar
 import com.ninejaride.core.ui.components.MapMarker
@@ -76,7 +79,7 @@ fun HomeScreen(vm: DriverViewModel) {
     LaunchedEffect(Unit) { vm.startDeviceLocation() }
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
     // Tall phones get the design's 150dp map; shorter ones a smaller map so the SOS card stays above the tab bar.
-    val mapHeight = (maxHeight - 530.dp).coerceIn(96.dp, 170.dp)
+    val mapHeight = (maxHeight - 530.dp + 5.dp).coerceIn(101.dp, 175.dp)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -87,7 +90,7 @@ fun HomeScreen(vm: DriverViewModel) {
                 Txt("Hello", 12f, 500, C.Muted)
                 Txt(vm.profile.name.substringBefore(' '), 17f, 800)
             }
-            CircleIconButton(Ic.Mail, "Notifications", { vm.push(Dest.Inbox) })
+            com.ninejaride.core.ui.components.BellButton(vm.unreadMessages > 0, { vm.push(Dest.Inbox) })
         }
 
         EarningsCard(vm)
@@ -110,6 +113,8 @@ fun HomeScreen(vm: DriverViewModel) {
         }
 
         StatusCard(vm)
+        WalletGlance(vm)
+        LastTripCard(vm)
         SosCard(vm)
     }
     }
@@ -117,21 +122,67 @@ fun HomeScreen(vm: DriverViewModel) {
 
 @Composable
 private fun EarningsCard(vm: DriverViewModel) {
+    val privacy = com.ninejaride.core.ui.components.AmountPrivacy
     Column(
         Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt("Earnings", 13f, 500, C.OnGreenMuted, Modifier.weight(1f))
-            Chip("Today ▾", Color.White, Color.White.copy(alpha = 0.16f))
+            Txt("Earnings", 13f, 500, C.OnGreenMuted)
+            com.ninejaride.core.ui.components.EyeButton(C.OnGreenMuted)
+            Box(Modifier.weight(1f))
+            // the arrow is the Ionicons down arrow, on one line with the word
+            Row(Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Txt("Today", 12f, 700, Color.White)
+                Icon24(Ic.ArrowDownIos, Color.White, 11.dp, 2.6f)
+            }
         }
-        Txt(naira(vm.earningsKobo), 26f, 800, Color.White)
-        if (vm.vehicleSharedToday > 0) Txt("After ${naira(vm.vehicleSharedToday)} for your vehicle", 12f, 500, C.OnGreenMuted)
+        com.ninejaride.core.ui.components.AmountText(privacy.shown(naira(vm.earningsKobo)), maxSize = 26f, minSize = 14f, color = Color.White, modifier = Modifier.fillMaxWidth())
+        if (vm.vehicleSharedToday > 0) Txt("After ${privacy.shown(naira(vm.vehicleSharedToday))} for your vehicle", 12f, 500, C.OnGreenMuted)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("${vm.tripsToday}", "Trips", Modifier.weight(1f))
             Stat("%.1f".format(vm.hoursToday), "Hours", Modifier.weight(1f))
             Stat("%.2f".format(vm.kmToday), "Km", Modifier.weight(1f))
         }
+    }
+}
+
+/** The wallet at a glance, with the way to fund it. The amount is whole and fits; it hides with the eye like every other. */
+@Composable
+private fun WalletGlance(vm: DriverViewModel) {
+    Row(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Wallet, C.GreenAccent, 17.dp, 1.9f) }
+        Column(Modifier.weight(1f)) {
+            Txt("Wallet", 11.5f, 600, C.Muted)
+            com.ninejaride.core.ui.components.AmountText(com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(vm.walletKobo, true)), maxSize = 16f, minSize = 12f, modifier = Modifier.fillMaxWidth())
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(999.dp)).border(1.5.dp, C.Green, RoundedCornerShape(999.dp)).tap({ vm.push(Dest.FundWallet) }, "Fund wallet").padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon24(Ic.Plus, C.Green, 14.dp, 2.7f)
+            Txt("Fund wallet", 12.5f, 700, C.Green, maxLines = 1)
+        }
+    }
+}
+
+/** The last trip done: where, when, and what it paid. Left out until there is one. */
+@Composable
+private fun LastTripCard(vm: DriverViewModel) {
+    val t = vm.trips.firstOrNull() ?: return
+    Row(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(C.Raised), contentAlignment = Alignment.Center) { Icon24(Ic.Car, C.Ink, 17.dp, 1.9f) }
+        Column(Modifier.weight(1f)) {
+            Txt("Last trip · ${t.pickup.substringBefore(',')} to ${t.dropoff.substringBefore(',')}", 13f, 700, maxLines = 1)
+            Txt("${t.code} · ${t.whenText}", 11.5f, 500, C.Muted, maxLines = 1)
+        }
+        Txt(com.ninejaride.core.ui.components.AmountPrivacy.shown("+" + naira(t.receipt.total)), 13.5f, 800, C.GreenAccent, maxLines = 1)
     }
 }
 
@@ -252,32 +303,110 @@ fun GoOnlineChecksScreen(vm: DriverViewModel) {
         lifecycle.addObserver(watcher)
         onDispose { lifecycle.removeObserver(watcher) }
     }
-    val checks = vm.goOnlineChecks
+    val ctx = LocalContext.current
+    // location is read, never asked about here: it is one more check, passed when it is on
+    val locationOn = com.ninejaride.core.ui.components.locationAllowed(ctx) && com.ninejaride.core.ui.components.locationSwitchedOn(ctx)
+    val checks = vm.goOnlineChecks + if (vm.demo) emptyList() else listOf(
+        if (locationOn) Check(true, "Location is on", "Checked for you") else Check(false, "Location is off", "Turn it on so trips near you can find you.", "Turn on", fix = "location"),
+    )
+    val required = checks.filter { !it.soft }
+    val todo = required.filter { !it.ok }
+    val passed = required.filter { it.ok }
+    val extras = checks.filter { it.soft && !it.ok }
+    var showPassed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val ready = todo.isEmpty()
+    val fix: (String?) -> Unit = { f ->
+        when {
+            f == "location" && com.ninejaride.core.ui.components.locationAllowed(ctx) ->
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            f == "location" ->
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            f != null -> vm.openAlertSetting(f)
+            else -> vm.push(Dest.FundWallet)
+        }
+    }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
-        ScreenHeader("Before you go online", "Complete these to start receiving trips", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            checks.forEach { c ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(38.dp).clip(CircleShape).background(if (c.ok) C.GreenAccent else C.Red), contentAlignment = Alignment.Center) {
-                        Icon24(if (c.ok) Ic.Check else Ic.Close, Color.White, 20.dp, 2.4f)
+        ScreenHeader("Before you go online", "Quick checks so trips reach you", vm::pop)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // how far along: a ring, and in words what is left
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B4A0B), Color(0xFF137A1C)))).padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val w = 6.dp.toPx()
+                        val inset = w / 2
+                        val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                        drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, topLeft = Offset(inset, inset), size = arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                        if (required.isNotEmpty()) drawArc(Color.White, -90f, 360f * passed.size / required.size, false, topLeft = Offset(inset, inset), size = arc,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Txt(c.title, 14.5f, 700)
-                        Txt(c.detail, 12.5f, 500, C.Muted)
+                    Txt("${passed.size}/${required.size}", 15f, 800, Color.White)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt(if (ready) "You are ready to go online" else if (todo.size == 1) "One step left" else "${todo.size} steps left", 16f, 800, Color.White)
+                    Txt(if (ready) "All set. Trips can find you." else todo.first().title, 12.5f, 500, C.OnGreenMuted, maxLines = 2)
+                }
+            }
+
+            // what is done, folded into one line; tap to see it
+            if (passed.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp))) {
+                    Row(Modifier.fillMaxWidth().tap({ showPassed = !showPassed }, if (showPassed) "Hide passed checks" else "Show passed checks").padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(C.GreenAccent), contentAlignment = Alignment.Center) { Icon24(Ic.Check, Color.White, 18.dp, 2.6f) }
+                        Column(Modifier.weight(1f)) {
+                            Txt(if (passed.size == 1) "1 check passed" else "${passed.size} checks passed", 14f, 700)
+                            Txt(passed.joinToString(" · ") { it.title.removeSuffix(" is clear").removeSuffix(" is on").removeSuffix(" added").removeSuffix(" active") }, 12f, 500, C.Muted, maxLines = 1)
+                        }
+                        Icon24(if (showPassed) Ic.ArrowUpIos else Ic.ArrowDownIos, C.Muted, 16.dp, 2.6f)
                     }
-                    if (c.action != null) {
-                        Btn(c.action, { if (c.fix != null) vm.openAlertSetting(c.fix) else vm.push(Dest.FundWallet) }, Modifier.width(84.dp), height = 38.dp, size = 13.5f)
+                    if (showPassed) passed.forEach { c ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon24(Ic.Check, C.GreenAccent, 16.dp, 2.6f)
+                            Txt(c.title, 13f, 700, modifier = Modifier.weight(1f), maxLines = 1)
+                            Txt(c.detail, 12f, 500, C.Muted, maxLines = 1)
+                        }
                     }
                 }
             }
+
+            if (todo.isNotEmpty()) {
+                Txt("TO DO BEFORE YOU GO ONLINE", 11f, 700, C.Muted, letterSpacing = 1f)
+                todo.forEach { c -> CheckRow(c, soft = false) { fix(c.fix) } }
+            }
+            if (extras.isNotEmpty()) {
+                Txt("WORTH DOING (DOES NOT BLOCK YOU)", 11f, 700, C.Muted, letterSpacing = 1f)
+                extras.forEach { c -> CheckRow(c, soft = true) { fix(c.fix) } }
+            }
         }
-        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn("Go online", { vm.pop(); vm.dialog = Dialog.GoOnline }, Modifier.fillMaxWidth(), enabled = checks.filter { !it.soft }.all { it.ok })
-            Txt("Your wallet goes below zero when 9jaRide Pro service charges on cash trips are taken.", 12.5f, 500, C.Muted, align = TextAlign.Center)
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn(
+                if (ready) "Go online" else if (todo.size == 1) "Finish 1 step to go online" else "Finish ${todo.size} steps to go online",
+                { vm.pop(); vm.dialog = Dialog.GoOnline }, Modifier.fillMaxWidth(), enabled = ready,
+            )
+            Txt("Cash-trip service charges can take your wallet below zero.", 12f, 500, C.Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** One thing still to do: its words, and the one button that does it. */
+@Composable
+private fun CheckRow(c: Check, soft: Boolean, onAction: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(if (soft) C.OrangeTint else C.Red), contentAlignment = Alignment.Center) {
+            if (soft) Icon24(Ic.Bell, C.Orange, 19.dp) else Icon24(Ic.Warning, Color.White, 18.dp, 2.4f)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Txt(c.title, 14.5f, 700)
+            Txt(c.detail, 12.5f, 500, C.Muted)
+        }
+        if (c.action != null) {
+            if (soft) Btn(c.action, onAction, Modifier.width(84.dp), kind = BtnKind.Outline, height = 38.dp, size = 13.5f)
+            else Btn(c.action, onAction, Modifier.width(88.dp), height = 38.dp, size = 13.5f)
         }
     }
 }
@@ -346,7 +475,7 @@ private fun LocationDeniedSheet(vm: DriverViewModel) {
 /** Shown once, the first time the driver goes online. Android phones close background apps; these steps stop that. */
 /** The trip audio notice, in plain words, with a clear Agree and a Not now. Agreeing is a step on its own; nothing is recorded because of a tap anywhere else. */
 @Composable
-private fun RecordingPolicySheet(vm: DriverViewModel) {
+fun RecordingPolicySheet(vm: DriverViewModel) {
     val policy = vm.recordingPolicy
     SheetOverlay(onDismiss = { vm.dialog = null }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

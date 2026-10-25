@@ -50,11 +50,12 @@ import com.ninejaride.rider.ui.screens.TripDetailsScreen
 import com.ninejaride.rider.ui.screens.TripsTab
 import com.ninejaride.rider.ui.screens.WalletHoldScreen
 import com.ninejaride.rider.ui.screens.WalletScreen
+import com.ninejaride.rider.ui.screens.WalletTab
 import com.ninejaride.rider.ui.screens.WelcomeScreen
 import com.ninejaride.rider.ui.screens.WhereToScreen
 import com.ninejaride.rider.ui.screens.rideIsLive
 
-private val NAV = listOf(NavItem("Home", Ic.Home), NavItem("Trips", Ic.Route), NavItem("Account", Ic.User))
+private val NAV = listOf(NavItem("Home", Ic.Home), NavItem("Trips", Ic.Route2), NavItem("Wallet", Ic.Wallet), NavItem("Account", Ic.User))
 
 @Composable
 fun App(vm: RiderViewModel = viewModel()) {
@@ -102,15 +103,20 @@ fun App(vm: RiderViewModel = viewModel()) {
             Dest.SignIn -> SignInScreen(vm)
             Dest.Otp -> OtpScreen(vm)
             Dest.LocationPermission -> LocationPermissionScreen(vm)
-            Dest.Main -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (vm.tab) {
-                        0 -> HomeTab(vm)
-                        1 -> TripsTab(vm)
-                        else -> AccountTab(vm)
+            Dest.Main -> Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (vm.tab) {
+                            0 -> HomeTab(vm)
+                            1 -> TripsTab(vm)
+                            2 -> WalletTab(vm)
+                            else -> AccountTab(vm)
+                        }
                     }
+                    NavBar(NAV, vm.tab) { vm.tab = it }
                 }
-                NavBar(NAV, vm.tab) { vm.tab = it }
+                // only when location is off or refused; nothing at all while it is on
+                if (!live) com.ninejaride.core.ui.components.LocationGuard("Turn it on so we can set your pickup point and show drivers near you.")
             }
             Dest.WhereTo -> WhereToScreen(vm)
             Dest.SetOnMap -> SetOnMapScreen(vm)

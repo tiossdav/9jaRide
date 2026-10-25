@@ -238,6 +238,17 @@ fun WaitingScreen(vm: DriverViewModel) {
                 Txt("Waiting for ${o.rider.name}", 22f, 800)
                 Txt("Pickup point · ${o.pickup.substringBefore(',')}, ${o.pickup.split(',').getOrElse(1) { "" }.trim()}", 13f, 500, C.Muted)
             }
+            // where the rider is going, here too, so a change made while the driver waits is seen without starting the trip
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon24(Ic.Pin, C.Orange, 20.dp)
+                Column(Modifier.weight(1f)) {
+                    Txt("Drop-off", 11f, 600, C.Muted)
+                    Txt(o.dropoff, 13.5f, 700, maxLines = 2)
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -252,6 +263,7 @@ fun WaitingScreen(vm: DriverViewModel) {
             ContactRow(vm, noShow = true)
             Btn("Start trip", { vm.confirm("Start the trip?", "Only start once the rider is in the car.", "Yes, start trip", false, vm::startTrip) }, Modifier.fillMaxWidth())
         }
+        if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
     }
 }
 
