@@ -54,6 +54,14 @@ object Ic {
     val Send = listOf("M4 4l17 8-17 8 3-8z", "M7 12h8")
     /** Tabler "route-alt-right": two start points merging into one road. Used for the Trips tab. */
     val Route = listOf("M16 3h5v5", "M8 3h-5v5", "M21 3l-7.536 7.536a5 5 0 0 0 -1.464 3.534v6.93", "M6 6.01v-.01", "M8 8.02v-.01", "M10 10v.01")
+    /** Tabler "route-2" (react-icons TbRoute2): a start, an end and the road between them. The Trips tab of both apps. */
+    val Route2 = listOf("M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0", "M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4z", "M14 5a2 2 0 0 0 -2 2v10a2 2 0 0 1 -2 2")
+    val Eye = listOf("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
+    val EyeOff = listOf("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0", "M4 4l16 16")
+    val ShieldCheck = listOf("M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z", "M8.5 12l2.5 2.5L15.5 10")
+    /** The iOS-style arrows of Ionicons (IoIosArrowDown, IoIosArrowUp): thick, round, for drop-downs and fold-outs. Draw them with a stroke near 2.6. */
+    val ArrowDownIos = listOf("M6 9l6 6 6-6")
+    val ArrowUpIos = listOf("M6 15l6-6 6 6")
 }
 
 /** Draws a design icon. [size] is the box in dp; the paths live in a 24x24 space. */

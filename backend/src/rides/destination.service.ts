@@ -131,8 +131,8 @@ export class DestinationService {
     if (!outcome.changed) return { changed: false, change: (await this.list(rideId))[0] ?? null };
     void this.push?.toUser(outcome.driverId, {
       type: 'destination', title: 'Destination changed',
-      body: `Your rider changed the drop-off${outcome.address ? ` to ${outcome.address}` : ''}. Open 9jaRide for the new route.`, data: { rideId },
-    });
+      body: `Your rider changed the drop-off${outcome.address ? ` to ${outcome.address}` : ''}. Open 9jaRide for the new route.`, data: { rideId, address: outcome.address ?? '' },
+    }, 'driver');
     return { changed: true, change: (await this.list(rideId)).find((c) => c.id === outcome.id) ?? null };
   }
 }

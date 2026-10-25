@@ -67,7 +67,7 @@ fun AccountTab(vm: RiderViewModel) {
             Gap(10.dp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MenuRow(Ic.User, "Personal details", null, { vm.push(Dest.PersonalDetails) })
-                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { naira(it.availableKobo) + " available" }, { vm.refreshWallet(); vm.push(Dest.Wallet) })
+                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) + " available" }, { vm.refreshWallet(); vm.push(Dest.Wallet) })
                 MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else null, { vm.push(Dest.Inbox) })
                 MenuRow(Ic.Gift, "Refer a friend", null, { vm.push(Dest.Refer) })
             }
@@ -121,31 +121,58 @@ fun PersonalDetailsScreen(vm: RiderViewModel) {
     }
 }
 
+/** The wallet as a screen of its own, opened from the Wallet tile on Home or from "Transactions". */
 @Composable
 fun WalletScreen(vm: RiderViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Wallet", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(20.dp)) {
-                Txt("Available balance", 12.5f, 600, C.OnGreenMuted)
-                Txt(naira(vm.wallet?.availableKobo ?: 0), 32f, 800, Color.White)
-                val held = (vm.wallet?.balanceKobo ?: 0) - (vm.wallet?.availableKobo ?: 0)
-                if (held > 0) Txt("${naira(held)} held for rides in progress", 12f, 500, C.OnGreenMuted)
-            }
-            Btn("Top up", { vm.push(Dest.TopUp) }, Modifier.fillMaxWidth())
-            Txt("ACTIVITY", 11f, 500, C.Muted, letterSpacing = 1f)
-            if (vm.walletTx.isEmpty()) EmptyState(Ic.Wallet, "No activity yet", "Top-ups and ride payments will show here.")
-            vm.walletTx.forEach { t ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (t.amountKobo >= 0) C.GreenTint else C.RedCard), contentAlignment = Alignment.Center) {
-                        Icon24(if (t.amountKobo >= 0) Ic.ArrowDown else Ic.ArrowUp, if (t.amountKobo >= 0) C.GreenAccent else C.RedText, 20.dp)
-                    }
-                    Column(Modifier.weight(1f)) { Txt(t.memo?.ifBlank { null } ?: t.kind.replace('_', ' ').replaceFirstChar { it.uppercase() }, 14f, 700, maxLines = 1); Txt(whenText(t.at), 12f, 500, C.Muted) }
-                    Txt(nairaSigned(t.amountKobo), 14f, 800, if (t.amountKobo >= 0) C.GreenAccent else C.Ink)
-                }
-            }
-            Gap(10.dp)
+        WalletBody(vm, Modifier.weight(1f))
+    }
+}
+
+/** The wallet as a tab: the same balance box and activity, with the tab bar under it. */
+@Composable
+fun WalletTab(vm: RiderViewModel) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshWallet() }
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt("Wallet", 20f, 800)
+            Txt("Pay for trips without cash", 12f, 500, C.Muted)
         }
+        WalletBody(vm, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
+    val held = (vm.wallet?.balanceKobo ?: 0) - (vm.wallet?.availableKobo ?: 0)
+    val last = vm.walletTx.firstOrNull()
+    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        com.ninejaride.core.ui.components.BalanceCard(
+            label = "Available",
+            amount = naira(vm.wallet?.availableKobo ?: 0, true),
+            actionLabel = "Add money",
+            onAction = { vm.push(Dest.TopUp) },
+            metaLabel = if (held > 0) "Held for rides" else null,
+            metaValue = if (held > 0) naira(held) else null,
+            strip = last?.let { t ->
+                com.ninejaride.core.ui.components.BalanceStrip(
+                    t.memo?.ifBlank { null } ?: t.kind.replace('_', ' ').replaceFirstChar { it.uppercase() }, nairaSigned(t.amountKobo),
+                ) { vm.push(Dest.Wallet) }
+            },
+        )
+        Txt("ACTIVITY", 11f, 500, C.Muted, letterSpacing = 1f)
+        if (vm.walletTx.isEmpty()) EmptyState(Ic.Wallet, "No activity yet", "Top-ups and ride payments will show here.")
+        vm.walletTx.forEach { t ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(if (t.amountKobo >= 0) C.GreenTint else C.RedCard), contentAlignment = Alignment.Center) {
+                    Icon24(if (t.amountKobo >= 0) Ic.ArrowDown else Ic.ArrowUp, if (t.amountKobo >= 0) C.GreenAccent else C.RedText, 20.dp)
+                }
+                Column(Modifier.weight(1f)) { Txt(t.memo?.ifBlank { null } ?: t.kind.replace('_', ' ').replaceFirstChar { it.uppercase() }, 14f, 700, maxLines = 1); Txt(whenText(t.at), 12f, 500, C.Muted) }
+                Txt(com.ninejaride.core.ui.components.AmountPrivacy.shown(nairaSigned(t.amountKobo)), 14f, 800, if (t.amountKobo >= 0) C.GreenAccent else C.Ink)
+            }
+        }
+        Gap(10.dp)
     }
 }
 

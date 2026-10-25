@@ -87,7 +87,7 @@ object BookingAlert {
         val acceptNow = PendingIntent.getActivity(app, 2, IncomingBookingActivity.intent(app, rideId, riderName, pickup, seconds, auto = "accept"), flags)
         val declineNow = PendingIntent.getActivity(app, 3, IncomingBookingActivity.intent(app, rideId, riderName, pickup, seconds, auto = "decline"), flags)
         val note = NotificationCompat.Builder(app, if (ALARM_ON) CHANNEL else QUIET_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_directions)
+            .setSmallIcon(com.ninejaride.core.R.drawable.ic_stat_9)
             .setContentTitle("New booking")
             .setContentText("$riderName is waiting at $pickup")
             .setPriority(NotificationCompat.PRIORITY_MAX)

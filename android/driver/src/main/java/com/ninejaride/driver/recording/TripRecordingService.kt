@@ -92,7 +92,7 @@ class TripRecordingService : Service() {
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val note: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.ninejaride.core.R.drawable.ic_stat_9)
             .setContentTitle("Trip audio is being recorded")
             .setContentText("For safety. It stops when the trip ends.")
             .setOngoing(true)

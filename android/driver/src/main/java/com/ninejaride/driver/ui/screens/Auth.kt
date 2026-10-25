@@ -59,25 +59,11 @@ import com.ninejaride.core.ui.theme.type
 
 @Composable
 fun SplashScreen() {
-    // the complete official logo on the logo green (white mark and lettering, gold Pro)
+    // the 9 mark alone, white on the logo green
     Box(Modifier.fillMaxSize().background(Color(0xFF0B7A0A)), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.driver.R.drawable.brand_logo), contentDescription = "9jaRide Pro Driver",
-            Modifier.fillMaxWidth(0.72f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-        )
-    }
-}
-
-@Composable
-private fun LogoTile() {
-    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-        BasicText(
-            buildAnnotatedString {
-                append("9")
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("ja") }
-            },
-            style = type(24f, 800, C.Green),
+            androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_white), contentDescription = "9jaRide Pro",
+            Modifier.size(width = 68.dp, height = 102.dp),
         )
     }
 }
@@ -88,10 +74,9 @@ private fun formatPhone(d: String): String = buildString {
 
 @Composable
 fun SignInScreen(vm: DriverViewModel) {
-    Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
-        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)) {
-            LogoTile()
-            Gap(72.dp)
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 26.dp)) {
             Txt("Sign in.", 34f, 800, Color.White)
             Gap(6.dp)
             Txt("Start earning on your next trip.", 14.5f, 500, C.OnGreenMuted)
@@ -140,6 +125,8 @@ fun SignInScreen(vm: DriverViewModel) {
                 Txt("Create account", 13f, 700, C.GreenAccent, Modifier.tap({ vm.message = null; vm.push(com.ninejaride.driver.state.Dest.SignUp) }, "Create account"))
             }
         }
+    }
+    com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter))
     }
     if (vm.dialog == com.ninejaride.driver.state.Dialog.OtpMethod) OtpMethodSheet(vm)
 }
@@ -270,37 +257,19 @@ private fun NotRegisteredSheet(vm: DriverViewModel) {
     }
 }
 
-/** Adapted from the rider location screen: drivers share location while online, in the background. */
+/**
+ * There is no page of our own for location any more: Android asks by itself (right after sign-in) and the app goes straight on with the answer. If location is
+ * off or refused, a small sheet says so (see LocationGuard), and only then.
+ */
 @Composable
 fun LocationPermissionScreen(vm: DriverViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.locationDone() }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 24.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Gap(40.dp)
-            Box(Modifier.size(88.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Pin, C.GreenAccent, 40.dp) }
-            Txt("Allow location", 24f, 800, align = TextAlign.Center)
-            Txt(
-                "We use your location to match you with riders near you. While you are online it is shared with the rider on your trip and our safety team.",
-                14f, 500, C.Muted, align = TextAlign.Center,
-            )
-            Gap(8.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                listOf("Receive trips near you", "Set your pickup point automatically", "Share live trip progress").forEach {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Check, C.GreenAccent, 16.dp, 2.4f) }
-                        Txt(it, 14.5f, 600)
-                    }
-                }
-            }
-        }
-        Btn(
-            "Allow while using the app",
-            { launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-            Modifier.fillMaxWidth(),
-        )
-        Gap(8.dp)
-        Btn("Not now", vm::locationDone, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (com.ninejaride.core.ui.components.locationAllowed(ctx)) vm.locationDone()
+        else launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
+    Box(Modifier.fillMaxSize().background(C.Bg))
 }
 
 /** Not in the design: shown when the server says this app version is too old. */

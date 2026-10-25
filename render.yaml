@@ -72,6 +72,8 @@ services:
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT  # the Firebase service-account JSON (push notifications); paste it in the dashboard, never in git
         sync: false
+      - key: PUBLIC_API_URL            # where Paystack sends people back after paying: this API's own address, so a staging payment does not land on production
+        value: https://ninejaride-api.onrender.com
       - key: MAPBOX_ACCESS_TOKEN       # place search, addresses and routes in the rider and driver apps; paste it in the dashboard, never in git
         sync: false
 

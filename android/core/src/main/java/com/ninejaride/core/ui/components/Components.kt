@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -192,45 +193,38 @@ fun Toggle(on: Boolean, onToggle: () -> Unit, label: String) {
     }
 }
 
-/** The floating pill with Home / Trips / Earnings / Profile. */
+/** The driver's tabs: Home, Trips, Earnings, Profile. */
 enum class Tab(val label: String, val icon: List<String>) {
-    Home("Home", Ic.Home), Trips("Trips", Ic.Box), Earnings("Earnings", Ic.Wallet), Profile("Profile", Ic.User)
+    Home("Home", Ic.Home), Trips("Trips", Ic.Route2), Earnings("Earnings", Ic.Wallet), Profile("Profile", Ic.User)
 }
 
 data class NavItem(val label: String, val icon: List<String>)
 
 /**
- * The bottom bar. It is a strip of its own under the page, not something floating over it, so scrolling content
- * always ends above it. 20dp in from each side and 10dp above the bottom edge (or the system buttons).
+ * The bottom bar: one white strip, edge to edge, with a thin line along its top, so a white panel above it joins it. The chosen tab is a filled green square
+ * with a white icon and its name in green; the others are grey outlines.
  */
 @Composable
 fun NavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp)
-            .shadow(8.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x1F000000), spotColor = Color(0x1F000000))
-            .clip(RoundedCornerShape(999.dp))
             .background(C.Surface)
-            .border(1.dp, C.Border, RoundedCornerShape(999.dp))
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .drawBehind { drawLine(C.Border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .navigationBarsPadding()
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
     ) {
         items.forEachIndexed { i, t ->
             val on = i == selected
             Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (on) C.GreenTint else Color.Transparent)
-                    .tap({ onSelect(i) }, t.label)
-                    .padding(vertical = 8.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).tap({ onSelect(i) }, t.label).padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon24(t.icon, if (on) C.GreenAccent else C.Faint)
-                Txt(t.label, 11.5f, 600, if (on) C.GreenAccent else C.Faint)
+                Box(Modifier.size(width = 38.dp, height = 32.dp).clip(RoundedCornerShape(11.dp)).background(if (on) C.Green else Color.Transparent), contentAlignment = Alignment.Center) {
+                    Icon24(t.icon, if (on) Color.White else C.Muted, 22.dp, if (on) 1.9f else 1.8f)
+                }
+                Txt(t.label, 11f, if (on) 800 else 600, if (on) C.GreenAccent else C.Muted, maxLines = 1)
             }
         }
     }

@@ -64,27 +64,19 @@ import com.ninejaride.rider.state.RiderViewModel
 
 @Composable
 fun SplashScreen() {
-    // the complete official logo on white (dark lettering, green mark)
+    // the 9 mark alone, green on white
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.rider.R.drawable.brand_logo), contentDescription = "9jaRide Pro",
-            Modifier.fillMaxWidth(0.72f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_green), contentDescription = "9jaRide Go",
+            Modifier.size(width = 68.dp, height = 102.dp),
         )
-    }
-}
-
-@Composable
-private fun LogoTile() {
-    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-        BasicText(buildAnnotatedString { append("9"); withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("ja") } }, style = type(24f, 800, C.Green))
     }
 }
 
 @Composable
 fun WelcomeScreen(vm: RiderViewModel) {
     Column(Modifier.fillMaxSize().background(C.Green).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-        LogoTile()
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_white), contentDescription = "9jaRide Go", Modifier.size(width = 24.dp, height = 36.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Bottom) {
             Txt("Get there,\nsafely and on time.", 34f, 800, Color.White)
             Gap(10.dp)
@@ -126,20 +118,22 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, hint: String
 }
 
 @Composable
-private fun AuthFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
-        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)) {
-            LogoTile(); Gap(56.dp)
+private fun AuthFrame(title: String, subtitle: String, powered: Boolean = true, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 26.dp)) {
             Txt(title, 34f, 800, Color.White); Gap(6.dp)
             Txt(subtitle, 14.5f, 500, C.OnGreenMuted)
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
+    if (powered) com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 @Composable
 fun SignUpScreen(vm: RiderViewModel) {
-    AuthFrame("Create account.", "Tell us who you are, then confirm your number.") {
+    AuthFrame("Create account.", "Tell us who you are, then confirm your number.", powered = false) {
         Field("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "Olaoluwa Taiwo")
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
         Field("Email (optional)", vm.email, { vm.email = it; vm.message = null }, "you@example.com", KeyboardType.Email)
@@ -236,27 +230,17 @@ fun NoticeSheet(vm: RiderViewModel) {
     }
 }
 
+/**
+ * There is no page of our own for location any more: Android asks by itself (right after sign-in) and the app goes straight on with the answer. If location is
+ * off or refused, a small sheet says so (see LocationGuard), and only then.
+ */
 @Composable
 fun LocationPermissionScreen(vm: RiderViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.locationDone() }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Gap(40.dp)
-            Box(Modifier.size(88.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Pin, C.GreenAccent, 40.dp) }
-            Txt("Allow location", 24f, 800, align = TextAlign.Center)
-            Txt("We use your location to set your pickup point and show nearby drivers. You can also type or pin any address instead.", 14f, 500, C.Muted, align = TextAlign.Center)
-            Gap(8.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                listOf("Set your pickup point automatically", "See your driver arrive in real time", "Share your trip with people you trust").forEach {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Check, C.GreenAccent, 16.dp, 2.4f) }
-                        Txt(it, 14.5f, 600)
-                    }
-                }
-            }
-        }
-        Btn("Allow while using the app", { launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }, Modifier.fillMaxWidth())
-        Gap(8.dp)
-        Btn("Not now", vm::locationDone, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (com.ninejaride.core.ui.components.locationAllowed(ctx)) vm.locationDone()
+        else launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
+    Box(Modifier.fillMaxSize().background(C.Bg))
 }

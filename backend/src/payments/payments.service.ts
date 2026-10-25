@@ -41,7 +41,9 @@ export class PaymentsService {
     const reference = `topup_${randomUUID()}`;
     await this.pool.query(`INSERT INTO payment_intents (user_id, reference, amount_kobo) VALUES ($1, $2, $3)`, [userId, reference, amountKobo]);
     // After paying (or cancelling) Paystack sends the person to this page, which asks Paystack what happened.
-    const base = (process.env.PUBLIC_API_URL ?? 'https://api.9jaridepro.com').replace(/\/+$/, '');
+    // PUBLIC_API_URL when it is set; on Render the service's own address (RENDER_EXTERNAL_URL), so a staging payment comes back to STAGING, not to production,
+    // whose page would answer "Payment not found" for a payment it has never heard of
+    const base = (process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || 'https://api.9jaridepro.com').replace(/\/+$/, '');
     const { authorizationUrl } = await this.provider.initialize({
       reference, amountKobo, email, callbackUrl: `${base}/payments/return`, metadata: { userId, purpose: 'wallet_topup' },
     });

@@ -52,7 +52,8 @@ private val CATEGORIES = listOf("regular" to "Regular", "comfort" to "Comfort")
 /** Name and number for a new driver; the code and everything after it work as in sign-in. */
 @Composable
 fun SignUpScreen(vm: DriverViewModel) {
-    Column(Modifier.fillMaxSize().background(C.Bg).imePadding().verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         ScreenHeader("Create your account", "Drive with 9jaRide Pro and earn on your own time.", onBack = { vm.message = null; vm.pop() })
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             InputField("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "As on your driver's licence")
@@ -64,6 +65,8 @@ fun SignUpScreen(vm: DriverViewModel) {
                 Txt("Sign in", 13f, 700, C.GreenAccent, Modifier.tap({ vm.message = null; vm.pop() }, "Sign in"))
             }
         }
+    }
+    com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter))
     }
     if (vm.dialog == Dialog.OtpMethod) OtpMethodSheet(vm)
 }

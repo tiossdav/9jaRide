@@ -100,6 +100,8 @@ fun App(vm: DriverViewModel = viewModel()) {
                     }
                     TabBar(vm.tab, vm::selectTab)
                 }
+                // only when location is off or refused; nothing at all while it is on
+                if (vm.phase == Phase.None) com.ninejaride.core.ui.components.LocationGuard("Turn it on so trips near you can find you.")
                 if (vm.phase == Phase.None) {
                     HomeDialogs(vm)
                     if (vm.dialog == Dialog.DateFilter) DateFilterSheet(vm)
@@ -107,7 +109,12 @@ fun App(vm: DriverViewModel = viewModel()) {
                 }
             }
             Dest.Inbox -> InboxScreen(vm)
-            Dest.GoOnlineChecks -> GoOnlineChecksScreen(vm)
+            // "Review" beside the trip audio notice opens that notice. The notice is a sheet, and sheets are drawn over Home, which is not on screen here, so it
+            // is drawn over this screen too: before, the button looked dead.
+            Dest.GoOnlineChecks -> Box(Modifier.fillMaxSize()) {
+                GoOnlineChecksScreen(vm)
+                if (vm.dialog == Dialog.RecordingPolicy) com.ninejaride.driver.ui.screens.RecordingPolicySheet(vm)
+            }
             Dest.DailyEarnings -> DailyEarningsScreen(vm)
             Dest.Payout -> PayoutScreen(vm)
             Dest.BankAccountForm -> BankAccountScreen(vm)

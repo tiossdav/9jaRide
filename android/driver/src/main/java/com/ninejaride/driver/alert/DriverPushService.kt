@@ -19,6 +19,11 @@ class DriverPushService : FirebaseMessagingService() {
                 if (!online) return // went offline since the offer was made: say nothing
                 BookingAlert.start(this, d["rideId"] ?: return, d["riderName"] ?: "A rider", d["pickup"] ?: "the pickup point", d["seconds"]?.toIntOrNull() ?: 15)
             }
+            // The rider changed the drop-off: the open app looks at the ride this instant, and the driver is told in the notification bar as well
+            "destination" -> {
+                RideEvents.refresh.tryEmit(Unit)
+                Push.show(this, "driver_updates", "Account updates", d["title"] ?: "Destination changed", d["body"] ?: "Your rider changed the drop-off.", MainActivity::class.java)
+            }
             else -> Push.show(this, "driver_updates", "Account updates", d["title"] ?: "9jaRide Pro", d["body"] ?: "", MainActivity::class.java)
         }
     }

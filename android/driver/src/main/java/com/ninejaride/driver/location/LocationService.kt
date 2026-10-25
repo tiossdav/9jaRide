@@ -117,7 +117,7 @@ class LocationService : Service() {
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(com.ninejaride.core.R.drawable.ic_stat_9)
             .setContentTitle("You're online")
             .setContentText("9jaRide Pro is sharing your location to find you trips")
             .setOngoing(true)
