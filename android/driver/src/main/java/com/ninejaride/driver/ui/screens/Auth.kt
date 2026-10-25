@@ -59,25 +59,11 @@ import com.ninejaride.core.ui.theme.type
 
 @Composable
 fun SplashScreen() {
-    // the complete official logo on the logo green (white mark and lettering, gold Pro)
+    // the 9 mark alone, white on the logo green
     Box(Modifier.fillMaxSize().background(Color(0xFF0B7A0A)), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.driver.R.drawable.brand_logo), contentDescription = "9jaRide Pro Driver",
-            Modifier.fillMaxWidth(0.72f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-        )
-    }
-}
-
-@Composable
-private fun LogoTile() {
-    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-        BasicText(
-            buildAnnotatedString {
-                append("9")
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("ja") }
-            },
-            style = type(24f, 800, C.Green),
+            androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_white), contentDescription = "9jaRide Pro",
+            Modifier.size(width = 68.dp, height = 102.dp),
         )
     }
 }
@@ -88,10 +74,9 @@ private fun formatPhone(d: String): String = buildString {
 
 @Composable
 fun SignInScreen(vm: DriverViewModel) {
-    Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
-        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)) {
-            LogoTile()
-            Gap(72.dp)
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 26.dp)) {
             Txt("Sign in.", 34f, 800, Color.White)
             Gap(6.dp)
             Txt("Start earning on your next trip.", 14.5f, 500, C.OnGreenMuted)
@@ -140,6 +125,8 @@ fun SignInScreen(vm: DriverViewModel) {
                 Txt("Create account", 13f, 700, C.GreenAccent, Modifier.tap({ vm.message = null; vm.push(com.ninejaride.driver.state.Dest.SignUp) }, "Create account"))
             }
         }
+    }
+    com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter))
     }
     if (vm.dialog == com.ninejaride.driver.state.Dialog.OtpMethod) OtpMethodSheet(vm)
 }
