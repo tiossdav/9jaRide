@@ -1,5 +1,6 @@
 package com.ninejaride.rider.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -55,31 +56,34 @@ private const val SUPPORT_EMAIL = "support@9jaridepro.com"
 
 @Composable
 fun AccountTab(vm: RiderViewModel) {
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Avatar((vm.profile?.name ?: "R").take(1).uppercase(), 60.dp, 24f)
-                Column {
-                    Txt(vm.profile?.name?.ifBlank { null } ?: "Rider", 20f, 800)
-                    Txt(vm.profile?.phone ?: "", 13.5f, 500, C.Muted)
-                }
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
+        Txt("Account", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
+        Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Avatar((vm.profile?.name ?: "R").take(1).uppercase(), 72.dp, 28f)
+                Gap(6.dp)
+                Txt(vm.profile?.name?.ifBlank { null } ?: "Rider", 20f, 800)
+                Txt(vm.profile?.phone ?: "", 13f, 500, C.Muted)
             }
-            Gap(10.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MenuRow(Ic.User, "Personal details", null, { vm.push(Dest.PersonalDetails) })
-                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) + " available" }, { vm.refreshWallet(); vm.push(Dest.Wallet) })
-                MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else null, { vm.push(Dest.Inbox) })
-                MenuRow(Ic.Gift, "Refer a friend", null, { vm.push(Dest.Refer) })
+            val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AccountStat(vm.tripCount.toString(), "Trips", Modifier.weight(1f))
+                AccountStat(vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1.3f))
+                AccountStat(scheduled.toString(), "Scheduled", Modifier.weight(1f))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
+                MenuRow(Ic.User, "Personal details", "Name, phone and email", { vm.push(Dest.PersonalDetails) })
+                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
+                MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "Messages from 9jaRide", { vm.push(Dest.Inbox) })
+                MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
-                MenuRow(Ic.Help, "Help and support", null, { vm.push(Dest.Help) })
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MenuRow(Ic.Help, "Help & support", "Contact our team", { vm.push(Dest.Help) })
+                Gap(6.dp)
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
+                Txt("9jaRide 0.1.0", 11.5f, 500, C.Faint, Modifier.padding(top = 8.dp))
             }
-            Txt("9jaRide 0.1.0", 11.5f, 500, C.Faint, Modifier.padding(top = 8.dp))
         }
     }
     when (vm.dialog) {
@@ -92,6 +96,14 @@ fun AccountTab(vm: RiderViewModel) {
         }
         Dialog.Notice -> NoticeSheet(vm)
         else -> {}
+    }
+}
+
+@Composable
+private fun AccountStat(value: String, label: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Txt(value, 15f, 800, C.Ink, maxLines = 1)
+        Txt(label, 11.5f, 500, C.Muted)
     }
 }
 
@@ -147,7 +159,7 @@ fun WalletTab(vm: RiderViewModel) {
 private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
     val held = (vm.wallet?.balanceKobo ?: 0) - (vm.wallet?.availableKobo ?: 0)
     val last = vm.walletTx.firstOrNull()
-    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         com.ninejaride.core.ui.components.BalanceCard(
             label = "Available",
             amount = naira(vm.wallet?.availableKobo ?: 0, true),
@@ -185,7 +197,7 @@ fun TopUpScreen(vm: RiderViewModel) {
     val ok = com.ninejaride.core.format.topUpAllowed(typed)
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Top up wallet", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Txt("Amount", 12.5f, 600, C.Muted)
             Txt(naira(typed ?: 0), 36f, 800, if (ok || typed == null) C.Ink else C.Orange)
             listOf(listOf(100_000L, 200_000L, 500_000L), listOf(1_000_000L, 2_000_000L, 5_000_000L)).forEach { row ->
@@ -238,7 +250,7 @@ fun HelpScreen(vm: RiderViewModel) {
     LaunchedEffect(Unit) { vm.loadReports() }
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Help and support", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice) { topic, message -> vm.sendReport(topic, message) }
             com.ninejaride.core.ui.components.MyReports(vm.reports)
             Gap(8.dp)

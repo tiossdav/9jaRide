@@ -1,5 +1,6 @@
 package com.ninejaride.driver.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -53,8 +54,9 @@ private val CATEGORIES = listOf("regular" to "Regular", "comfort" to "Comfort")
 @Composable
 fun SignUpScreen(vm: DriverViewModel) {
     Box(Modifier.fillMaxSize().background(C.Bg)) {
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader("Create your account", "Drive with 9jaRide Pro and earn on your own time.", onBack = { vm.message = null; vm.pop() })
+            Column(Modifier.weight(1f).softScroll()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             InputField("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "As on your driver's licence")
             InputField("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true)
@@ -66,6 +68,7 @@ fun SignUpScreen(vm: DriverViewModel) {
             }
         }
     }
+        }
     com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter))
     }
     if (vm.dialog == Dialog.OtpMethod) OtpMethodSheet(vm)
@@ -88,7 +91,7 @@ fun ApplyScreen(vm: DriverViewModel) {
     androidx.activity.compose.BackHandler(enabled = vm.dialog == null && !vm.applying) { vm.applyBack() }
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         ScreenHeader(heading(vm), if (vm.updateMode) "Update ${vm.applySteps.indexOf(step) + 1} of ${vm.applySteps.size}" else "Step ${vm.applySteps.indexOf(step) + 1} of ${vm.applySteps.size}", onBack = vm::applyBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val a = vm.chosen
             fun edit(set: (String) -> Unit): (String) -> Unit = { set(it); vm.applyError = null }
             when (step) {
@@ -272,7 +275,7 @@ fun ApplicationStatusScreen(vm: DriverViewModel) {
         }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000); if (vm.dialog == null) vm.refreshApplication() } }
-    Column(Modifier.fillMaxSize().background(C.Bg).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(C.Bg).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Gap(90.dp)
         when (app?.status) {
             "REJECTED" -> {
@@ -359,7 +362,7 @@ fun SettlementScreen(vm: DriverViewModel) {
     val (cut, keep) = vm.agreementExample()
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         ScreenHeader("Vehicle Payment & Earnings Agreement", "Please read this, then accept to start driving")
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (a == null) Txt("We could not load your arrangement. Check your connection and go back.", 13.5f, 600, C.Red)
             else {
                 Card { Txt("YOUR VEHICLE", 11f, 500, C.Muted, letterSpacing = 1f); Gap(4.dp); Txt(a.vehicle.ifBlank { "Not assigned yet" }, 15f, 700) }

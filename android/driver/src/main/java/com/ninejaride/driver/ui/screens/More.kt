@@ -1,5 +1,6 @@
 package com.ninejaride.driver.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -66,11 +67,12 @@ import com.ninejaride.core.ui.theme.type
 @Composable
 fun TripsScreen(vm: DriverViewModel) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 36.dp)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Txt("Trips", 24f, 800)
                 Txt("Your completed trips", 13f, 500, C.Muted)
             }
+            Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (vm.trips.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,6 +83,7 @@ fun TripsScreen(vm: DriverViewModel) {
                 }
                 vm.trips.forEach { t -> TripCard(t) { vm.push(Dest.TripDetails(t.code)) } }
             }
+        }
         }
     }
 }
@@ -116,7 +119,7 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
             Txt("This trip could not be found.", 14f, 500, C.Muted, Modifier.padding(20.dp))
             return@Column
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -176,7 +179,10 @@ private fun Fact(label: String, value: String, modifier: Modifier) {
 fun ProfileScreen(vm: DriverViewModel) {
     val p = vm.profile
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 36.dp)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Txt("Profile", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
+            Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
+
             Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Avatar(p.name.take(1), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
@@ -198,6 +204,7 @@ fun ProfileScreen(vm: DriverViewModel) {
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
                 MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)
             }
+        }
         }
     }
 }
@@ -238,7 +245,7 @@ fun PersonalDetailsScreen(vm: DriverViewModel) {
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader("Personal details", "What you gave us when you signed up", vm::pop)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(76.dp).tap({ if (!vm.photoBusy) picker.launch("image/*") }, "Change photo")) {
                         Avatar(p.name.take(1), 76.dp, 30f, vm.photo)
@@ -303,7 +310,7 @@ fun VehicleScreen(vm: DriverViewModel) {
     val plan = vm.profile.plan
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Vehicle", "Your vehicle details", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (v == null) {
                 Txt("No vehicle is linked to your account yet. Contact support.", 14f, 500, C.Muted)
             } else {
@@ -344,7 +351,7 @@ fun VehicleScreen(vm: DriverViewModel) {
 fun BonusScreen(vm: DriverViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Bonus eligibility", "Today's bonus targets", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Fact("TRIPS TODAY", "${vm.tripsToday}", Modifier.weight(1f))
                 Fact("DISTANCE TODAY", "%.2f km".format(vm.kmToday), Modifier.weight(1f))
@@ -369,7 +376,7 @@ fun HelpScreen(vm: DriverViewModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadReports() }
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         ScreenHeader("Help & support", "Tell us what went wrong", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice) { topic, message -> vm.sendReport(topic, message) }
             com.ninejaride.core.ui.components.MyReports(vm.reports)
             Txt("In danger? Use the SOS button on the home screen, or call 112.", 12.5f, 600, C.RedText, Modifier.padding(top = 8.dp))
@@ -387,7 +394,7 @@ fun DeleteAccountScreen(vm: DriverViewModel) {
     val blocked = checks.any { !it.ok }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Delete account", "Review before you continue", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (blocked) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.RedCard).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon24(Ic.Warning, C.RedText, 26.dp)

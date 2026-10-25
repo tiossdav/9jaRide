@@ -64,20 +64,8 @@ class BusyTracker {
     }
 }
 
-/** A turning ring. */
-@Composable
-private fun Spinner() {
-    val turn = rememberInfiniteTransition(label = "spin")
-    val angle by turn.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle")
-    Canvas(Modifier.size(44.dp)) {
-        val stroke = 5.dp.toPx()
-        drawArc(C.Border, 0f, 360f, false, topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
-        drawArc(C.GreenAccent, angle, 100f, false, topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
-    }
-}
-
 /**
- * A "please wait" screen over everything: a ring and a sentence ("Please wait while your document is being uploaded..."). It swallows
+ * Slow work in progress: the small 9, centred and softly pulsing, with the screen left exactly as it was (no dimming, no box). It swallows
  * every touch and the back button until it goes away, so nothing can be tapped twice or run on top of the work in progress.
  */
 @Composable
@@ -85,16 +73,8 @@ fun LoadingOverlay(message: String?) {
     if (message == null) return
     BackHandler { /* wait for the work to finish */ }
     Box(
-        Modifier.fillMaxSize().background(C.Scrim).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+        Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = message },
         contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier.padding(32.dp).widthIn(max = 300.dp).clip(RoundedCornerShape(22.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(22.dp)).padding(horizontal = 24.dp, vertical = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spinner()
-            Txt(message, 15f, 600, C.Ink, align = TextAlign.Center)
-        }
-    }
+    ) { NineLoader() }
 }
