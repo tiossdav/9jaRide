@@ -1,5 +1,6 @@
 package com.ninejaride.rider.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -86,9 +87,10 @@ fun TripsTab(vm: RiderViewModel) {
                 }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (vm.tripsTab == 0) {
-                if (vm.history.isEmpty()) EmptyState(Ic.Car, if (vm.historyLoaded) "No trips yet" else "Loading...", "Your completed rides will show up here.")
+                if (vm.history.isEmpty() && !vm.historyLoaded) Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) { com.ninejaride.core.ui.components.NineLoader() }
+                else if (vm.history.isEmpty()) EmptyState(Ic.Car, "No trips yet", "Your completed rides will show up here.")
                 vm.history.forEach { TripRow(it) { vm.openTrip(it.id) } }
             } else {
                 if (vm.schedules.isEmpty()) EmptyState(Ic.Calendar, "Nothing scheduled", "Book a ride for later from the Home tab.")
@@ -164,7 +166,7 @@ fun TripDetailsScreen(vm: RiderViewModel, id: String) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Trip details", r?.shortCode, onBack = vm::pop) }
         if (r == null) { Txt("Loading...", 14f, 500, C.Muted, Modifier.padding(20.dp)); return@Column }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) { Txt(whenText(r.createdAt), 13f, 600, C.Muted, Modifier.weight(1f)); StatusChip(r.status) }
                 Gap(10.dp)
@@ -209,7 +211,7 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     val data = if (rc != null && ride != null) receiptData(rc, ride) else null
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (data == null) Txt("Loading your receipt...", 14f, 500, C.Muted)
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }

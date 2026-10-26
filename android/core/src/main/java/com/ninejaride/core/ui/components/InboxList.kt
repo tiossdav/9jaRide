@@ -1,5 +1,6 @@
 package com.ninejaride.core.ui.components
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,7 @@ import com.ninejaride.core.ui.theme.C
 /** The messages in the Inbox, newest first. Tapping one marks it read. */
 @Composable
 fun InboxList(messages: List<InboxMessage>, onRead: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().softScroll().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         messages.forEach { m ->
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (m.read) C.Bg else C.GreenTint).border(1.dp, C.Border, RoundedCornerShape(16.dp))

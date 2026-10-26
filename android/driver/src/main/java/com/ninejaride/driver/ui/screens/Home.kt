@@ -1,5 +1,6 @@
 package com.ninejaride.driver.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -80,10 +81,7 @@ fun HomeScreen(vm: DriverViewModel) {
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
     // Tall phones get the design's 150dp map; shorter ones a smaller map so the SOS card stays above the tab bar.
     val mapHeight = (maxHeight - 530.dp + 5.dp).coerceIn(101.dp, 175.dp)
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Avatar(vm.profile.name.take(1), photo = vm.photo)
             Column(Modifier.weight(1f)) {
@@ -93,6 +91,7 @@ fun HomeScreen(vm: DriverViewModel) {
             com.ninejaride.core.ui.components.BellButton(vm.unreadMessages > 0, { vm.push(Dest.Inbox) })
         }
 
+            Column(Modifier.weight(1f).softScroll().padding(top = 12.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EarningsCard(vm)
 
         Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(mapHeight).clip(RoundedCornerShape(20.dp))) {
@@ -117,6 +116,7 @@ fun HomeScreen(vm: DriverViewModel) {
         LastTripCard(vm)
         SosCard(vm)
     }
+        }
     }
 }
 
@@ -327,7 +327,7 @@ fun GoOnlineChecksScreen(vm: DriverViewModel) {
     }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Before you go online", "Quick checks so trips reach you", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // how far along: a ring, and in words what is left
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B4A0B), Color(0xFF137A1C)))).padding(horizontal = 18.dp, vertical = 16.dp),
@@ -482,7 +482,7 @@ fun RecordingPolicySheet(vm: DriverViewModel) {
             RoundIconTile(Ic.Help, C.GreenAccent, C.GreenTint, 46.dp)
             Txt("Trip audio recording", 18f, 800, modifier = Modifier.weight(1f))
         }
-        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.heightIn(max = 320.dp).softScroll(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (policy?.text ?: "").split("\n\n").filter { it.isNotBlank() }.forEach { Txt(it, 13.5f, 500, C.Muted) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -502,7 +502,7 @@ private fun BatterySheet(vm: DriverViewModel) {
             Txt("Keep 9jaRide Pro running", 18f, 800, modifier = Modifier.weight(1f))
         }
         Txt("Some phones close apps to save battery, and you would stop getting trips. Do this once:", 13.5f, 500, C.Muted)
-        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.heightIn(max = 280.dp).softScroll(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tips.forEach { t ->
                 Txt(t.title, 14f, 700)
                 t.steps.forEachIndexed { i, step -> Txt("${i + 1}. $step", 13f, 500, C.Muted) }

@@ -1,5 +1,6 @@
 package com.ninejaride.rider.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -250,7 +251,7 @@ fun WhereToScreen(vm: RiderViewModel) {
             AddressInput("Pickup", vm.pickupText, vm.activeField == 0, "Pickup address", C.Green, { vm.onFieldText(0, it) }, pickFocus, onFocused = { vm.focusField(0) })
             AddressInput("Drop-off", vm.dropoffText, vm.activeField == 1, "Where to?", C.Orange, { vm.onFieldText(1, it) }, dropFocus, onFocused = { vm.focusField(1) })
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp)) {
             if (vm.location.point != null) {
                 PlaceRow("Use my current location", "Where you are right now") {
                     val p = vm.location.point!!
@@ -311,7 +312,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
             Box(Modifier.statusBarsPadding().padding(16.dp)) { CircleIconButton(Ic.Back, "Back", vm::pop) }
         }
         Column(Modifier.weight(0.58f).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).navigationBarsPadding().padding(20.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).softScroll().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt("Choose a ride", 18f, 800, modifier = Modifier.weight(1f))
                     vm.route?.let { Txt("${"%.1f".format(it.distanceM / 1000.0)} km  -  ${(it.durationS / 60).coerceAtLeast(1)} min", 12.5f, 600, C.Muted) }
@@ -414,7 +415,7 @@ fun WalletHoldScreen(vm: RiderViewModel) {
 fun ScheduleFormScreen(vm: RiderViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Schedule a ride", "Book ahead, once or every week", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(C.Raised).padding(4.dp)) {
                 listOf("One time" to false, "Weekly" to true).forEach { (label, weekly) ->
                     val on = vm.schedWeekly == weekly
@@ -469,7 +470,7 @@ private fun DatePickerSheet(selected: LocalDate?, onPick: (LocalDate) -> Unit) {
     val today = LocalDate.now(NIGERIA_TIME)
     SheetOverlay(onDismiss = { onPick(selected ?: today) }) {
         Txt("Pick a date", 18f, 800)
-        Column(Modifier.height(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.height(320.dp).softScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (0L..60L).map { today.plusDays(it) }.forEach { d ->
                 val on = d == selected
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) C.GreenTint else C.Raised).border(1.dp, if (on) C.GreenAccent else C.Border, RoundedCornerShape(12.dp)).tap({ onPick(d) }, d.toString()).padding(14.dp)) {
@@ -514,7 +515,7 @@ fun ScheduleConfirmScreen(vm: RiderViewModel) {
     val q = vm.quotes.value[vm.selectedCategory]
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Confirm schedule", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card { com.ninejaride.core.ui.components.RouteBlock(vm.pickupText, vm.dropoffText) }
             Card {
                 com.ninejaride.core.ui.components.MoneyLine("When", if (vm.schedWeekly) "Every " + vm.schedDays.sortedBy { it.value }.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) } else (vm.schedDate?.format(dayFmt) ?: ""))
