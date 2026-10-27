@@ -27,7 +27,7 @@ DECLARE
     ['ride_fare_lines','SI'], ['ride_fares','SI'], ['ride_messages','SI'], ['ride_offers','SIU'], ['ride_ratings','SI'],
     ['ride_schedules','SIU'], ['ride_status_history','SI'], ['ride_tracking','SIU'], ['rides','SIU'], ['setting_versions','SIUD'],
     ['sos_events','SIU'], ['sos_timeline','SI'], ['staff_audit_log','SI'], ['staff_users','SIU'], ['stakeholder_payouts','SIU'],
-    ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
+    ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_trail_holds','SI'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
     ['user_messages','SIU'], ['user_status_events','SI'], ['users','SIU'], ['vehicle_arrangements','S'], ['vehicle_assignments','SIU'],
     ['vehicle_deductions','SI'], ['vehicle_owners','SI'], ['vehicle_plan_payments','SI'], ['vehicle_plans','SIU'],
     ['vehicle_payment_contributions','SI'], ['vehicle_payment_events','SI'], ['vehicle_payment_plans','SIU'],
@@ -77,8 +77,8 @@ BEGIN
   END LOOP;
 
   -- 4. the only functions the application may call itself (everything else runs as a trigger, or is not callable by it)
-  IF to_regprocedure('ensure_location_partitions(integer)') IS NOT NULL THEN
-    GRANT EXECUTE ON FUNCTION ensure_location_partitions(integer), retire_location_partitions(integer) TO jaride_app;
+  IF to_regprocedure('retire_location_points(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION archive_trip_trail(uuid, text), retire_location_points(integer), archived_trip_trail(uuid) TO jaride_app;
   END IF;
 END $$;
 COMMIT;

@@ -58,7 +58,11 @@ export class TrackingService {
       let pJumps: number = t.pickup_jumps;
       let tJumps: number = t.trip_jumps;
       let accepted = 0;
-      let ignored = 0;
+      const ignored = { noise: 0, inaccurate: 0, jump: 0, duplicate: 0 };
+      const count = (outcome: string) => {
+        if (outcome === 'added' || outcome === 'start' || outcome === 'reset') accepted++;
+        else if (outcome === 'noise' || outcome === 'inaccurate' || outcome === 'jump' || outcome === 'duplicate') ignored[outcome]++;
+      };
       // phone and server clocks never agree exactly, so the change between the parts of a booking is given some room
       const startedMs = ride.started_at ? new Date(ride.started_at).getTime() - CLOCK_ROOM_MS : null;
       const arrivedMs = ride.arrived_at ? new Date(ride.arrived_at).getTime() - CLOCK_ROOM_MS : null;
@@ -68,19 +72,22 @@ export class TrackingService {
         if (startedMs != null && p.atMs >= startedMs) {
           const r = step(tAnchor, tJumps, p, this.cfg);
           tripM += r.addM; tAnchor = r.anchor; tJumps = r.jumps;
-          r.outcome === 'added' || r.outcome === 'start' || r.outcome === 'reset' ? accepted++ : ignored++;
+          count(r.outcome);
         } else if (arrivedMs != null && p.atMs >= arrivedMs) {
           continue; // waiting at the pickup: no distance
         } else {
           const r = step(pAnchor, pJumps, p, this.cfg);
           pickupM += r.addM; pAnchor = r.anchor; pJumps = r.jumps;
-          r.outcome === 'added' || r.outcome === 'start' || r.outcome === 'reset' ? accepted++ : ignored++;
+          count(r.outcome);
         }
       }
       await client.query(
         `UPDATE ride_tracking SET pickup_leg_m = $2, trip_m = $3, pickup_anchor = $4, trip_anchor = $5, pickup_jumps = $6, trip_jumps = $7,
-                accepted_points = accepted_points + $8, ignored_points = ignored_points + $9, updated_at = now() WHERE ride_id = $1`,
-        [rideId, Math.round(pickupM), Math.round(tripM), pAnchor, tAnchor, pJumps, tJumps, accepted, ignored],
+                accepted_points = accepted_points + $8, ignored_points = ignored_points + $9, updated_at = now(),
+                noise_points = noise_points + $10, inaccurate_points = inaccurate_points + $11, jump_points = jump_points + $12, duplicate_points = duplicate_points + $13
+          WHERE ride_id = $1`,
+        [rideId, Math.round(pickupM), Math.round(tripM), pAnchor, tAnchor, pJumps, tJumps, accepted, ignored.noise + ignored.inaccurate + ignored.jump + ignored.duplicate,
+         ignored.noise, ignored.inaccurate, ignored.jump, ignored.duplicate],
       );
 
       // The newest good reading within the arrival radius of the pickup moves the booking to "arrived" by itself.

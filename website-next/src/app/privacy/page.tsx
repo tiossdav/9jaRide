@@ -31,13 +31,16 @@ export default function Privacy() {
       <h2>Who sees it</h2>
       <ul>
         <li>The rider and driver on a trip see each other&rsquo;s first name, the car and plate, and the trip route. A driver is given the rider&rsquo;s number for the length of the trip only, so the phone&rsquo;s dialler can call it.</li>
-        <li>Our staff see what they need to run the service, support you and handle safety alerts. Access is recorded.</li>
+        <li>Our staff see what they need to run the service, support you and handle safety alerts. Access is recorded. Our support and admin team can see where drivers are during trips, and the route a trip took afterwards; each look is logged.</li>
         <li>Service providers who help us run the apps (for example hosting, maps, notifications, text messages and payments). <Todo>List the providers you use.</Todo></li>
         <li>The authorities, when the law requires it.</li>
       </ul>
 
       <h2>How long we keep it</h2>
-      <p><Todo>State your retention periods, for example trip and payment records for the period the law requires, and deleted accounts removed after a set time.</Todo></p>
+      <p>
+        <b>Driver location:</b> the position readings a driver&rsquo;s phone sends during a trip are deleted after 7 days. We keep the route of a trip for longer only if our checks flagged it, an SOS was raised on it, or our team set it aside to look into a complaint or dispute.
+      </p>
+      <p><Todo>State your retention periods for everything else, for example trip and payment records for the period the law requires, and deleted accounts removed after a set time.</Todo></p>
 
       <h2>Your choices</h2>
       <p>

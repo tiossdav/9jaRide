@@ -180,6 +180,15 @@ Use the **real GPS** of the driver's phone: the driver physically moves, the rid
 - **Distance rules:** the server adds up the distance between consecutive GPS readings, separately for the way to the pickup and the trip. It ignores readings less precise than 50 m, movement under 8 m (noise), duplicates, and impossible jumps (faster than 160 km/h); three odd readings in a row are taken as the real new place. Change with `TRACK_MAX_ACCURACY_M`, `TRACK_MIN_MOVE_M`, `TRACK_MAX_SPEED_KMH`, `TRACK_JUMPS_BEFORE_RESET`, `TRACK_ARRIVE_RADIUS_M`, `TRACK_DESTINATION_RADIUS_M`.
 - Admin Trip detail shows both GPS distances next to the charged distance, and how many readings were used or ignored. The fare still uses the distance the driver app sends, checked against the recorded route.
 
+### GPS history, retention and who looked (admin)
+- **Why readings were ignored:** on Trip detail, under "GPS readings used / ignored", staff see the reasons: standing still or crawling (under 8 m), a weak signal (worse than 50 m), a jump faster than a car, a repeat. Trips from before this was recorded say "not recorded for this trip".
+- **Route driven:** Trip detail has a map of the route the driver drove, with the pickup, the drop-off and the last reading. Open any trip from the last 7 days to see it.
+- **Kept for 7 days:** a daily job at 03:15 Lagos time deletes GPS points older than 7 days (`LOCATION_RETENTION_DAYS`). After that the trip says no route is stored, unless it was flagged by the distance check, had an SOS, or someone pressed **Keep this route** (the button appears while the points still exist). Those trails are copied to an archive first and stay.
+- **Ended far from the drop-off:** a trip ended more than 1.5 km from its drop-off (`TRIP_END_FAR_M`) is flagged for staff. Trip detail says how far away it was and shows "Ended short".
+- **Weak GPS:** the Live trip GPS page shows "Weak GPS" beside a trip whose last reading could be off by more than 50 m, and the accuracy in each dot's label.
+- **Who looked:** only support and admin see live or past routes. Every look at a past route, and each person's look at the live page (once per 15 minutes, since it refreshes every 5 seconds), is written to the activity log (Admin, Activity Logs).
+- To check it end to end: finish a trip with real movement, open its Trip detail and see the route; press Keep this route; look in Activity Logs for your look. Automatic checks: `npm run test:int -- gps.int`.
+
 ## Verification: Check status and "what to fix"
 - **Check status** shows "Profile Under Verification" while pending, and "Congratulations!" with Continue once approved.
 - When staff **Request changes** they tick the parts that need fixing (About you, Next of kin, Vehicle, the photo, or a single document). The driver sees what looks good and what needs an update, is taken straight to those steps only, and everything else stays filled in. A flagged document must be replaced with a new photo. After resubmitting the application is back in review.
