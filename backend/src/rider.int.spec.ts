@@ -110,10 +110,8 @@ suite('rider app endpoints', () => {
     await rate(rider.token, { stars: 1 }).expect(200, { saved: false }); // the first rating stands
     expect((await h.http().get(`/rides/${rideId}`).set(h.auth(rider.token)).expect(200)).body).toMatchObject({ myRating: 5, fareKobo: 100_000 });
 
-    // drivers do not rate riders: the route is closed to them, and the database refuses a rating in that direction even from inside
+    // drivers do not rate riders: the route is closed to them (a database check that also refuses it comes in a later release, once no older server still writes that direction)
     await rate(driver.token, { stars: 4, tags: ['Polite'], comment: 'Waited at the gate' }).expect(403);
-    await expect(h.pool.query(`INSERT INTO ride_ratings (ride_id, rater_id, ratee_id, direction, stars, tags) VALUES ($1, $2, $3, 'driver_to_rider', 4, '{}')`, [rideId, driver.id, rider.id]))
-      .rejects.toMatchObject({ code: '23514' });
     const rows = (await h.pool.query(`SELECT direction, ratee_id, comment, tags FROM ride_ratings WHERE ride_id = $1 ORDER BY direction`, [rideId])).rows;
     expect(rows).toEqual([{ direction: 'rider_to_driver', ratee_id: driver.id, comment: null, tags: ['Polite', 'On time'] }]);
     const staff = await h.staff('admin');
