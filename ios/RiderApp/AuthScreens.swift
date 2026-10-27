@@ -7,9 +7,10 @@ struct SplashScreen: View {
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
-            // the complete official logo, never cropped: it keeps its own proportions
-            Image("brand_logo").resizable().scaledToFit().frame(maxWidth: 280).accessibilityLabel("9jaRide Pro")
+            // the 9 mark alone, green on white
+            Image("brand_mark_green").resizable().scaledToFit().frame(width: 68, height: 102).accessibilityLabel("9jaRide Go")
         }
+        .darkStatusBar() // white whatever the app's appearance, so the status bar and the launch screen agree with it
     }
 }
 
@@ -17,7 +18,7 @@ struct WelcomeScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LogoTile()
+            Image("brand_mark_white").resizable().scaledToFit().frame(width: 24, height: 36).accessibilityLabel("9jaRide Go")
             Spacer()
             Txt("Get there,\nsafely and on time.", 34, 800, color: .white)
             Txt("Book a ride in a few taps, pay with cash or your wallet, and share your trip with people you trust.", 14.5, 500, color: C.onGreenMuted).padding(.top, 10)
@@ -28,13 +29,14 @@ struct WelcomeScreen: View {
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(C.green.ignoresSafeArea())
+        .lightStatusBar()
     }
 }
 
 struct SignUpScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
-        AuthFrame("Create account.", "Tell us who you are, then confirm your number.") {
+        AuthFrame("Create account.", "Tell us who you are, then confirm your number.", powered: false) {
             InputField("Full name", text: $vm.fullName, placeholder: "Olaoluwa Taiwo", capitalization: .words)
             PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
             InputField("Email (optional)", text: $vm.email, placeholder: "you@example.com", keyboard: .emailAddress, capitalization: .never)
@@ -100,26 +102,12 @@ struct OtpScreen: View {
     }
 }
 
+/// There is no page of our own for location any more: iOS asks by itself (right after sign-in) and the app goes straight on with the answer. If location is
+/// off or refused, a small sheet says so (see LocationGuard), and only then.
 struct LocationPermissionScreen: View {
     @Bindable var vm: RiderViewModel
     let askForLocation: (@escaping () -> Void) -> Void
     var body: some View {
-        ScreenPage {
-            VStack(spacing: 16) {
-                Spacer().frame(height: 40)
-                RoundIconTile(Ic.pin, tint: C.greenAccent, bg: C.greenTint, size: 88, iconSize: 40)
-                Txt("Allow location", 24, 800, align: .center)
-                Txt("We use your location to set your pickup point and show nearby drivers. You can also type or pin any address instead.", 14, 500, color: C.muted, align: .center)
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(["Set your pickup point automatically", "See your driver arrive in real time", "Share your trip with people you trust"], id: \.self) { t in
-                        HStack(spacing: 12) { RoundIconTile(Ic.check, tint: C.greenAccent, bg: C.greenTint, size: 28, iconSize: 16); Txt(t, 14.5, 600) }
-                    }
-                }.padding(.top, 8)
-                Spacer()
-                Btn("Allow while using the app") { askForLocation { vm.locationDone() } }
-                Btn("Not now", kind: .outline) { vm.locationDone() }
-            }
-            .padding(24)
-        }
+        C.bg.ignoresSafeArea().task { askForLocation { vm.locationDone() } }
     }
 }

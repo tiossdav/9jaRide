@@ -1,7 +1,7 @@
 import Foundation
 import NinejaCore
 
-// Going online, offers, and the ride from pickup to rating.
+// Going online, offers, and the ride from pickup to the end of the trip.
 extension DriverViewModel {
     // MARK: sharing and going online
 
@@ -75,24 +75,36 @@ extension DriverViewModel {
             if let self, let r = (try? await self.api.activeRide()) ?? nil { self.restoreRide(r) }
             while !Task.isCancelled {
                 guard let self else { return }
-                do {
-                    switch self.phase {
-                    case .toPickup, .waiting:
-                        if try await self.api.activeRide() == nil {
-                            // The rider cancelled (or the ride ended some other way): nothing left to do here.
-                            self.rideJob?.cancel(); self.clearRide(); self.realRideId = nil; self.go(.none)
-                            self.say("Ride cancelled", "The rider cancelled this ride.")
-                        }
-                    case .inTrip:
-                        if let r = try await self.api.activeRide() { self.destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); self.applyDestination(r) }
-                    default: break
-                    }
-                } catch let e as ApiException {
+                do { try await self.watchRide() } catch let e as ApiException {
                     if e.status == 401 || e.status == 403 { return } // signed out or suspended: stop asking
                 } catch {}
-                await self.pause(self.phase == .none ? 30 : 6) // only a ride in progress needs watching, and not every few seconds
+                await self.pause(self.phase == .none ? 30 : 4) // only a ride in progress needs watching
             }
         }
+    }
+
+    /// One look at the ride in progress. While the driver is on the way, waiting for the rider, or on the trip, it sees whether the ride is still on, and whether the
+    /// rider changed the drop-off (the screens, route and fare follow it, and a notice tells the driver).
+    func watchRide() async throws {
+        switch phase {
+        case .toPickup, .waiting:
+            if let r = try await api.activeRide() {
+                destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r)
+            } else {
+                // The rider cancelled (or the ride ended some other way): nothing left to do here.
+                rideJob?.cancel(); clearRide(); realRideId = nil; go(.none)
+                say("Ride cancelled", "The rider cancelled this ride.")
+            }
+        case .inTrip:
+            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r) }
+        default: break
+        }
+    }
+
+    /// A push said the rider changed the drop-off: look at the ride now, instead of at the next turn of the loop above.
+    public func rideEventArrived() {
+        guard phase != .none else { return }
+        Task { [weak self] in try? await self?.watchRide() }
     }
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
@@ -100,7 +112,7 @@ extension DriverViewModel {
     func showRealOffer(_ o: ServerOffer) {
         realRideId = o.rideId
         offer = RideOffer(code: o.code, category: o.category, payment: o.paymentMethod == "wallet" ? "Wallet" : "Cash", pickupKm: o.pickupKm ?? 0, pickupMin: kmToMinutes(o.pickupKm), fare: o.expectedKobo ?? 0,
-                          pickup: o.pickupAddress ?? "Pickup point", dropoff: o.dropoffAddress ?? "Drop-off point", rider: Rider(name: o.riderName, rating: Int((o.riderRating ?? 5).rounded())), rideId: o.rideId)
+                          pickup: o.pickupAddress ?? "Pickup point", dropoff: o.dropoffAddress ?? "Drop-off point", rider: Rider(name: o.riderName), rideId: o.rideId)
         pickupPoint = o.pickup; dropoffPoint = o.dropoff
         carPoint = devicePoint
         offerSeconds = o.secondsLeft
@@ -126,7 +138,7 @@ extension DriverViewModel {
     func restoreRide(_ r: ServerRide) {
         realRideId = r.rideId
         offer = RideOffer(code: r.code, category: r.category, payment: r.paymentMethod == "wallet" ? "Wallet" : "Cash", pickupKm: 0, pickupMin: 0, fare: r.expectedKobo ?? 0,
-                          pickup: r.pickupAddress ?? "Pickup point", dropoff: r.dropoffAddress ?? "Drop-off point", rider: Rider(name: r.riderName, rating: 5), rideId: r.rideId)
+                          pickup: r.pickupAddress ?? "Pickup point", dropoff: r.dropoffAddress ?? "Drop-off point", rider: Rider(name: r.riderName), rideId: r.rideId)
         pickupPoint = r.pickup; dropoffPoint = r.dropoff
         Task { [weak self] in
             guard let self else { return }
@@ -372,24 +384,10 @@ extension DriverViewModel {
         }
     }
 
-    /// Cash trip: the server settled the trip when it ended, so this just moves on to rating.
-    public func cashCollected() { rating = 5; go(.rate) }
-
-    public func setStars(_ n: Int) { rating = n; ratingTags = QuickComments.keep(stars: n, selected: ratingTags, ofRider: true) }
-
-    /// Sends the driver's rating of the rider (stars, quick comments, optional note), then shows the thank-you.
-    public func submitRating() {
-        if let id = realRideId {
-            let stars = rating, tags = Array(ratingTags), comment = ratingComment
-            server("Your feedback could not be sent.") { [api] in try await api.rateRider(id, stars: stars, tags: tags, comment: comment) }
-        }
-        feedbackThanks = true
-    }
-
-    public func toggleTag(_ tag: String) { if ratingTags.contains(tag) { ratingTags.remove(tag) } else { ratingTags.insert(tag) } }
+    /// The server settled the trip when it ended, so this just moves on to the trip-complete page. (Riders rate drivers; drivers do not rate riders.)
+    public func cashCollected() { go(.complete) }
 
     public func finishRide() {
-        ratingTags = []; ratingComment = ""; feedbackThanks = false
         clearRide()
         realRideId = nil
         go(.none)

@@ -13,13 +13,16 @@ struct RiderApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(vm: env.vm, locationSource: env.locationSource)
-                .preferredColorScheme(scheme(env.vm.appearance))
+            StatusBarHost(window: scheme(env.vm.appearance), look: appScheme(env.vm.appearance)) {
+                RootView(vm: env.vm, locationSource: env.locationSource)
+            }
                 .onChange(of: phase) { _, p in env.vm.onVisible(p == .active) }
         }
     }
 
     private func scheme(_ a: String) -> ColorScheme? { a == "light" ? .light : a == "dark" ? .dark : nil }
+    /// The look the app is really in: its own choice, or the phone's when it follows the phone.
+    private func appScheme(_ a: String) -> ColorScheme { scheme(a) ?? (UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light) }
 }
 
 /// Builds everything the rider app needs once, at launch.
@@ -31,7 +34,7 @@ final class RiderEnvironment {
     init() {
         let client = ApiClient(baseURL: BuildConfig.apiBase, appVersion: BuildConfig.version, storage: KeychainSessionStorage(service: "com.naijaridepro.rider"),
                                deviceId: DeviceIdentity.id(service: "com.naijaridepro.rider"), lockKey: "rider-session")
-        vm = RiderViewModel(client: client, location: DeviceLocation(source: locationSource), registerPush: { await Push.register($0) })
+        vm = RiderViewModel(client: client, location: DeviceLocation(source: locationSource), registerPush: { await Push.register($0) }, shrinkPhoto: { PhotoShrink.jpeg($0) })
     }
 }
 
@@ -39,7 +42,7 @@ struct RootView: View {
     @Bindable var vm: RiderViewModel
     let locationSource: CoreLocationSource
 
-    private let nav = [NavBar.Item("Home", Ic.home), NavBar.Item("Trips", Ic.route), NavBar.Item("Account", Ic.user)]
+    private let nav = [NavBar.Item("Home", Ic.home), NavBar.Item("Trips", Ic.route2), NavBar.Item("Wallet", Ic.wallet), NavBar.Item("Account", Ic.user)]
 
     var body: some View {
         ZStack {
@@ -72,11 +75,15 @@ struct RootView: View {
         case .otp: OtpScreen(vm: vm)
         case .locationPermission: LocationPermissionScreen(vm: vm, askForLocation: { done in locationSource.ask(done) })
         case .main:
-            VStack(spacing: 0) {
-                Group {
-                    switch vm.tab { case 0: HomeTab(vm: vm); case 1: TripsTab(vm: vm); default: AccountTab(vm: vm) }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                NavBar(nav, selected: $vm.tab, badge: [2: vm.unreadMessages])
+            ZStack {
+                VStack(spacing: 0) {
+                    Group {
+                        switch vm.tab { case 0: HomeTab(vm: vm); case 1: TripsTab(vm: vm); case 2: WalletTab(vm: vm); default: AccountTab(vm: vm) }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NavBar(nav, selected: $vm.tab, badge: [3: vm.unreadMessages])
+                }
+                // only when location is off or refused; nothing at all while it is on
+                if !rideIsLive(vm) { LocationGuard(source: locationSource, reason: "Turn it on so we can set your pickup point and show drivers near you.") }
             }
         case .whereTo: WhereToScreen(vm: vm)
         case .setOnMap: SetOnMapScreen(vm: vm)

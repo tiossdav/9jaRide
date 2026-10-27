@@ -4,7 +4,7 @@ import NinejaUI
 import RiderKit
 
 /// True while a ride covers the whole screen: finding a driver, on the way, in the car, or just finished.
-func rideIsLive(_ vm: RiderViewModel) -> Bool {
+@MainActor func rideIsLive(_ vm: RiderViewModel) -> Bool {
     if vm.tripDone != nil { return true }
     guard let s = vm.ride?.status else { return false }
     return ["REQUESTED", "SEARCHING_DRIVER", "DRIVER_ASSIGNED", "DRIVER_ARRIVED", "IN_TRANSIT"].contains(s)
@@ -117,7 +117,7 @@ struct RideOverlay: View {
                         Avatar(String((d?.name ?? "D").prefix(1)).uppercased(), size: 48, fontSize: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             Txt(d?.name ?? "Your driver", 15.5, 800)
-                            HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt(d?.rating.map { String(format: "%.1f", $0) } ?? "New", 12.5, 600, color: C.muted) }
+                            HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt(String(format: "%.1f", d?.rating ?? 5), 12.5, 600, color: C.muted) }
                         }
                         Spacer()
                     }.padding(.top, 12)

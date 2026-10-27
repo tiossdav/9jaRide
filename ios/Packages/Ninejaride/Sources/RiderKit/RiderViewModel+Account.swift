@@ -90,6 +90,22 @@ extension RiderViewModel {
         return out
     }
 
+    /// Uploads a new profile photo and shows it. The old one stays on file but is no longer used.
+    public func changePhoto(_ data: Data) {
+        Task { [weak self] in
+            guard let self else { return }
+            self.photoBusy = true; self.photoError = nil
+            defer { self.photoBusy = false }
+            do {
+                guard let bytes = self.shrinkPhoto(data) else { throw ApiException(0, nil, "That photo could not be read. Try another.") }
+                let id = try await self.api.uploadPhoto(bytes)
+                self.profile?.photoId = id
+                self.photo = bytes
+            } catch let e as ApiException { self.photoError = e.status >= 500 ? "The upload did not work. Please try again." : e.message }
+            catch { self.photoError = "That photo could not be used. Try another." }
+        }
+    }
+
     public var tripCount: Int { history.filter { $0.status == "TRIP_COMPLETED" }.count }
 
     public func refreshTrips() {

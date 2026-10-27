@@ -85,7 +85,8 @@ public struct NoticeSheet: View {
     }
 }
 
-/// The bottom tab bar.
+/// The bottom bar: one strip, edge to edge, with a thin line along its top, so a panel above it joins it. The chosen tab is a filled green square with a white icon
+/// and its name in green; the others are grey outlines.
 public struct NavBar: View {
     public struct Item { public let title: String; public let icon: [String]; public init(_ title: String, _ icon: [String]) { self.title = title; self.icon = icon } }
     let items: [Item]
@@ -95,19 +96,22 @@ public struct NavBar: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
+                let on = selected == i
                 Button { selected = i } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         ZStack(alignment: .topTrailing) {
-                            Icon24(items[i].icon, selected == i ? C.greenAccent : C.faint, 24)
-                            if let n = badge[i], n > 0 { Circle().fill(C.red).frame(width: 9, height: 9).offset(x: 3, y: -2) }
+                            Icon24(items[i].icon, on ? .white : C.muted, 22, stroke: on ? 1.9 : 1.8)
+                                .frame(width: 38, height: 32).background(on ? C.green : .clear, in: RoundedRectangle(cornerRadius: 11))
+                            if let n = badge[i], n > 0 { Circle().fill(C.red).frame(width: 9, height: 9).offset(x: -3, y: 3) }
                         }
-                        Txt(items[i].title, 11, selected == i ? 700 : 500, color: selected == i ? C.greenAccent : C.faint)
+                        Txt(items[i].title, 11, on ? 800 : 600, color: on ? C.greenAccent : C.muted, align: .center, maxLines: 1)
                     }
-                    .frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 4).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity).padding(.vertical, 2).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(items[i].title).accessibilityAddTraits(selected == i ? .isSelected : [])
+                .buttonStyle(.plain).accessibilityLabel(items[i].title).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .background(C.surface.ignoresSafeArea(edges: .bottom)).overlay(alignment: .top) { DividerLine() }
     }
 }

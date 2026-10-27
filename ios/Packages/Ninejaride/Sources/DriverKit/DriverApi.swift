@@ -20,7 +20,7 @@ public func parseOffer(_ json: JSON) -> ServerOffer? {
     return ServerOffer(
         rideId: id, code: o["code"]?.string ?? "", secondsLeft: o["secondsLeft"]?.int ?? 0, category: o["category"]?.string ?? "Ride", paymentMethod: o["paymentMethod"]?.string ?? "cash",
         pickup: pt(o["pickup"]), pickupAddress: o["pickup"]?["address"]?.string, dropoff: pt(o["dropoff"]), dropoffAddress: o["dropoff"]?["address"]?.string,
-        pickupKm: o["pickupKm"]?.double, expectedKobo: o["estimate"]?["expectedKobo"]?.long, riderName: o["rider"]?["name"]?.string ?? "Rider", riderRating: o["rider"]?["rating"]?.double)
+        pickupKm: o["pickupKm"]?.double, expectedKobo: o["estimate"]?["expectedKobo"]?.long, riderName: o["rider"]?["name"]?.string ?? "Rider")
 }
 
 /// The calls the driver app makes, on top of the shared client.
@@ -156,7 +156,7 @@ public final class DriverApi: @unchecked Sendable {
             let rate = total > tax ? Int((Double(commission) * 100.0 / Double(total - tax)).rounded()) : 0
             let receipt = FareReceipt(lines: [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)], total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
             return TripRecord(code: t["code"]?.string ?? "", whenText: whenText, receipt: receipt, pickup: t["pickup"]?.string ?? "", dropoff: t["dropoff"]?.string ?? "", distanceKm: Double(t["distanceM"]?.long ?? 0) / 1000.0,
-                              durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider", rating: 5))
+                              durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider"))
         }
         let td = o["today"]
         return (items, TodayTotals(trips: td?["trips"]?.int ?? 0, earnedKobo: td?["earnedKobo"]?.long ?? 0, distanceM: td?["distanceM"]?.long ?? 0, durationS: td?["durationS"]?.long ?? 0,
@@ -287,12 +287,6 @@ public final class DriverApi: @unchecked Sendable {
 
     public func sos(key: String, at: MapPoint?) async throws { _ = try await client.sos(key: key, at: at) }
 
-    public func rateRider(_ rideId: String, stars: Int, tags: [String], comment: String) async throws {
-        var body: [String: JSON] = ["stars": .number(Double(stars)), "tags": .array(tags.map { .string($0) })]
-        let c = comment.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !c.isEmpty { body["comment"] = .string(c) }
-        try await client.call("POST", "/rides/\(rideId)/rating", body: .object(body), auth: true)
-    }
 
     /// This phone is now the one the driver is online on. Any other phone with the account is told to go offline.
     public func claimOnline() async throws { try await client.call("POST", "/driver/online", body: [:], auth: true) }

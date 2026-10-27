@@ -13,8 +13,9 @@ struct DriverApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(vm: env.vm, locationSource: env.locationSource)
-                .preferredColorScheme(.light) // the driver app is the light design
+            StatusBarHost(window: .light, look: .light) { // the driver app is the light design
+                RootView(vm: env.vm, locationSource: env.locationSource)
+            }
                 .onChange(of: phase) { _, p in env.vm.setVisible(p == .active) }
         }
     }
@@ -27,6 +28,7 @@ final class DriverEnvironment {
     let vm: DriverViewModel
 
     init() {
+        UITextField.appearance().keyboardAppearance = .light // a screen with a green top turns the window dark for its status bar; the keyboard stays light
         let service = "com.naijaridepro.driver"
         let client = ApiClient(baseURL: BuildConfig.apiBase, appVersion: BuildConfig.version, storage: KeychainSessionStorage(service: service),
                                deviceId: DeviceIdentity.id(service: service), lockKey: "driver-session")
@@ -42,7 +44,7 @@ struct RootView: View {
     let locationSource: CoreLocationSource
 
     private let order: [DriverTab] = [.home, .trips, .earnings, .account]
-    private var items: [NavBar.Item] { [NavBar.Item("Home", Ic.home), NavBar.Item("Trips", Ic.route), NavBar.Item("Earnings", Ic.wallet), NavBar.Item("Profile", Ic.user)] }
+    private var items: [NavBar.Item] { [NavBar.Item("Home", Ic.home), NavBar.Item("Trips", Ic.route2), NavBar.Item("Earnings", Ic.wallet), NavBar.Item("Profile", Ic.user)] }
 
     var body: some View {
         ZStack {
@@ -60,6 +62,7 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: vm.dialog)
         .task { vm.boot() }
+        .onReceive(NotificationCenter.default.publisher(for: .rideDestinationChanged)) { _ in vm.rideEventArrived() }
         .task(id: vm.toast) { if vm.toast != nil { try? await Task.sleep(nanoseconds: 3_000_000_000); vm.toast = nil } }
         .onChange(of: vm.phase) { _, _ in vm.pendingConfirm = nil } // an offer that times out takes its question with it
         .onChange(of: vm.dialog) { _, d in if d != nil { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
@@ -78,11 +81,15 @@ struct RootView: View {
         case .locationPermission: LocationPermissionScreen(vm: vm, askForLocation: { done in locationSource.ask(done) })
         case .updateRequired: UpdateRequiredScreen(vm: vm)
         case .main:
-            VStack(spacing: 0) {
-                Group {
-                    switch vm.tab { case .home: HomeScreen(vm: vm); case .trips: TripsScreen(vm: vm); case .earnings: EarningsScreen(vm: vm); case .account: ProfileScreen(vm: vm) }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                NavBar(items, selected: Binding(get: { order.firstIndex(of: vm.tab) ?? 0 }, set: { vm.selectTab(order[$0]) }))
+            ZStack {
+                VStack(spacing: 0) {
+                    Group {
+                        switch vm.tab { case .home: HomeScreen(vm: vm); case .trips: TripsScreen(vm: vm); case .earnings: EarningsScreen(vm: vm); case .account: ProfileScreen(vm: vm) }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NavBar(items, selected: Binding(get: { order.firstIndex(of: vm.tab) ?? 0 }, set: { vm.selectTab(order[$0]) }))
+                }
+                // only when location is off or refused; nothing at all while it is on
+                if vm.phase == .none { LocationGuard(source: locationSource, reason: "Turn it on so trips near you can find you.") }
             }
         case .inbox: InboxScreen(vm: vm)
         case .goOnlineChecks: GoOnlineChecksScreen(vm: vm)

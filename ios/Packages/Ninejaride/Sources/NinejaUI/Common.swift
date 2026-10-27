@@ -2,36 +2,29 @@
 import SwiftUI
 import NinejaCore
 
-/// The "9ja" tile on the green headers.
-public struct LogoTile: View {
-    public init() {}
-    public var body: some View {
-        (Text("9").font(appFont(24, 800)) + Text("ja").font(appFont(24, 800)).italic()).foregroundStyle(C.green)
-            .frame(width: 52, height: 52).background(.white, in: RoundedRectangle(cornerRadius: 14))
-            .accessibilityHidden(true)
-    }
-}
-
-/// Green header with the logo, then the form underneath.
+/// Green header with the title, then the form underneath, and "Powered by 9jaRidePro" at the foot (left off where `powered` is false).
 public struct AuthFrame<Content: View>: View {
     let title: String
     let subtitle: String
+    let powered: Bool
     let content: Content
-    public init(_ title: String, _ subtitle: String, @ViewBuilder content: () -> Content) { self.title = title; self.subtitle = subtitle; self.content = content() }
+    public init(_ title: String, _ subtitle: String, powered: Bool = true, @ViewBuilder content: () -> Content) { self.title = title; self.subtitle = subtitle; self.powered = powered; self.content = content() }
     public var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                LogoTile()
-                Spacer().frame(height: 56)
-                Txt(title, 34, 800, color: .white)
-                Txt(subtitle, 14.5, 500, color: C.onGreenMuted).padding(.top, 6)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Txt(title, 34, 800, color: .white)
+                    Txt(subtitle, 14.5, 500, color: C.onGreenMuted).padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 40).padding(.bottom, 26)
+                .background(C.green.ignoresSafeArea(edges: .top))
+                ScrollView { VStack(alignment: .leading, spacing: 12) { content }.padding(.horizontal, 20).padding(.vertical, 24) }
+                    .scrollDismissesKeyboard(.interactively)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
-            .background(C.green.ignoresSafeArea(edges: .top))
-            ScrollView { VStack(alignment: .leading, spacing: 12) { content }.padding(.horizontal, 20).padding(.vertical, 24) }
-                .scrollDismissesKeyboard(.interactively)
+            if powered { PoweredBy().allowsHitTesting(false) }
         }
         .background(C.bg.ignoresSafeArea())
+        .lightStatusBar()
     }
 }
 

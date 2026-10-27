@@ -1,34 +1,47 @@
 import SwiftUI
+import PhotosUI
 import NinejaCore
 import NinejaUI
 import RiderKit
 
 
+/// The rider's Account: laid out as the driver's Profile is: the picture, the name and what they are, three small figures, then the menu.
 struct AccountTab: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
+        let name = (vm.profile?.name).flatMap { $0.isEmpty ? nil : $0 } ?? "Rider"
+        let scheduled = vm.schedules.reduce(0) { $0 + $1.rides.filter { $0.status == "SCHEDULED" }.count }
+        let privacy = AmountPrivacy.shared
         ScreenPage {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 14) {
-                        Avatar(String((vm.profile?.name ?? "R").prefix(1)).uppercased(), size: 60, fontSize: 24)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Txt((vm.profile?.name).flatMap { $0.isEmpty ? nil : $0 } ?? "Rider", 20, 800)
-                            Txt(vm.profile?.phone ?? "", 13.5, 500, color: C.muted)
-                        }
-                    }.padding(.bottom, 10)
-                    MenuRow(Ic.user, "Personal details") { vm.push(.personalDetails) }
-                    MenuRow(Ic.wallet, "Wallet", detail: vm.wallet.map { naira($0.availableKobo) + " available" }) { vm.refreshWallet(); vm.push(.wallet) }
-                    MenuRow(Ic.bell, "Inbox", detail: vm.unreadMessages > 0 ? "\(vm.unreadMessages) new" : nil) { vm.push(.inbox) }
-                    MenuRow(Ic.gift, "Refer a friend") { vm.push(.refer) }
-                    MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
-                    MenuRow(Ic.help, "Help and support") { vm.push(.help) }
-                    MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }
-                    MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
-                    Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
-                }.padding(20)
+                VStack(spacing: 4) {
+                    Avatar(String(name.prefix(1)).uppercased(), size: 72, fontSize: 28, photo: vm.photo).padding(.top, 28)
+                    Txt(name, 20, 800).padding(.top, 6)
+                    Txt(vm.profile?.phone ?? "", 13, 500, color: C.muted)
+                    HStack(spacing: 10) {
+                        stat(String(vm.tripCount), "Trips")
+                        stat(vm.wallet.map { privacy.shown(naira($0.availableKobo)) } ?? "-", "Wallet")
+                        stat(String(scheduled), "Scheduled")
+                    }.padding(.top, 12)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Txt("MY DETAILS", 12, 600, color: C.muted, spacing: 1)
+                        MenuRow(Ic.user, "Personal details", detail: "Photo, name and phone") { vm.push(.personalDetails) }
+                        MenuRow(Ic.wallet, "Wallet", detail: vm.wallet.map { privacy.shown(naira($0.availableKobo)) + " available" } ?? "Top up and pay for trips") { vm.refreshWallet(); vm.push(.wallet) }
+                        MenuRow(Ic.bell, "Inbox", detail: vm.unreadMessages > 0 ? "\(vm.unreadMessages) new" : "Messages from 9jaRide") { vm.push(.inbox) }
+                        MenuRow(Ic.gift, "Refer a friend", detail: "Share 9jaRide") { vm.push(.refer) }
+                        MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
+                        MenuRow(Ic.help, "Help & support", detail: "Contact our team") { vm.push(.help) }
+                        MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
+                        MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
+                        Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
+                    }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.horizontal, 20).padding(.bottom, 36)
             }
         }
+    }
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) { Txt(value, 15, 800, maxLines: 1); Txt(label, 11.5, 500, color: C.muted) }
+            .padding(12).frame(maxWidth: .infinity).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
     }
 }
 
@@ -64,17 +77,35 @@ struct LogoutSheet: View {
     }
 }
 
+/// What the rider gave at sign-up, with a photo they can replace.
 struct PersonalDetailsScreen: View {
     @Bindable var vm: RiderViewModel
+    @State private var item: PhotosPickerItem?
     var body: some View {
+        let name = vm.profile?.name ?? ""
         ScreenPage {
             VStack(alignment: .leading, spacing: 12) {
                 ScreenHeader("Personal details", onBack: { vm.pop() }).padding(.horizontal, -20)
-                readOnly("Full name", vm.profile?.name ?? "")
+                VStack(spacing: 8) {
+                    PhotosPicker(selection: $item, matching: .images) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Avatar(String(name.prefix(1)).uppercased(), size: 76, fontSize: 30, photo: vm.photo)
+                                .overlay { if vm.photoBusy { Circle().fill(Color.black.opacity(0.35)); Txt("...", 22, 800, color: .white) } }
+                            Icon24(Ic.edit, .white, 13).frame(width: 26, height: 26).background(C.orangeIcon, in: Circle()).overlay(Circle().stroke(C.bg, lineWidth: 2))
+                        }
+                    }.disabled(vm.photoBusy).accessibilityLabel("Change photo")
+                    if let e = vm.photoError { Txt(e, 12.5, 600, color: C.redText, align: .center) }
+                    Txt(name.isEmpty ? "Rider" : name, 18, 800)
+                }.frame(maxWidth: .infinity)
+                readOnly("Full name", name)
                 readOnly("Mobile number", vm.profile?.phone ?? "")
                 Txt("To change your name or number, contact support.", 12.5, 500, color: C.muted)
                 Spacer()
             }.padding(20)
+        }
+        .onChange(of: item) { _, i in
+            guard let i else { return }
+            Task { if let data = try? await i.loadTransferable(type: Data.self) { vm.changePhoto(data) }; item = nil }
         }
     }
     private func readOnly(_ label: String, _ value: String) -> some View {
@@ -85,39 +116,65 @@ struct PersonalDetailsScreen: View {
     }
 }
 
+/// The wallet as a screen of its own, opened from the Wallet tile on Home or from "Transactions".
 struct WalletScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader("Wallet", onBack: { vm.pop() })
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Txt("Available balance", 12.5, 600, color: C.onGreenMuted)
-                            Txt(naira(vm.wallet?.availableKobo ?? 0), 32, 800, color: .white)
-                            let held = (vm.wallet?.balanceKobo ?? 0) - (vm.wallet?.availableKobo ?? 0)
-                            if held > 0 { Txt("\(naira(held)) held for rides in progress", 12, 500, color: C.onGreenMuted) }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(20).background(C.green, in: RoundedRectangle(cornerRadius: 22))
-                        Btn("Top up") { vm.push(.topUp) }
-                        Txt("ACTIVITY", 11, 500, color: C.muted, spacing: 1)
-                        if vm.walletTx.isEmpty { EmptyState(icon: Ic.wallet, title: "No activity yet", sub: "Top-ups and ride payments will show here.") }
-                        ForEach(vm.walletTx) { t in
-                            HStack(spacing: 12) {
-                                RoundIconTile(t.amountKobo >= 0 ? Ic.arrowDown : Ic.arrowUp, tint: t.amountKobo >= 0 ? C.greenAccent : C.redText, bg: t.amountKobo >= 0 ? C.greenTint : C.redCard, size: 40, iconSize: 20)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Txt((t.memo).flatMap { $0.isEmpty ? nil : $0 } ?? t.kind.replacingOccurrences(of: "_", with: " ").capitalized, 14, 700, maxLines: 1)
-                                    Txt(whenText(t.at), 12, 500, color: C.muted)
-                                }
-                                Spacer()
-                                Txt(nairaSigned(t.amountKobo), 14, 800, color: t.amountKobo >= 0 ? C.greenAccent : C.ink)
-                            }
-                        }
-                    }.padding(.horizontal, 20).padding(.bottom, 36)
-                }
-                .refreshable { vm.refreshWallet() }
+                WalletBody(vm: vm)
             }
         }
+    }
+}
+
+/// The wallet as a tab: the same balance box and activity, with the tab bar under it.
+struct WalletTab: View {
+    @Bindable var vm: RiderViewModel
+    var body: some View {
+        ScreenPage {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Txt("Wallet", 20, 800)
+                    Txt("Pay for trips without cash", 12, 500, color: C.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 4)
+                WalletBody(vm: vm)
+            }
+        }
+        .task { vm.refreshWallet() }
+    }
+}
+
+private struct WalletBody: View {
+    @Bindable var vm: RiderViewModel
+    var body: some View {
+        let privacy = AmountPrivacy.shared
+        let held = (vm.wallet?.balanceKobo ?? 0) - (vm.wallet?.availableKobo ?? 0)
+        let last = vm.walletTx.first
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                BalanceCard(
+                    label: "Available", amount: naira(vm.wallet?.availableKobo ?? 0, forceDecimals: true), actionLabel: "Add money", onAction: { vm.push(.topUp) },
+                    metaLabel: held > 0 ? "Held for rides" : nil, metaValue: held > 0 ? naira(held) : nil,
+                    strip: last.map { t in BalanceStrip(title: (t.memo).flatMap { $0.isEmpty ? nil : $0 } ?? t.kind.replacingOccurrences(of: "_", with: " ").capitalized, amount: nairaSigned(t.amountKobo)) { vm.push(.wallet) } }
+                )
+                Txt("ACTIVITY", 11, 500, color: C.muted, spacing: 1)
+                if vm.walletTx.isEmpty { EmptyState(icon: Ic.wallet, title: "No activity yet", sub: "Top-ups and ride payments will show here.") }
+                ForEach(vm.walletTx) { t in
+                    HStack(spacing: 12) {
+                        RoundIconTile(t.amountKobo >= 0 ? Ic.arrowDown : Ic.arrowUp, tint: t.amountKobo >= 0 ? C.greenAccent : C.redText, bg: t.amountKobo >= 0 ? C.greenTint : C.redCard, size: 40, iconSize: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Txt((t.memo).flatMap { $0.isEmpty ? nil : $0 } ?? t.kind.replacingOccurrences(of: "_", with: " ").capitalized, 14, 700, maxLines: 1)
+                            Txt(whenText(t.at), 12, 500, color: C.muted)
+                        }
+                        Spacer()
+                        Txt(privacy.shown(nairaSigned(t.amountKobo)), 14, 800, color: t.amountKobo >= 0 ? C.greenAccent : C.ink)
+                    }
+                }
+            }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+        }
+        .refreshable { vm.refreshWallet() }
     }
 }
 

@@ -239,7 +239,7 @@ public struct ReportForm: View {
                         if let tripLabel { Chip(tripLabel) }
                         Txt("What is it about?", 13, 600, color: C.muted)
                         FlowRow(spacing: 8) { ForEach(reportTopics, id: \.code) { t in PillChoice(t.label, selected: topic == t.code) { topic = t.code } } }
-                        InputField("Tell us what happened", text: $message, placeholder: "Write here", lines: 4...8, maxLength: 1000)
+                        InputField("Tell us what happened", text: $message, placeholder: "Write here", maxLength: 1000, lines: 4...8)
                         if let notice { Txt(notice, 13, 600, color: C.greenAccent) }
                         Btn(sending ? "Sending..." : "Send report", enabled: !sending && message.trimmingCharacters(in: .whitespacesAndNewlines).count >= 5) { onSend(topic, message) }
                         if !reports.isEmpty {
@@ -312,7 +312,7 @@ public struct FeedbackForm: View {
                 }
             }
             FlowRow(spacing: 8) { ForEach(tags, id: \.self) { t in PillChoice(t, selected: picked.contains(t)) { if picked.contains(t) { picked.remove(t) } else { picked.insert(t) } } } }
-            InputField(text: $comment, placeholder: "Anything else? (optional)", lines: 2...4, maxLength: 500)
+            InputField(text: $comment, placeholder: "Anything else? (optional)", maxLength: 500, lines: 2...4)
             Btn(sent ? "Thank you" : "Send", enabled: !sent, action: onSend)
         }
     }

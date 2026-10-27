@@ -54,6 +54,43 @@ extension UIColor {
     }
 }
 
+/// A screen with a green top says so, and the app's root (`StatusBarHost`) draws the status bar in white while it is showing.
+private struct GreenTopKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+/// A screen with a white top says so, and the root draws the status bar in dark while it is showing (the rider's splash, in the dark look).
+private struct WhiteTopKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+extension View {
+    /// For a screen whose top is white whatever the app's look: the clock and battery are drawn dark.
+    public func darkStatusBar() -> some View { preference(key: WhiteTopKey.self, value: true) }
+    /// For a screen whose top is green under the status bar: the clock and battery are drawn in white, whatever the app's look.
+    public func lightStatusBar() -> some View { preference(key: GreenTopKey.self, value: true) }
+}
+
+/// The root of an app. While a screen with a green top is showing, the window is told it is dark (that is what turns the status bar white) and every colour is held at
+/// the app's own look, so nothing on the screen changes. `window` is the look the app asks the phone for (nil: follow the phone); `look` is the look it really has.
+public struct StatusBarHost<Content: View>: View {
+    let window: ColorScheme?
+    let look: ColorScheme
+    let content: Content
+    @State private var greenTop = false
+    @State private var whiteTop = false
+    public init(window: ColorScheme?, look: ColorScheme, @ViewBuilder content: () -> Content) { self.window = window; self.look = look; self.content = content() }
+    public var body: some View {
+        let white = greenTop && look == .light
+        let dark = whiteTop && look == .dark
+        content
+            .onPreferenceChange(GreenTopKey.self) { greenTop = $0 }
+            .onPreferenceChange(WhiteTopKey.self) { whiteTop = $0 }
+            .environment(\.colorScheme, look)
+            .preferredColorScheme(white ? .dark : dark ? .light : window)
+    }
+}
+
 /// Multiplies every font size in the design. 1.0 is the design's own size; the phone screens are narrower, so 0.9 reads better.
 public let textScale: CGFloat = 0.9
 

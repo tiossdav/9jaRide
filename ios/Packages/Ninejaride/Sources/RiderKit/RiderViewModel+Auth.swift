@@ -121,7 +121,11 @@ extension RiderViewModel {
     func afterSignIn() {
         loadCategories()
         Task { [weak self] in if let self { await self.registerPush(self.client) } } // so trip updates reach this phone
-        Task { [weak self] in if let self { self.profile = try? await self.api.profile() } }
+        Task { [weak self] in
+            guard let self else { return }
+            self.profile = try? await self.api.profile()
+            if let id = self.profile?.photoId, let bytes = try? await self.api.fileBytes(id) { self.photo = bytes }
+        }
         refreshWallet()
         refreshTrips()
         refreshInbox()
@@ -153,7 +157,7 @@ extension RiderViewModel {
             guard let self else { return }
             self.pollJob?.cancel(); self.carJob?.cancel(); self.clockJob?.cancel(); self.ride = nil
             await self.api.logout()
-            self.profile = nil; self.phoneDigits = ""; self.otp = ""; self.fullName = ""
+            self.profile = nil; self.photo = nil; self.phoneDigits = ""; self.otp = ""; self.fullName = ""
             self.history = []; self.schedules = []; self.wallet = nil; self.inbox = []
             self.reset(.welcome)
         }

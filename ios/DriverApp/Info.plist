@@ -2,45 +2,63 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleDisplayName</key><string>9jaRide Pro Driver</string>
-	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
-	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
-	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LSRequiresIPhoneOS</key><true/>
-	<key>ITSAppUsesNonExemptEncryption</key><false/>
-	<key>UILaunchScreen</key>
+	<key>ApiBase</key>
+	<string>$(API_BASE)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>9jaRide Pro Driver</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>MapboxToken</key>
+	<string>$(MAPBOX_TOKEN)</string>
+	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>UIColorName</key><string></string>
-		<key>UIImageName</key><string></string>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
-	<key>UISupportedInterfaceOrientations</key>
-	<array><string>UIInterfaceOrientationPortrait</string></array>
+	<key>NSCameraUsageDescription</key>
+	<string>9jaRide Pro uses the camera to take your driver photo and photos of your documents and vehicle for your application.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>While you are online, 9jaRide Pro shares your location with the rider on your trip and our safety team, even when the app is behind another app or the screen is off. Choose Always so trip requests keep reaching you.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>9jaRide Pro uses your location to match you with riders near you and to show your position on the map.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>When trip audio recording is switched on and you have agreed to it, 9jaRide Pro records the trip from the moment you confirm arrival, for the safety of drivers and riders.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>9jaRide Pro lets you choose a photo of a document or your profile picture from your library.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
 		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
-	<key>ApiBase</key><string>$(API_BASE)</string>
-	<key>MapboxToken</key><string>$(MAPBOX_TOKEN)</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>9jaRide Pro uses your location to match you with riders near you and to show your position on the map.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>While you are online, 9jaRide Pro shares your location with the rider on your trip and our safety team, even when the app is behind another app or the screen is off. Choose Always so trip requests keep reaching you.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>When trip audio recording is switched on and you have agreed to it, 9jaRide Pro records the trip from the moment you confirm arrival, for the safety of drivers and riders.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>9jaRide Pro uses the camera to take your driver photo and photos of your documents and vehicle for your application.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>9jaRide Pro lets you choose a photo of a document or your profile picture from your library.</string>
-	<key>NSAppTransportSecurity</key>
+	<key>UILaunchScreen</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key><true/>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>brand_mark_white</string>
 	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
 </dict>
 </plist>

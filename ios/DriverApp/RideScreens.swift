@@ -3,7 +3,7 @@ import NinejaCore
 import NinejaUI
 import DriverKit
 
-private func carMarkers(_ vm: DriverViewModel) -> [MapMarker] { vm.carPoint.map { [MapMarker(.car, $0)] } ?? [] }
+@MainActor private func carMarkers(_ vm: DriverViewModel) -> [MapMarker] { vm.carPoint.map { [MapMarker(.car, $0)] } ?? [] }
 
 /// White sheet pinned to the bottom of a map screen, as in the design.
 private struct BottomSheetCard<Content: View>: View {
@@ -107,7 +107,6 @@ struct OfferScreen: View {
                 HStack(spacing: 10) {
                     Avatar(String(o.rider.name.prefix(1)), size: 34, fontSize: 14)
                     Txt(o.rider.name, 14.5, 700)
-                    HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt("\(o.rider.rating)", 13, 600, color: C.muted) }
                     Spacer()
                     Txt("Trip \(o.code)", 12, 500, color: C.muted)
                 }
@@ -142,7 +141,7 @@ struct ToPickupScreen: View {
                 }
                 HStack(spacing: 12) {
                     Avatar(String(o.rider.name.prefix(1)), size: 46, fontSize: 19)
-                    VStack(alignment: .leading, spacing: 2) { Txt(o.rider.name, 16, 700); HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt("\(o.rider.rating)", 13, 500, color: C.muted) } }
+                    Txt(o.rider.name, 16, 700)
                 }
                 ContactRow(vm: vm, noShow: false)
                 RouteBlock(from: o.pickup, to: o.dropoff)
@@ -173,6 +172,11 @@ struct WaitingScreen: View {
                     let parts = o.pickup.components(separatedBy: ",")
                     Txt("Pickup point · \(parts.first ?? ""), \(parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")", 13, 500, color: C.muted)
                 }
+                // where the rider is going, here too, so a change made while the driver waits is seen without starting the trip
+                HStack(spacing: 10) {
+                    Icon24(Ic.pin, C.orange, 20)
+                    VStack(alignment: .leading, spacing: 0) { Txt("Drop-off", 11, 600, color: C.muted); Txt(o.dropoff, 13.5, 700, maxLines: 2) }.frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.horizontal, 12).padding(.vertical, 10).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
                 HStack(spacing: 14) {
                     Icon24(Ic.clock, C.orangeIcon, 30)
                     VStack(alignment: .leading, spacing: 1) { Txt(clock(vm.waitingSeconds), 26, 800); Txt("Waiting time. Charged only after the free window.", 12.5, 500, color: C.muted) }
@@ -181,6 +185,7 @@ struct WaitingScreen: View {
                 ContactRow(vm: vm, noShow: true)
                 Btn("Start trip") { vm.confirm(title: "Start the trip?", text: "Only start once the rider is in the car.", label: "Yes, start trip") { vm.startTrip() } }
             }
+            if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
         }
     }
 }
@@ -325,28 +330,20 @@ struct CollectFareScreen: View {
     }
 }
 
-/// Rate the rider.
-struct RateRiderScreen: View {
+/// The trip is over: what the driver earned, and the way home. (Riders rate drivers; drivers do not rate riders.)
+struct TripCompleteScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
-        let o = vm.offer
         ScreenPage {
             ScrollView {
                 VStack(spacing: 14) {
                     Icon24(Ic.check, .white, 30, stroke: 2.6).frame(width: 60, height: 60).background(C.greenAccent, in: Circle()).padding(.top, 6)
                     Txt("Trip complete", 22, 800)
                     Txt("You earned \(naira(vm.receipt.earn - vm.receipt.vehicleDeduction, forceDecimals: true))", 14, 500, color: C.muted)
-                    VStack(spacing: 14) {
-                        if vm.feedbackThanks { Txt(QuickComments.thanks, 14, 600, color: C.greenAccent, align: .center) }
-                        else {
-                            Txt("How was \(o.rider.name)?", 16, 700)
-                            FeedbackForm(title: "Rate the rider", tags: QuickComments.forStars(vm.rating, ofRider: true), rating: Binding(get: { vm.rating }, set: { vm.setStars($0) }), picked: $vm.ratingTags, comment: $vm.ratingComment, sent: false, onSend: { vm.submitRating() })
-                        }
-                        Button { vm.push(.help) } label: { Txt("Report a problem", 14.5, 700, color: C.green) }.buttonStyle(.plain).padding(4)
-                    }.padding(18).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
-                    Btn("Back to home", kind: .outline, height: 46) { vm.finishRide() }
+                    Button { vm.push(.help) } label: { Txt("Report a problem", 14.5, 700, color: C.green) }.buttonStyle(.plain).padding(4)
+                    Btn("Back to home", height: 46) { vm.finishRide() }
                 }.padding(.horizontal, 20).padding(.vertical, 40)
-            }.scrollDismissesKeyboard(.interactively)
+            }
         }
     }
 }
@@ -406,7 +403,7 @@ struct RideFlow: View {
                 case .waiting: WaitingScreen(vm: vm)
                 case .inTrip: InTripScreen(vm: vm)
                 case .collect: CollectFareScreen(vm: vm)
-                case .rate: RateRiderScreen(vm: vm)
+                case .complete: TripCompleteScreen(vm: vm)
                 case .sosSent: SosSentScreen(vm: vm)
                 case .none: EmptyView()
                 }
