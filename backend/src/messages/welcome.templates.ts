@@ -94,30 +94,89 @@ export function welcomeSmsTemplate(role: 'rider' | 'driver', env: NodeJS.Process
 }
 
 /**
- * THE REMINDERS to a driver who signed up but has not sent their application. Up to three, on the days staff set in the admin dashboard (Setup, Driver reminders;
- * 1, 3 and 7 days after sign-up until they do), each at 10:00 Lagos time, by text, email and in the Inbox; then no more. They stop the moment an application is sent.
- * The email and the Inbox carry the full wording below (the email's own heading already says "Hello, <first name>"); the text message is the short one.
- * {firstName} is filled in; {link} is the Driver Onboarding Portal (APPLY_URL on the server changes it). Environment variables override the wording:
- * INCOMPLETE_REMINDER_1, _2, _3, INCOMPLETE_REMINDER_SMS and INCOMPLETE_REMINDER_TITLE.
+ * THE REMINDERS to a driver who signed up but has not sent their application. Up to three on the days staff set in the admin dashboard (Setup, Driver reminders;
+ * 1, 3 and 7 days after sign-up), then one every week until eight weeks after sign-up (ten at most), between 9:00 and 18:00 Lagos time. They stop the moment an
+ * application is sent. The first three go by text, email and in the Inbox; the weekly ones by email (by text only for a driver with no email address) and in the Inbox.
+ * Each stage has its own wording: a friendly reminder (after 24 hours), an encouraging follow-up (after 72 hours), a stronger call to action (after a week) and the
+ * weekly check-in.
+ * The email and the Inbox carry the full wording below (the email's own heading already says "Hello, <first name>", so the wording does not greet again); the text
+ * message is the short one. {link} is the Driver Onboarding Portal (APPLY_URL on the server changes it). Environment variables override the wording:
+ * INCOMPLETE_REMINDER_1 to _4 (the bodies), INCOMPLETE_REMINDER_TITLE (every subject) or INCOMPLETE_REMINDER_TITLE_1 to _4, and INCOMPLETE_REMINDER_SMS.
  */
 export const INCOMPLETE_REMINDER_TITLE = 'Finish your 9jaRide Pro registration';
+export const INCOMPLETE_REMINDER_TITLES = [
+  'Friendly reminder: finish your 9jaRide Pro registration',
+  'You are one step closer: finish your 9jaRide Pro registration',
+  'Your 9jaRide Pro registration is still incomplete',
+  'We are checking in: finish your 9jaRide Pro registration',
+];
 export const DEFAULT_APPLY_URL = 'https://9jaridepro.com/drive/apply/';
-const REMINDER_TEXT = [
-  'Thank you for choosing 9jaRide Pro, your trusted journey partner.',
-  'We noticed that you are yet to complete your registration. Kindly visit our Driver Onboarding Portal below and complete all the required steps so we can proceed with your verification.',
-  '{link}',
-  'We look forward to having you onboard as we build a safer, smarter, and more rewarding driving experience together.',
-  '9jaRide Pro \u2014 Your Trusted Journey Partner.',
-].join('\n\n');
-export const INCOMPLETE_REMINDER_TEMPLATES = [REMINDER_TEXT, REMINDER_TEXT, REMINDER_TEXT];
+const SIGN_OFF = '9jaRide Pro \u2014 Promises Made. Promises Kept.';
+export const INCOMPLETE_REMINDER_TEMPLATES = [
+  // after 24 hours: a friendly reminder
+  [
+    'Thank you for choosing 9jaRide Pro, your trusted journey partner! \u{1F91D}',
+    'We noticed that you started your driver registration but are yet to complete it. We understand you may have been busy, so this is a gentle reminder to pick up where you stopped and complete your registration.',
+    'Kindly log in to your onboarding portal to complete the remaining steps:',
+    '\u{1F517} {link}',
+    'We look forward to having you on board!',
+    SIGN_OFF,
+  ].join('\n\n'),
+  // after 72 hours: an encouraging follow-up
+  [
+    'We hope you are doing well!',
+    'It has been a few days since you started your registration with 9jaRide Pro, and we would love to see you complete the process.',
+    'You have already taken the first step towards joining our community of journey partners. Kindly complete the outstanding requirements so we can proceed with your verification.',
+    'Complete your registration here:',
+    '\u{1F517} {link}',
+    'We are looking forward to welcoming you fully to the 9jaRide Pro family. Thank you for choosing to drive with us! \u{1F697}',
+  ].join('\n\n'),
+  // after a week: a stronger call to action
+  [
+    'It has been a week since you began your registration with 9jaRide Pro, but your registration is still incomplete.',
+    'We would not want you to miss out on the opportunity to join our growing community of drivers and journey partners.',
+    'Please take a few minutes to log in and complete your outstanding registration steps:',
+    '\u{1F517} {link}',
+    'Your journey with 9jaRide Pro starts with completing your registration. We look forward to having you on board!',
+    'Thank you for your interest and trust in us.',
+    SIGN_OFF,
+  ].join('\n\n'),
+  // every week after that, until eight weeks after sign-up: the weekly check-in (the same wording each time)
+  [
+    'We are checking in on you! \u{1F44B}',
+    'Your registration with 9jaRide Pro, your trusted journey partner, is still awaiting completion, and we would love to have you join us.',
+    'If you have not had the chance to finish your registration, kindly use the link below to continue where you stopped:',
+    '\u{1F517} {link}',
+    'If you have already completed your registration, please disregard this reminder.',
+    'Thank you for considering 9jaRide Pro. We look forward to welcoming you to the family as we work together to improve transportation across Nigeria. \u{1F91D}',
+    SIGN_OFF,
+  ].join('\n\n'),
+];
 export const INCOMPLETE_REMINDER_SMS = '9jaRide Pro: Hi {firstName}, you are yet to complete your registration. Finish it here so we can verify you: {link}';
 export const DEFAULT_REMINDER_DAYS = [1, 3, 7];
+/** The weekly reminders stop this many days after sign-up (eight weeks). */
+export const REMINDER_WEEKLY_UNTIL_DAYS = 56;
+
+/**
+ * Every day a reminder is due, counted from the start of the person's clock: the days staff chose, then one a week after the last of them while that is still
+ * within eight weeks (1, 3, 7, 14, 21, 28, 35, 42, 49, 56 by default: ten at most).
+ */
+export function reminderDays(afterDays: number[], untilDays = REMINDER_WEEKLY_UNTIL_DAYS): number[] {
+  const out = [...afterDays];
+  for (let d = (afterDays[afterDays.length - 1] ?? 0) + 7; d <= untilDays; d += 7) out.push(d);
+  return out;
+}
+
+/** Which wording stage number `index` (0 for the first reminder) uses: the weekly wording repeats from the fourth on. */
+export const reminderStageOf = (index: number) => Math.min(index, INCOMPLETE_REMINDER_TEMPLATES.length - 1);
 
 const applyLink = (env: NodeJS.ProcessEnv) => env.APPLY_URL?.trim() || DEFAULT_APPLY_URL;
 
-export function incompleteReminder(stage: number, env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
+export function incompleteReminder(index: number, env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
+  const stage = reminderStageOf(index);
   const body = env[`INCOMPLETE_REMINDER_${stage + 1}`]?.trim() || INCOMPLETE_REMINDER_TEMPLATES[stage] || '';
-  return { title: env.INCOMPLETE_REMINDER_TITLE?.trim() || INCOMPLETE_REMINDER_TITLE, body: body.replace('{link}', applyLink(env)).trim() };
+  const title = env[`INCOMPLETE_REMINDER_TITLE_${stage + 1}`]?.trim() || env.INCOMPLETE_REMINDER_TITLE?.trim() || INCOMPLETE_REMINDER_TITLES[stage] || INCOMPLETE_REMINDER_TITLE;
+  return { title, body: body.replace('{link}', applyLink(env)).trim() };
 }
 
 /** The short text-message version of the reminder (one text, not three). */

@@ -30,13 +30,21 @@ export class ReminderSettingsController {
   @Roles('admin') @Get()
   current() { return this.messages.reminderSettings(); }
 
+  /** Who is waiting for a reminder and the days they go out. Reads only. */
+  @Roles('admin') @Get('preview')
+  preview() { return this.messages.reminderPreview(); }
+
+  /** Sends reminder 1, 2, 3 or 4 (the weekly one) to the signed-in administrator's own address, to see it arrive. Nobody else gets it. */
+  @Roles('admin') @Post('test') @HttpCode(200)
+  test(@CurrentUser() me: Principal, @Body() body: { stage?: unknown }) { return this.messages.sendReminderTest(me.id, Number(body?.stage) || 1); }
+
   @Roles('admin') @Put() @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
   save(@CurrentUser() me: Principal, @Body() body: { enabled?: unknown; afterDays?: unknown }) {
     return this.messages.saveReminderSettings(me.id, { enabled: body?.enabled, afterDays: body?.afterDays });
   }
 }
 
-/** Tries the texts and emails that failed again, every ten minutes, a few times, for a day. Also sends the reminders to drivers who have not sent their application, at 10:00 Lagos time. */
+/** Tries the texts and emails that failed again, every ten minutes, a few times, for a day. Also sends the reminders to drivers who have not sent their application, hourly from 9:00 to 18:00 Lagos time. */
 @Injectable()
 export class MessagesWorker {
   private readonly log = new Logger(MessagesWorker.name);
@@ -50,7 +58,8 @@ export class MessagesWorker {
     } catch (e) { this.log.error(`retrying message deliveries failed: ${e}`); }
   }
 
-  @Cron('0 10 * * *', { timeZone: 'Africa/Lagos' })
+  /** Every hour from 9:00 to 18:00 Lagos time, so a reminder is close to its day and never goes out at night. */
+  @Cron('0 9-18 * * *', { timeZone: 'Africa/Lagos' })
   async remind() {
     const n = await this.messages.remindIncomplete();
     if (n) this.log.log(`sent ${n} reminder(s) to drivers with an unsent application`);
