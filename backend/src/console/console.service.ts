@@ -359,7 +359,7 @@ export class ConsoleService {
          FROM users WHERE role = 'rider'`,
     );
     const top = await this.q(
-      `SELECT u.id, u.full_name, u.phone, u.status, count(r.id)::int AS trips, COALESCE(sum(f.total_kobo), 0)::bigint AS spent
+      `SELECT u.id, u.full_name, u.phone, u.email, u.status, count(r.id)::int AS trips, COALESCE(sum(f.total_kobo), 0)::bigint AS spent
          FROM users u LEFT JOIN rides r ON r.rider_id = u.id AND r.status = 'TRIP_COMPLETED' LEFT JOIN ride_fares f ON f.ride_id = r.id
         WHERE u.role = 'rider' GROUP BY u.id ORDER BY trips DESC, spent DESC LIMIT 10`,
     );
@@ -370,7 +370,7 @@ export class ConsoleService {
     );
     return {
       total: c.total, active: c.active, suspended: c.suspended,
-      top: top.map((t) => ({ id: t.id, name: t.full_name, phone: t.phone, status: t.status, trips: t.trips, spentKobo: Number(t.spent) })),
+      top: top.map((t) => ({ id: t.id, name: t.full_name, phone: t.phone, email: t.email ?? null, status: t.status, trips: t.trips, spentKobo: Number(t.spent) })),
       sameNames: dupes.map((d) => ({ name: d.full_name, count: d.n })),
       registrations: trend.reverse(),
     };
@@ -460,12 +460,14 @@ export class ConsoleService {
     const params: unknown[] = [];
     let where = `u.role = 'driver'`;
     if (q.status === 'active' || q.status === 'suspended') { params.push(q.status); where += ` AND u.status = $${params.length}`; }
-    if (q.search?.trim()) { params.push(`%${q.search.trim()}%`, plateLike(q.search)); where += ` AND (u.full_name ILIKE $${params.length - 1} OR u.phone ILIKE $${params.length - 1} OR ($${params.length} <> '' AND v.plate LIKE $${params.length}))`; }
+    if (q.search?.trim()) { params.push(`%${q.search.trim()}%`, plateLike(q.search)); where += ` AND (u.full_name ILIKE $${params.length - 1} OR u.phone ILIKE $${params.length - 1} OR u.email ILIKE $${params.length - 1} OR ($${params.length} <> '' AND v.plate LIKE $${params.length}))`; }
     const [count] = await this.q(`SELECT count(*)::int AS n FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active WHERE ${where}`, params);
     const { limit, offset } = this.pageArgs(q.page, q.pageSize);
     params.push(limit, offset);
     const rows = await this.q(
-      `SELECT u.id, u.full_name, u.phone, u.status, u.created_at, v.plate, v.make, v.colour, v.category,
+      `SELECT u.id, u.full_name, u.phone, u.email, u.status, u.created_at, v.plate, v.make, v.colour, v.category,
+              -- the address a driver typed but has not yet proved with the emailed code lives in their saved draft; shown, marked as not verified
+              (SELECT d.data->>'email' FROM application_drafts d WHERE d.user_id = u.id AND d.form_key = 'driver_application' AND d.expires_at > now()) AS draft_email,
               COALESCE(v.arrangement, (SELECT a.arrangement FROM driver_applications a WHERE a.driver_id = u.id ORDER BY a.submitted_at DESC LIMIT 1)) AS arrangement,
               (SELECT count(*)::int FROM rides r WHERE r.driver_id = u.id AND r.status = 'TRIP_COMPLETED') AS trips,
               (SELECT round(avg(rt.stars)::numeric, 1)::float8 FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = u.id) AS rating
@@ -478,6 +480,7 @@ export class ConsoleService {
       total: count.n, page: q.page, pageSize: q.pageSize,
       items: rows.map((r) => ({
         id: r.id, name: r.full_name, phone: r.phone, status: r.status, joinedAt: r.created_at, trips: r.trips, rating: r.rating,
+        email: r.email ?? (r.draft_email?.trim() ? r.draft_email.trim().toLowerCase() : null), emailVerified: r.email != null,
         arrangement: r.arrangement,
         vehicle: r.plate ? { plate: r.plate, make: r.make, colour: r.colour, category: r.category } : null,
       })),

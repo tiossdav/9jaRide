@@ -8,7 +8,7 @@ import { arrangementLabel, dateTime, formatPlate, initials, Loading, Pill, Stat,
 interface DriverList {
   counts: { total: number; active: number; suspended: number; pendingApplications: number };
   total: number; page: number; pageSize: number;
-  items: { id: string; name: string; phone: string; status: string; joinedAt: string; trips: number; rating: number | null; arrangement: string | null; vehicle: { plate: string; make: string; colour: string; category: string } | null }[];
+  items: { id: string; name: string; phone: string; email: string | null; emailVerified: boolean; status: string; joinedAt: string; trips: number; rating: number | null; arrangement: string | null; vehicle: { plate: string; make: string; colour: string; category: string } | null }[];
 }
 interface Application { id: string; driverId: string; driverName: string; phone: string; status: string; arrangement: string; vehicle: { category: string; make: string | null; colour: string | null; plate: string | null }; submittedAt: string; reviewNote: string | null; licenceCheck?: LicenceCheck | null }
 
@@ -35,16 +35,17 @@ function Overview() {
         <Stat icon="clock" label="Awaiting review" value={d.counts.pendingApplications} tone={d.counts.pendingApplications ? 'amber' : undefined} />
       </div>
       <div style={{ display: 'flex', gap: 12, margin: '14px 0', flexWrap: 'wrap', alignItems: 'center' }}>
-        <SearchBox placeholder="Search name, phone or plate" onSearch={(s) => { setSearch(s); setPage(1); }} />
+        <SearchBox placeholder="Search name, phone, email or plate" onSearch={(s) => { setSearch(s); setPage(1); }} />
         <Segmented options={STATUS} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
       </div>
       <div className="card" style={{ padding: 0 }}>
         {d.items.length === 0 ? <div className="empty">No drivers match.</div> : (
-          <table><thead><tr><th>Driver</th><th>Phone</th><th>Vehicle</th><th>Arrangement</th><th className="num">Trips</th><th className="num">Rating</th><th>Joined</th><th>Status</th></tr></thead><tbody>
+          <table><thead><tr><th>Driver</th><th>Phone</th><th>Email</th><th>Vehicle</th><th>Arrangement</th><th className="num">Trips</th><th className="num">Rating</th><th>Joined</th><th>Status</th></tr></thead><tbody>
             {d.items.map((r) => (
               <tr key={r.id} className="link" onClick={() => nav(`/people/${r.id}`)}>
                 <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(r.name)}</div>{r.name}</div></td>
                 <td>{r.phone}</td>
+                <td>{r.email ? <>{r.email}{!r.emailVerified && <div className="note">Not verified yet</div>}</> : <span className="note">-</span>}</td>
                 <td>{r.vehicle ? <>{formatPlate(r.vehicle.plate)}<div className="note">{r.vehicle.colour} {r.vehicle.make} · {title(r.vehicle.category)}</div></> : <span className="note">No vehicle</span>}</td>
                 <td>{arrangementLabel(r.arrangement)}</td>
                 <td className="num">{r.trips}</td><td className="num">{r.rating ?? '-'}</td><td>{dateTime(r.joinedAt)}</td>
