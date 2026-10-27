@@ -139,7 +139,7 @@ In the development server (`next dev`) the page runs every effect twice on purpo
 - No tiers or layers, no business revenue-share calculation, no fixed-amount-per-week repayment.
 - Refunds and reversals do not reverse repayment contributions automatically (there is no trip reversal flow yet). This needs a future financial-processing design.
 - Business vehicle: one default share per business. Per-vehicle or per-tier plans, a fixed daily amount, a pay-by time and a separate revenue share are not modelled; ask before building them.
-- iOS has not been compiled (no Mac): `AgreementRules.swift`, `OnboardingVerification.swift` and the view-model changes need a build and the iOS test run.
+- iOS compiles and its shared-logic tests pass (26 Oct 2026). The agreement and verification screens have not been looked at on a simulator or device.
 - Email codes by real email need `TERMII_EMAIL_CONFIG_ID` on the server; until then production says "codes by email are not available right now".
 
 ## Tests

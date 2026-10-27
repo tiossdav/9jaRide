@@ -337,7 +337,7 @@ final class ParsingTests: XCTestCase {
     func testAnOfferIsRead() {
         let o = parseOffer(JSON(parsing: #"{"offer":{"rideId":"r1","code":"AB12-CD34","secondsLeft":14,"category":"Comfort","paymentMethod":"wallet","pickup":{"lat":6.5,"lng":3.3,"address":"Ikeja City Mall"},"dropoff":{"lat":6.4,"lng":3.5},"pickupKm":1.2,"estimate":{"expectedKobo":226000},"rider":{"name":"Olaoluwa","rating":4.6}}}"#)!)!
         XCTAssertEqual(o.rideId, "r1"); XCTAssertEqual(o.secondsLeft, 14); XCTAssertEqual(o.pickupAddress, "Ikeja City Mall"); XCTAssertNil(o.dropoffAddress)
-        XCTAssertEqual(o.expectedKobo, 226_000); XCTAssertEqual(o.riderName, "Olaoluwa"); XCTAssertEqual(o.riderRating, 4.6)
+        XCTAssertEqual(o.expectedKobo, 226_000); XCTAssertEqual(o.riderName, "Olaoluwa")
         XCTAssertNil(parseOffer(JSON(parsing: #"{"offer":null}"#)!))
         XCTAssertNil(parseOffer(JSON(parsing: #"{}"#)!))
     }
@@ -583,7 +583,7 @@ final class DriverViewModelTests: XCTestCase {
         await eventually("otp") { vm.current == .otp && !vm.busy }
         vm.onOtpChange("123456")
         await eventually("application") { vm.current == .apply }
-        XCTAssertEqual(vm.arrangements.count, 3)
+        XCTAssertEqual(vm.arrangements.count, 4)
         XCTAssertEqual(vm.form.arrangementCode, "own")
     }
 
@@ -660,7 +660,7 @@ final class DriverViewModelTests: XCTestCase {
         rideServer(server)
         vm.online = true
         vm.offerArrived(ServerOffer(rideId: "r1", code: "AB12-CD34", secondsLeft: 15, category: "Regular", paymentMethod: "cash", pickup: MapPoint(6.5, 3.3), pickupAddress: "Ikeja", dropoff: MapPoint(6.6, 3.4),
-                                    dropoffAddress: "Lekki", pickupKm: 1.2, expectedKobo: 226_000, riderName: "Ada", riderRating: 4.9))
+                                    dropoffAddress: "Lekki", pickupKm: 1.2, expectedKobo: 226_000, riderName: "Ada"))
         XCTAssertEqual(vm.phase, .offer)
         XCTAssertEqual(platform.alertRide, "r1")
         XCTAssertEqual(vm.offer.fare, 226_000)
@@ -676,7 +676,7 @@ final class DriverViewModelTests: XCTestCase {
     func testTheSameOfferIsNotShownTwiceAndAStaleOneIsIgnored() {
         let (vm, _, _, _) = make()
         vm.online = true
-        func offer(_ id: String, left: Int) -> ServerOffer { ServerOffer(rideId: id, code: "C", secondsLeft: left, category: "", paymentMethod: "cash", pickup: MapPoint(0, 0), pickupAddress: nil, dropoff: MapPoint(0, 0), dropoffAddress: nil, pickupKm: nil, expectedKobo: nil, riderName: "A", riderRating: nil) }
+        func offer(_ id: String, left: Int) -> ServerOffer { ServerOffer(rideId: id, code: "C", secondsLeft: left, category: "", paymentMethod: "cash", pickup: MapPoint(0, 0), pickupAddress: nil, dropoff: MapPoint(0, 0), dropoffAddress: nil, pickupKm: nil, expectedKobo: nil, riderName: "A") }
         vm.offerArrived(offer("r1", left: 1)) // about to run out: not worth ringing
         XCTAssertEqual(vm.phase, .none)
         vm.offerArrived(offer("r1", left: 15))
@@ -697,7 +697,7 @@ final class DriverViewModelTests: XCTestCase {
         vm.online = true
         vm.recorder.setAllowed(true) // the server has audio on and the driver agreed
         vm.offerArrived(ServerOffer(rideId: "r1", code: "AB12-CD34", secondsLeft: 15, category: "Regular", paymentMethod: "wallet", pickup: MapPoint(6.5, 3.3), pickupAddress: "Ikeja", dropoff: MapPoint(6.6, 3.4),
-                                    dropoffAddress: "Lekki", pickupKm: 1.2, expectedKobo: 226_000, riderName: "Ada", riderRating: 4.9))
+                                    dropoffAddress: "Lekki", pickupKm: 1.2, expectedKobo: 226_000, riderName: "Ada"))
         vm.accept()
         await eventually("to pickup") { vm.phase == .toPickup }
         vm.arrived()
@@ -718,13 +718,8 @@ final class DriverViewModelTests: XCTestCase {
         XCTAssertTrue(complete.body.contains(#""distanceM":5200"#))
         XCTAssertGreaterThanOrEqual(JSON(parsing: complete.body)?["durationS"]?.int ?? 0, 640) // the trip clock keeps ticking (fast, in this test)
         vm.cashCollected()
-        XCTAssertEqual(vm.phase, .rate)
-        vm.setStars(4); vm.toggleTag("Good passenger"); vm.toggleTag("Rude") // "Rude" is not offered at 4 stars
-        vm.setStars(4)
-        vm.submitRating()
-        await eventually("rated") { server.seen.contains { $0.path == "/rides/r1/rating" } }
-        XCTAssertTrue(vm.feedbackThanks)
-        XCTAssertTrue(server.seen.last { $0.path == "/rides/r1/rating" }!.body.contains("Good passenger"))
+        XCTAssertEqual(vm.phase, .complete) // riders rate drivers; the driver is not asked to rate the rider
+        XCTAssertFalse(server.seen.contains { $0.path == "/rides/r1/rating" })
         vm.finishRide()
         XCTAssertEqual(vm.phase, .none)
         XCTAssertEqual(vm.tab, .home)

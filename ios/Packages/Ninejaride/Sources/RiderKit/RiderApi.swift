@@ -3,7 +3,7 @@ import NinejaCore
 
 // MARK: - What the screens work with
 
-public struct Profile: Equatable, Sendable { public var id: String; public var name: String; public var phone: String }
+public struct Profile: Equatable, Sendable { public var id: String; public var name: String; public var phone: String; public var photoId: String? = nil }
 
 public struct Quote: Equatable, Sendable { public var id: String; public var expectedKobo: Kobo; public var lowKobo: Kobo; public var highKobo: Kobo }
 
@@ -145,8 +145,16 @@ public final class RiderApi: @unchecked Sendable {
     public func profile() async throws -> Profile {
         let o = try await client.call("GET", "/me", auth: true)
         guard let id = o["id"]?.string else { throw ApiException(500, nil, "We could not load your account.") }
-        return Profile(id: id, name: properName(o["name"]?.string ?? ""), phone: o["phone"]?.string ?? "")
+        return Profile(id: id, name: properName(o["name"]?.string ?? ""), phone: o["phone"]?.string ?? "", photoId: o["photoFileId"]?.string)
     }
+
+    /// Sends the profile picture (a small JPEG) and makes it the rider's photo.
+    public func uploadPhoto(_ data: Data) async throws -> String {
+        guard let id = try await client.upload("/files", data: data, filename: "profile.jpg", mime: "image/jpeg")["id"]?.string else { throw ApiException(500, nil, "The upload did not work. Please try again.") }
+        try await client.call("POST", "/me/photo", body: ["fileId": .string(id)], auth: true)
+        return id
+    }
+    public func fileBytes(_ fileId: String) async throws -> Data { try await client.download("/files/\(fileId)") }
 
     public func quote(category: String, distanceM: Int, durationS: Int) async throws -> Quote {
         let o = try await client.call("POST", "/rides/quote", body: ["category": .string(category), "distanceM": .number(Double(max(1, distanceM))), "durationS": .number(Double(durationS))], auth: true)

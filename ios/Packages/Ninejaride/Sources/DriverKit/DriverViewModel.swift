@@ -14,7 +14,7 @@ public enum DriverDest: Hashable, Sendable {
 public enum DriverDialog: Hashable, Sendable { case recordingPolicy, verifying, approved, otpMethod, signedIn, goOnline, goOffline, sos, logout, dateFilter, notRegistered, locationDenied }
 
 /// Where a ride is, for the driver.
-public enum Phase: Hashable, Sendable { case none, offer, toPickup, waiting, inTrip, collect, rate, sosSent }
+public enum Phase: Hashable, Sendable { case none, offer, toPickup, waiting, inTrip, collect, complete, sosSent }
 
 /// The tabs at the bottom of the driver's home screen.
 public enum DriverTab: Int, CaseIterable, Sendable { case home, earnings, trips, account }
@@ -275,10 +275,6 @@ public final class DriverViewModel {
     /// Within reach of the drop-off: the screen tells the driver they have arrived, and they end the trip.
     public var atDestination: Bool { phase == .inTrip && (remainingM ?? Int.max) <= 80 }
     public var stopReason: String?
-    public var rating = 5
-    public var ratingTags: Set<String> = []
-    public var ratingComment = ""
-    public var feedbackThanks = false
     public var sosSteps = 1
     public var sosAdmin: String?
     @ObservationIgnored var rideJob: Task<Void, Never>?

@@ -50,8 +50,7 @@ public final class DeviceLocation {
 
 // MARK: - Quick comments, reports
 
-/// The quick comments offered after a trip, by the number of stars. The same lists serve riders rating drivers and drivers rating riders, so what staff read
-/// in the admin portal is comparable.
+/// The quick comments a rider can pick when rating a driver after a trip, by the number of stars. (Riders rate drivers; nothing else is rated.)
 public enum QuickComments {
     private static let byStars: [Int: [String]] = [
         5: ["Great service", "Excellent driver", "Very polite", "Smooth ride", "Arrived on time", "Clean vehicle"],
@@ -61,20 +60,11 @@ public enum QuickComments {
         1: ["Very poor service", "Driver was late", "Unprofessional behaviour", "Vehicle was not satisfactory", "Safety concern"],
     ]
 
-    /// What a driver can say about a rider: the same five levels, worded for a passenger.
-    private static let riderByStars: [Int: [String]] = [
-        5: ["Great passenger", "Very polite", "Respectful", "Ready on time", "Easy pickup"],
-        4: ["Good passenger", "Friendly", "Ready on time", "Pleasant ride", "Good experience"],
-        3: ["Average experience", "Slight delay at pickup", "Could be more courteous", "Ride was okay"],
-        2: ["Late to the pickup", "Impolite", "Changed the destination", "Service needs improvement"],
-        1: ["Very poor behaviour", "Unsafe or aggressive", "Refused to pay", "Damaged the vehicle", "Safety concern"],
-    ]
-
-    /// The quick comments for this many stars. `ofRider` is true when a driver is rating a rider.
-    public static func forStars(_ stars: Int, ofRider: Bool = false) -> [String] { (ofRider ? riderByStars : byStars)[min(5, max(1, stars))] ?? [] }
+    /// The quick comments for this many stars.
+    public static func forStars(_ stars: Int) -> [String] { byStars[min(5, max(1, stars))] ?? [] }
 
     /// When the stars change, comments that belong to another level are dropped.
-    public static func keep(stars: Int, selected: Set<String>, ofRider: Bool = false) -> Set<String> { selected.filter { forStars(stars, ofRider: ofRider).contains($0) } }
+    public static func keep(stars: Int, selected: Set<String>) -> Set<String> { selected.filter { forStars(stars).contains($0) } }
 
     public static let maxComment = 500
     public static let thanks = "Thank you for your feedback! Your response helps us improve 9jaRide."

@@ -71,14 +71,42 @@ targets:
         CODE_SIGN_ENTITLEMENTS: DriverApp/DriverApp.entitlements
         INFOPLIST_FILE: DriverApp/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+  RiderUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests/Shared.swift, UITests/RiderUITests.swift]
+    dependencies:
+      - target: RiderApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.naijaridepro.rider.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: RiderApp
+  DriverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests/Shared.swift, UITests/DriverUITests.swift]
+    dependencies:
+      - target: DriverApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.naijaridepro.driver.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DriverApp
 schemes:
   RiderApp:
     build:
       targets: { RiderApp: all }
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [RiderUITests]
   DriverApp:
     build:
       targets: { DriverApp: all }
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [DriverUITests]

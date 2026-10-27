@@ -7,9 +7,10 @@ struct SplashScreen: View {
     var body: some View {
         ZStack {
             Color(hex: 0x0B7A0A).ignoresSafeArea()
-            // the complete official logo on the logo green, never cropped
-            Image("brand_logo").resizable().scaledToFit().frame(maxWidth: 280).accessibilityLabel("9jaRide Pro Driver")
+            // the 9 mark alone, white on the logo green
+            Image("brand_mark_white").resizable().scaledToFit().frame(width: 68, height: 102).accessibilityLabel("9jaRide Pro")
         }
+        .lightStatusBar()
     }
 }
 
@@ -121,26 +122,13 @@ struct LocationDeniedSheet: View {
     }
 }
 
+/// There is no page of our own for location any more: iOS asks by itself (right after sign-in) and the app goes straight on with the answer. If location is
+/// off or refused, a small sheet says so (see LocationGuard), and only then.
 struct LocationPermissionScreen: View {
     @Bindable var vm: DriverViewModel
     let askForLocation: (@escaping () -> Void) -> Void
     var body: some View {
-        ScreenPage {
-            VStack(spacing: 16) {
-                Spacer().frame(height: 40)
-                RoundIconTile(Ic.pin, tint: C.greenAccent, bg: C.greenTint, size: 88, iconSize: 40)
-                Txt("Allow location", 24, 800, align: .center)
-                Txt("We use your location to match you with riders near you. While you are online it is shared with the rider on your trip and our safety team.", 14, 500, color: C.muted, align: .center)
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(["Receive trips near you", "Set your pickup point automatically", "Share live trip progress"], id: \.self) { t in
-                        HStack(spacing: 12) { RoundIconTile(Ic.check, tint: C.greenAccent, bg: C.greenTint, size: 28, iconSize: 16); Txt(t, 14.5, 600) }
-                    }
-                }.padding(.top, 8)
-                Spacer()
-                Btn("Allow while using the app") { askForLocation { vm.locationDone() } }
-                Btn("Not now", kind: .outline) { vm.locationDone() }
-            }.padding(24)
-        }
+        C.bg.ignoresSafeArea().task { askForLocation { vm.locationDone() } }
     }
 }
 

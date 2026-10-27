@@ -7,6 +7,7 @@ import DriverKit
 struct SignUpScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
+        ZStack(alignment: .bottom) {
         ScreenPage {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -22,6 +23,8 @@ struct SignUpScreen: View {
                     }.frame(maxWidth: .infinity)
                 }.padding(20)
             }.scrollDismissesKeyboard(.interactively)
+        }
+        PoweredBy().allowsHitTesting(false)
         }
     }
 }
@@ -193,7 +196,7 @@ struct ApplyScreen: View {
                     Btn(vm.uploading == kind ? "Uploading..." : (done ? "Retake photo" : "Take photo"), kind: done ? .outline : .primary, enabled: !busy, height: 46, size: 14.5) { request = PictureRequest(kind: kind, camera: true) }.padding(.top, 10)
                 } else {
                     HStack(spacing: 8) {
-                        Btn(vm.uploading == kind ? "Uploading..." : (done ? "Retake" : "Take photo"), kind: done ? .outline : .primary, enabled: !busy, height: 46, size: 14) { request = PictureRequest(kind: kind, camera: true) }
+                        Btn(vm.uploading == kind ? "Uploading..." : (done ? "Retake photo" : "Take photo"), kind: done ? .outline : .primary, enabled: !busy, height: 46, size: 14) { request = PictureRequest(kind: kind, camera: true) }
                         Btn("From gallery", kind: .outline, enabled: !busy, height: 46, size: 14) { request = PictureRequest(kind: kind, camera: false) }
                     }.padding(.top, 10)
                 }

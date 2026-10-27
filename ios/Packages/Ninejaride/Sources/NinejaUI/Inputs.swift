@@ -93,7 +93,9 @@ public struct PlateField: View {
     }
 }
 
-/// A date box that opens the system date wheel. Holds "yyyy-MM-dd" text, which is what the server takes.
+/// The date picker, in the shadcn/ui Date Picker's design: an outline button with a calendar icon that reads "Pick a date" until one is chosen, and a calendar card
+/// with the month and year as dropdowns and arrows either side. A date is chosen from the calendar instead of typed, so an impossible date can never be entered.
+/// Holds "yyyy-MM-dd" text, which is what the server takes.
 public struct DateField: View {
     let label: String
     @Binding var text: String
@@ -108,18 +110,22 @@ public struct DateField: View {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Africa/Lagos"); return f
     }()
 
+    private static let shown: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "d MMMM yyyy"; f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "Africa/Lagos"); return f
+    }()
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Txt(label, 13, 600, color: C.muted)
             Button { if let d = Self.fmt.date(from: text) { picked = min(max(d, range.lowerBound), range.upperBound) } else { picked = min(max(Date(), range.lowerBound), range.upperBound) }; showing = true } label: {
-                HStack {
-                    Txt(text.isEmpty ? "Choose a date" : text, 15, 500, color: text.isEmpty ? C.faint : C.ink)
-                    Spacer()
-                    Icon24(Ic.calendar, C.muted, 20)
+                HStack(spacing: 10) {
+                    Icon24(Ic.calendar, C.muted, 18)
+                    Txt(Self.fmt.date(from: text).map { Self.shown.string(from: $0) } ?? "Pick a date", 15, 500, color: text.isEmpty ? C.muted : C.ink)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 13)
-                .background(C.raised, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : C.border, lineWidth: error != nil ? 1.5 : 1))
+                .padding(.horizontal, 14).padding(.vertical, 14)
+                .background(C.surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(error != nil ? C.red : C.border, lineWidth: error != nil ? 1.5 : 1))
             }
             .buttonStyle(.plain)
             if let error { Txt(error, 12.5, 500, color: C.redText) }

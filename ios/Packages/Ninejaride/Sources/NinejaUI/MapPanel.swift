@@ -24,8 +24,9 @@ public struct MapLine: Equatable, Sendable {
 final class MapboxTiles: MKTileOverlay {
     static var token: String { (Bundle.main.object(forInfoDictionaryKey: "MapboxToken") as? String) ?? "" }
     static var available: Bool { !token.isEmpty && !token.hasPrefix("$(") }
-    init() {
-        super.init(urlTemplate: "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}@2x?access_token=\(Self.token)")
+    /// Streets in the light app, Mapbox's own dark style in the dark one (as on Android), so a dark screen never holds a bright map.
+    init(dark: Bool = false) {
+        super.init(urlTemplate: "https://api.mapbox.com/styles/v1/mapbox/\(dark ? "dark-v11" : "streets-v12")/tiles/256/{z}/{x}/{y}@2x?access_token=\(Self.token)")
         canReplaceMapContent = true
         tileSize = CGSize(width: 512, height: 512)
         maximumZ = 20
@@ -66,14 +67,19 @@ public struct MapPanel: UIViewRepresentable {
         v.isPitchEnabled = false
         v.isScrollEnabled = interactive
         v.isZoomEnabled = interactive
-        v.overrideUserInterfaceStyle = .light
-        if MapboxTiles.available { v.addOverlay(MapboxTiles(), level: .aboveLabels) }
         return v
     }
 
     public func updateUIView(_ v: MKMapView, context: Context) {
         let c = context.coordinator
         c.onCenterChange = onCenterChange
+        let dark = context.environment.colorScheme == .dark
+        if c.tilesDark != dark {
+            c.tilesDark = dark
+            v.overrideUserInterfaceStyle = dark ? .dark : .light
+            v.removeOverlays(v.overlays.filter { $0 is MapboxTiles })
+            if MapboxTiles.available { v.addOverlay(MapboxTiles(dark: dark), level: .aboveLabels) }
+        }
         v.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
 
         // markers
@@ -140,6 +146,7 @@ public struct MapPanel: UIViewRepresentable {
         var lines: [MapLine] = []
         var fit: [MapPoint] = []
         var focusTick = 0
+        var tilesDark: Bool?
         var placed = false
         var programmatic = false
         var userMoved = false

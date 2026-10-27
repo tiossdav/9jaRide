@@ -21,7 +21,7 @@ public struct Txt: View {
     private var content: Text {
         let w: Font.Weight = weight >= 800 ? .heavy : weight >= 700 ? .bold : weight >= 600 ? .semibold : .medium
         guard text.contains("₦") else { return Text(text).font(appFont(size, weight)) }
-        let system = Font.system(size: size * textScale, weight: w)
+        let system = Font.system(size: size * NinejaUI.textScale, weight: w)
         var out = Text("")
         for (i, part) in text.components(separatedBy: "₦").enumerated() {
             if i > 0 { out = out + Text("₦").font(system) }

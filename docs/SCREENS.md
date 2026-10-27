@@ -88,7 +88,7 @@ Routes from `admin/src/App.tsx`; side menu in `Layout.tsx`. All are wired to the
 
 ## Missing or incomplete
 
-- **iOS apps:** there is no iOS project in the repository. Nothing here has been built or tested for iOS.
+- **iOS apps:** the two iPhone apps are in `ios/` and match the Android screens above. They compile and their shared-logic tests pass, but no screen has been looked at and nothing has been run on a device (see `ios/README.md`).
 - **Referral rewards**: empty state only. The Inbox shows the welcome message; no other kind of message is sent yet.
 - **Spoken turn-by-turn directions**: the driver's navigation banner is visual only.
 - **A native card form:** payment is Paystack's own page, shown inside the app. The app never sees card details. A custom-styled card form would need Paystack's mobile SDK (a separate piece of work).

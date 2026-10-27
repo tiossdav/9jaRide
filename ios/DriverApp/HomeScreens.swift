@@ -10,7 +10,7 @@ struct HomeScreen: View {
 
     var body: some View {
         GeometryReader { geo in
-            let mapHeight = min(170, max(96, geo.size.height - 530))
+            let mapHeight = min(175, max(101, geo.size.height - 530 + 5))
             ScrollView {
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
@@ -20,10 +20,7 @@ struct HomeScreen: View {
                             Txt(vm.profile.name.split(separator: " ").first.map(String.init) ?? "", 17, 800)
                         }
                         Spacer()
-                        ZStack(alignment: .topTrailing) {
-                            CircleIconButton(Ic.mail, "Notifications") { vm.push(.inbox) }
-                            if vm.unreadMessages > 0 { Circle().fill(C.red).frame(width: 10, height: 10) }
-                        }
+                        BellButton(unread: vm.unreadMessages > 0) { vm.push(.inbox) }
                     }.padding(.horizontal, 20)
                     earningsCard
                     ZStack {
@@ -34,6 +31,8 @@ struct HomeScreen: View {
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20)
                     statusCard
+                    walletGlance
+                    lastTripCard
                     SosCard { vm.askSos() }
                 }.padding(.top, 12).padding(.bottom, 36)
             }
@@ -42,16 +41,57 @@ struct HomeScreen: View {
     }
 
     private var earningsCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack { Txt("Earnings", 13, 500, color: C.onGreenMuted); Spacer(); Txt("Today ▾", 12.5, 600, color: .white).padding(.horizontal, 11).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule()) }
-            Txt(naira(vm.earningsKobo), 26, 800, color: .white)
-            if vm.vehicleSharedToday > 0 { Txt("After \(naira(vm.vehicleSharedToday)) for your vehicle", 12, 500, color: C.onGreenMuted) }
+        let privacy = AmountPrivacy.shared
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Txt("Earnings", 13, 500, color: C.onGreenMuted)
+                EyeButton(C.onGreenMuted)
+                Spacer()
+                // the arrow is the Ionicons down arrow, on one line with the word
+                HStack(spacing: 5) { Txt("Today", 12, 700, color: .white); Icon24(Ic.arrowDownIos, .white, 11, stroke: 2.6) }
+                    .padding(.horizontal, 10).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule())
+            }
+            AmountText(privacy.shown(naira(vm.earningsKobo)), maxSize: 26, minSize: 14, color: .white)
+            if vm.vehicleSharedToday > 0 { Txt("After \(privacy.shown(naira(vm.vehicleSharedToday))) for your vehicle", 12, 500, color: C.onGreenMuted) }
             HStack(spacing: 8) {
                 stat("\(vm.tripsToday)", "Trips"); stat(String(format: "%.1f", vm.hoursToday), "Hours"); stat(String(format: "%.2f", vm.kmToday), "Km")
             }.padding(.top, 4)
         }
         .padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
         .background(C.green, in: RoundedRectangle(cornerRadius: 22)).padding(.horizontal, 20)
+    }
+
+    /// The wallet at a glance, with the way to fund it. The amount is whole and fits; it hides with the eye like every other.
+    private var walletGlance: some View {
+        HStack(spacing: 10) {
+            Icon24(Ic.wallet, C.greenAccent, 17, stroke: 1.9).frame(width: 30, height: 30).background(C.greenTint, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 0) {
+                Txt("Wallet", 11.5, 600, color: C.muted)
+                AmountText(AmountPrivacy.shared.shown(naira(vm.walletKobo, forceDecimals: true)), maxSize: 16, minSize: 12)
+            }
+            Button { vm.push(.fundWallet) } label: {
+                HStack(spacing: 6) { Icon24(Ic.plus, C.green, 14, stroke: 2.7); Txt("Fund wallet", 12.5, 700, color: C.green, maxLines: 1) }
+                    .padding(.horizontal, 12).padding(.vertical, 8).overlay(Capsule().stroke(C.green, lineWidth: 1.5))
+            }.buttonStyle(.plain).accessibilityLabel("Fund wallet")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+        .padding(.horizontal, 20)
+    }
+
+    /// The last trip done: where, when, and what it paid. Left out until there is one.
+    @ViewBuilder private var lastTripCard: some View {
+        if let t = vm.trips.first {
+            HStack(spacing: 10) {
+                Icon24(Ic.car, C.ink, 17, stroke: 1.9).frame(width: 30, height: 30).background(C.raised, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 0) {
+                    Txt("Last trip · \(t.pickup.split(separator: ",").first.map(String.init) ?? t.pickup) to \(t.dropoff.split(separator: ",").first.map(String.init) ?? t.dropoff)", 13, 700, maxLines: 1)
+                    Txt("\(t.code) · \(t.whenText)", 11.5, 500, color: C.muted, maxLines: 1)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Txt(AmountPrivacy.shared.shown("+" + naira(t.receipt.total)), 13.5, 800, color: C.greenAccent, maxLines: 1)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+            .padding(.horizontal, 20)
+        }
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -106,7 +146,7 @@ struct SosCard: View {
             RoundIconTile(Ic.warning, tint: C.redText, bg: .white, size: 42, round: false, iconSize: 22)
             VStack(alignment: .leading, spacing: 1) { Txt("Emergency SOS", 15, 800, color: C.redText); Txt("In danger? Alert the admin team.", 12, 500, color: C.redText, maxLines: 2) }
             Spacer()
-            Btn("SOS", kind: .danger, height: 42, size: 14, fullWidth: false, action: action).frame(width: 70)
+            Btn("SOS", kind: .danger, height: 42, size: 14, fullWidth: false, action: action).fixedSize()
         }
         .padding(.horizontal, 14).padding(.vertical, 12).background(C.redCard, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.redBorder)).padding(.horizontal, 20)
     }
@@ -187,33 +227,113 @@ struct RecordingPolicySheet: View {
 struct GoOnlineChecksScreen: View {
     @Bindable var vm: DriverViewModel
     @Environment(\.scenePhase) private var phase
+    @State private var showPassed = false
     var body: some View {
-        let checks = vm.goOnlineChecks
+        // location is read, never asked about here: it is one more check, passed when it is on
+        let auth = vm.platform.locationAuth
+        let locationOn = auth == .always || auth == .whileUsing
+        let base = vm.goOnlineChecks.filter { $0.fix != "location" }
+        let advice = auth == .whileUsing ? vm.goOnlineChecks.filter { $0.fix == "location" } : []
+        let locationCheck = locationOn ? Check(true, "Location is on", "Checked for you")
+            : Check(false, auth == .notDetermined ? "Location is not allowed yet" : "Location is off", "Turn it on so trips near you can find you.", action: auth == .notDetermined ? "Allow" : "Turn on", fix: "location")
+        let checks = base + [locationCheck] + advice
+        let required = checks.filter { !$0.soft }
+        let todo = required.filter { !$0.ok }
+        let passed = required.filter { $0.ok }
+        let extras = checks.filter { $0.soft && !$0.ok }
+        let ready = todo.isEmpty
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader("Before you go online", onBack: { vm.pop() })
-                Txt("Complete these to start receiving trips", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                Txt("Quick checks so trips reach you", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
                 ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(checks) { c in
-                            HStack(spacing: 12) {
-                                Icon24(c.ok ? Ic.check : Ic.close, .white, 20, stroke: 2.4).frame(width: 38, height: 38).background(c.ok ? C.greenAccent : C.red, in: Circle())
-                                VStack(alignment: .leading, spacing: 1) { Txt(c.title, 14.5, 700); Txt(c.detail, 12.5, 500, color: C.muted) }
-                                Spacer(minLength: 0)
-                                if let a = c.action { Btn(a, height: 38, size: 13.5, fullWidth: false) { if let f = c.fix { vm.openAlertSetting(f) } else { vm.push(.fundWallet) } }.frame(minWidth: 84) }
+                    VStack(alignment: .leading, spacing: 14) {
+                        // how far along: a ring, and in words what is left
+                        HStack(spacing: 16) {
+                            ZStack {
+                                Circle().stroke(Color.white.opacity(0.25), lineWidth: 6)
+                                if !required.isEmpty { Circle().trim(from: 0, to: CGFloat(passed.count) / CGFloat(required.count)).stroke(Color.white, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                                Txt("\(passed.count)/\(required.count)", 15, 800, color: .white)
+                            }.frame(width: 58, height: 58).padding(3)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Txt(ready ? "You are ready to go online" : todo.count == 1 ? "One step left" : "\(todo.count) steps left", 16, 800, color: .white)
+                                Txt(ready ? "All set. Trips can find you." : (todo.first?.title ?? ""), 12.5, 500, color: C.onGreenMuted, maxLines: 2)
                             }
-                            .padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                            Spacer(minLength: 0)
                         }
-                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
+                        .padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [Color(hex: 0x0B4A0B), Color(hex: 0x137A1C)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+
+                        // what is done, folded into one line; tap to see it
+                        if !passed.isEmpty {
+                            VStack(spacing: 0) {
+                                Button { showPassed.toggle() } label: {
+                                    HStack(spacing: 12) {
+                                        Icon24(Ic.check, .white, 18, stroke: 2.6).frame(width: 34, height: 34).background(C.greenAccent, in: Circle())
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            Txt(passed.count == 1 ? "1 check passed" : "\(passed.count) checks passed", 14, 700)
+                                            Txt(passed.map { shortTitle($0.title) }.joined(separator: " · "), 12, 500, color: C.muted, maxLines: 1)
+                                        }.frame(maxWidth: .infinity, alignment: .leading)
+                                        Icon24(showPassed ? Ic.arrowUpIos : Ic.arrowDownIos, C.muted, 16, stroke: 2.6)
+                                    }.padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityLabel(showPassed ? "Hide passed checks" : "Show passed checks")
+                                if showPassed {
+                                    ForEach(passed) { c in
+                                        HStack(spacing: 10) {
+                                            Icon24(Ic.check, C.greenAccent, 16, stroke: 2.6)
+                                            Txt(c.title, 13, 700, maxLines: 1)
+                                            Spacer(minLength: 0)
+                                            Txt(c.detail, 12, 500, color: C.muted, maxLines: 1)
+                                        }.padding(.horizontal, 14).padding(.vertical, 9)
+                                    }
+                                }
+                            }
+                            .background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+                        }
+
+                        if !todo.isEmpty {
+                            Txt("TO DO BEFORE YOU GO ONLINE", 11, 700, color: C.muted, spacing: 1)
+                            ForEach(todo) { c in CheckRow(c: c, soft: false) { fix(c) } }
+                        }
+                        if !extras.isEmpty {
+                            Txt("WORTH DOING (DOES NOT BLOCK YOU)", 11, 700, color: C.muted, spacing: 1)
+                            ForEach(extras) { c in CheckRow(c: c, soft: true) { fix(c) } }
+                        }
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
                 }
-                VStack(spacing: 10) {
-                    Btn("Go online", enabled: checks.filter { !$0.soft }.allSatisfy { $0.ok }) { vm.pop(); vm.dialog = .goOnline }
-                    Txt("Your wallet goes below zero when 9jaRide Pro service charges on cash trips are taken.", 12.5, 500, color: C.muted, align: .center)
-                }.padding(20)
+                VStack(spacing: 8) {
+                    Btn(ready ? "Go online" : todo.count == 1 ? "Finish 1 step to go online" : "Finish \(todo.count) steps to go online", enabled: ready) { vm.pop(); vm.dialog = .goOnline }
+                    Txt("Cash-trip service charges can take your wallet below zero.", 12, 500, color: C.muted, align: .center)
+                }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             }
         }
         // coming back from the phone's settings re-reads what is now allowed
         .onChange(of: phase) { _, p in if p == .active { vm.checksTick += 1 } }
+    }
+
+    private func shortTitle(_ t: String) -> String {
+        var t = t
+        for suffix in [" is clear", " is on", " added", " active"] where t.hasSuffix(suffix) { t = String(t.dropLast(suffix.count)); break }
+        return t
+    }
+
+    private func fix(_ c: Check) {
+        if let f = c.fix { vm.openAlertSetting(f) } else { vm.push(.fundWallet) }
+    }
+}
+
+/// One thing still to do: its words, and the one button that does it.
+private struct CheckRow: View {
+    let c: Check, soft: Bool, onAction: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Group {
+                if soft { Icon24(Ic.bell, C.orange, 19) } else { Icon24(Ic.warning, .white, 18, stroke: 2.4) }
+            }.frame(width: 38, height: 38).background(soft ? C.orangeTint : C.red, in: Circle())
+            VStack(alignment: .leading, spacing: 1) { Txt(c.title, 14.5, 700); Txt(c.detail, 12.5, 500, color: C.muted) }.frame(maxWidth: .infinity, alignment: .leading)
+            if let a = c.action { Btn(a, kind: soft ? .outline : .primary, height: 38, size: 13.5, fullWidth: false, action: onAction).frame(minWidth: 84) }
+        }
+        .padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
     }
 }
 

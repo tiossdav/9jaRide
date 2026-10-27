@@ -37,7 +37,6 @@ public struct DriverProfile: Equatable, Sendable {
     public var emailVerified = true
     public var gender = ""
     public var nin: String?
-    public var rating = 0
     public var active = true
     public var vehicle: Vehicle?
     public var bank: BankAccount?
@@ -56,15 +55,15 @@ public struct DriverProfile: Equatable, Sendable {
     public var arrangement = ""
 
     public var ratingText: String {
-        if let a = ratingAverage { return String(format: "%.1f", a) }
-        return rating > 0 ? "\(rating)" : "New"
+        // riders rate drivers; a driver nobody has rated yet has full marks
+        String(format: "%.1f", ratingAverage ?? 5)
     }
 
     /// Shown until the real details arrive from the server.
     public static let empty = DriverProfile()
 }
 
-public struct Rider: Equatable, Sendable { public var name: String; public var rating: Int }
+public struct Rider: Equatable, Sendable { public var name: String }
 
 public struct RideOffer: Equatable, Sendable {
     public var code: String
@@ -79,7 +78,7 @@ public struct RideOffer: Equatable, Sendable {
     /// The server's id for the ride.
     public var rideId = ""
 
-    public static let none = RideOffer(code: "", category: "", payment: "Cash", pickupKm: 0, pickupMin: 0, fare: 0, pickup: "", dropoff: "", rider: Rider(name: "Rider", rating: 5))
+    public static let none = RideOffer(code: "", category: "", payment: "Cash", pickupKm: 0, pickupMin: 0, fare: 0, pickup: "", dropoff: "", rider: Rider(name: "Rider"))
 }
 
 /// The receipt lines as the server prices them. The fare is the sum of the lines; rounding is its own line.
@@ -195,7 +194,6 @@ public struct ServerOffer: Equatable, Sendable {
     public var pickupKm: Double?
     public var expectedKobo: Kobo?
     public var riderName: String
-    public var riderRating: Double?
 }
 
 /// The ride the driver is on, so the app can pick up where it left off.

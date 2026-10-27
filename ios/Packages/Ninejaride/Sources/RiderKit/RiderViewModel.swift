@@ -61,14 +61,19 @@ public final class RiderViewModel {
     @ObservationIgnored let pause: (TimeInterval) async -> Void
     @ObservationIgnored let pendingTopUp: PendingTopUp
 
+    /// Shrinks a picked photo to a JPEG small enough for mobile data, turned the right way up (the app implements it with ImageIO).
+    @ObservationIgnored let shrinkPhoto: (Data) -> Data?
+
     public init(client: ApiClient, location: DeviceLocation, defaults: UserDefaults = .standard,
                 registerPush: @escaping (ApiClient) async -> Void = { _ in },
+                shrinkPhoto: @escaping (Data) -> Data? = { $0 },
                 pause: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
         self.client = client
         self.api = RiderApi(client)
         self.location = location
         self.defaults = defaults
         self.registerPush = registerPush
+        self.shrinkPhoto = shrinkPhoto
         self.pause = pause
         self.pendingTopUp = PendingTopUp(defaults: defaults)
         self.appearance = defaults.string(forKey: "rider_appearance") ?? "dark"
@@ -135,6 +140,10 @@ public final class RiderViewModel {
     /// Shown at the top of whatever comes next, with no button to press.
     public var toast: Toast?
     public var profile: Profile?
+    /// The profile photo, once loaded (JPEG or PNG bytes).
+    public var photo: Data?
+    public var photoBusy = false
+    public var photoError: String?
     @ObservationIgnored var ticket: String?
     @ObservationIgnored var resendJob: Task<Void, Never>?
     /// True while the rider is creating an account: the server then checks the number is free before it sends any code.

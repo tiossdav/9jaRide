@@ -75,7 +75,7 @@ struct TripDetailsScreen: View {
                             }
                             HStack(spacing: 12) {
                                 Avatar(String(t.rider.name.prefix(1)), size: 40)
-                                Txt(t.rider.name, 15, 700); Spacer(); StarFilled(C.orangeIcon, 16); Txt("\(t.rider.rating)", 13.5, 600, color: C.muted)
+                                Txt(t.rider.name, 15, 700); Spacer()
                             }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                             Btn("Report a problem", kind: .outline) { vm.push(.help) }
                         }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)

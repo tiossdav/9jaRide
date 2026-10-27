@@ -105,32 +105,109 @@ struct EarningsScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
         let gross = vm.trips.reduce(Kobo(0)) { $0 + $1.receipt.total }
+        let last = vm.transactions.first
+        let privacy = AmountPrivacy.shared
         ScreenPage {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) { Txt("Earnings", 24, 800); Txt("Your wallet and earnings", 13, 500, color: C.muted) }.padding(.top, 22).padding(.bottom, 8)
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 10) { Icon24(Ic.wallet, C.onGreenMuted, 22); Txt("Driver wallet", 13, 500, color: C.onGreenMuted) }
-                        Txt(money(vm.walletKobo), 38, 800, color: .white)
-                        HStack(spacing: 10) {
-                            Btn("+ Fund wallet", kind: .light, height: 44, size: 14) { vm.push(.fundWallet) }
-                            Btn("Transactions", kind: .light, height: 44, size: 14) { vm.push(.transactions) }
+                VStack(alignment: .leading, spacing: 12) {
+                    // who, help and the bell
+                    HStack(spacing: 10) {
+                        Avatar(String(vm.profile.name.prefix(1)), size: 40, fontSize: 16, photo: vm.photo)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Txt("Hi, " + (vm.profile.name.split(separator: " ").first.map(String.init) ?? ""), 15, 800, maxLines: 1)
+                            Txt("Earnings and wallet", 11.5, 500, color: C.muted)
                         }
-                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                        Spacer(minLength: 0)
+                        CircleIconButton(Ic.headset, "Help", size: 40) { vm.push(.help) }
+                        BellButton(unread: vm.unreadMessages > 0) { vm.push(.inbox) }
+                    }
+
+                    // the balance box: Available and the eye on the left, Fund wallet on the right, the amount whole below, then earned today, and the last movement
+                    BalanceCard(
+                        label: "Available", amount: naira(vm.walletKobo, forceDecimals: true), actionLabel: "Fund wallet", onAction: { vm.push(.fundWallet) },
+                        metaLabel: "Earned today", metaValue: naira(vm.earningsKobo), facts: [vm.tripsToday == 1 ? "1 trip" : "\(vm.tripsToday) trips"],
+                        strip: last.map { t in BalanceStrip(title: t.title, amount: (t.direction == .in ? "+" : "−") + naira(t.amount, forceDecimals: true)) { vm.push(.transactions) } }
+                    )
+
+                    // only what matters now
+                    if vm.walletKobo < 0 {
+                        SmartNote(Ic.warning, "Wallet owes \(privacy.shown(naira(-vm.walletKobo))). Top up to go online.", "Top up", warn: true) { vm.push(.fundWallet) }
+                    } else if vm.walletKobo > 0 {
+                        SmartNote(Ic.clock, vm.walletKobo >= 500_000 ? "\(privacy.shown(naira(vm.walletKobo))) ready for payout." : "\(privacy.shown(naira(vm.walletKobo))) so far. Payouts start at \(naira(500_000)).", "Payout", warn: false) { vm.push(.payout) }
+                    }
+
+                    // quick actions
+                    HStack(spacing: 0) {
+                        QuickTile(Ic.bank, "Payout") { vm.push(.payout) }
+                        QuickTile(Ic.wallet, "Fund wallet") { vm.push(.fundWallet) }
+                        QuickTile(Ic.calendar, "Daily") { vm.push(.dailyEarnings) }
+                        QuickTile(Ic.gift, "Bonus") { vm.push(.bonus) }
+                    }
+                    .padding(.vertical, 12).padding(.horizontal, 6).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+
+                    // the four figures in one box; each one fits its tile whatever the amount
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Txt("Earnings overview", 14, 800); Spacer()
+                            Button { vm.dialog = .dateFilter } label: {
+                                HStack(spacing: 6) { Txt(vm.filterLabel ?? "Filter", 12, 700, maxLines: 1); Icon24(Ic.arrowDownIos, C.ink, 12, stroke: 2.6) }
+                                    .padding(.horizontal, 11).padding(.vertical, 7).background(C.raised, in: Capsule()).overlay(Capsule().stroke(C.border))
+                            }.buttonStyle(.plain).accessibilityLabel("Filter by date")
+                        }
+                        HStack(spacing: 8) { FigureTile("REVENUE", privacy.shown(naira(gross))); FigureTile("TRIPS DONE", String(vm.trips.count)) }
+                        HStack(spacing: 8) { FigureTile("BONUS", privacy.shown(naira(vm.bonusKobo))); FigureTile("PENDING", privacy.shown(naira(0))) }
+                    }
+                    .padding(12).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
+
                     if let s = vm.vehicleSavings { VehicleSavingsCard(vm: vm, s: s) }
                     if let d = vm.debt, d.outstandingKobo > 0 || !d.history.isEmpty { DebtCard(d: d) }
-                    HStack {
-                        Txt("EARNINGS OVERVIEW", 12, 600, color: C.muted, spacing: 1); Spacer()
-                        Button { vm.dialog = .dateFilter } label: { Txt(vm.filterLabel ?? "Filter", 12.5, 600).padding(.horizontal, 12).padding(.vertical, 6).background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border)) }.buttonStyle(.plain).accessibilityLabel("Filter by date")
-                    }
-                    HStack(spacing: 10) { StatTile(value: naira(gross), label: "REVENUE MADE"); StatTile(value: naira(gross), label: "SUCCESSFUL") }
-                    HStack(spacing: 10) { StatTile(value: naira(vm.bonusKobo), label: "BONUS"); StatTile(value: naira(0), label: "PENDING") }
-                    MenuRow(Ic.calendar, "Daily earnings", detail: "Breakdown of successful trip settlements") { vm.push(.dailyEarnings) }
-                    MenuRow(Ic.bank, "Payout", detail: "Your payouts and next payout balance") { vm.push(.payout) }
-                }.padding(.horizontal, 20).padding(.bottom, 36)
+                    MenuRow(Ic.calendar, "Daily earnings", detail: "Breakdown of settled trips") { vm.push(.dailyEarnings) }
+                    MenuRow(Ic.bank, "Payout history", detail: "Your payouts and the next one") { vm.push(.payout) }
+                }.padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 24)
             }
             .refreshable { vm.loadAccount() }
         }
+    }
+}
+
+/// A short line that matters now, with the one action that answers it.
+private struct SmartNote: View {
+    let icon: [String], text: String, action: String, warn: Bool, onAction: () -> Void
+    init(_ icon: [String], _ text: String, _ action: String, warn: Bool, onAction: @escaping () -> Void) { self.icon = icon; self.text = text; self.action = action; self.warn = warn; self.onAction = onAction }
+    var body: some View {
+        HStack(spacing: 10) {
+            Icon24(icon, warn ? C.orange : C.greenAccent, 15, stroke: 2.2).frame(width: 28, height: 28).background(warn ? C.orangeTint : C.greenTint, in: Circle())
+            Txt(text, 12, 600).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onAction) { Txt(action, 12, 700, color: .white, maxLines: 1).padding(.horizontal, 11).padding(.vertical, 7).background(warn ? C.orange : C.green, in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(warn ? C.orangeTint : C.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(warn ? C.orange.opacity(0.4) : C.border))
+    }
+}
+
+private struct QuickTile: View {
+    let icon: [String], label: String, action: () -> Void
+    init(_ icon: [String], _ label: String, action: @escaping () -> Void) { self.icon = icon; self.label = label; self.action = action }
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Icon24(icon, C.greenAccent, 23).frame(width: 46, height: 46).background(C.greenTint, in: RoundedRectangle(cornerRadius: 14))
+                Txt(label, 11.5, 700, align: .center, maxLines: 1)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+/// One of the four figures: its label, and the amount at its largest that still fits the tile without being shortened.
+private struct FigureTile: View {
+    let label: String, value: String
+    init(_ label: String, _ value: String) { self.label = label; self.value = value }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Txt(label, 10, 700, color: C.muted, spacing: 0.6)
+            AmountText(value, maxSize: 16, minSize: 10)
+        }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(C.raised, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

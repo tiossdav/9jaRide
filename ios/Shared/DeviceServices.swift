@@ -169,5 +169,23 @@ class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenter
         #endif
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        Self.announce(notification.request.content.userInfo)
+        return [.banner, .sound]
+    }
+
+    /// A push that arrives while the app is open (or wakes it in the background).
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        Self.announce(userInfo)
+        return .newData
+    }
+
+    /// Tells the running app about a push it should act on at once. The rider changing the drop-off: the driver's open app looks at the ride this instant.
+    private static func announce(_ userInfo: [AnyHashable: Any]) {
+        if (userInfo["type"] as? String) == "destination" { NotificationCenter.default.post(name: .rideDestinationChanged, object: nil) }
+    }
+}
+
+extension Notification.Name {
+    static let rideDestinationChanged = Notification.Name("ninejaride.rideDestinationChanged")
 }
