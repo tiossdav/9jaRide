@@ -1,5 +1,6 @@
 package com.ninejaride.driver.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -41,7 +42,6 @@ import com.ninejaride.core.format.nairaMinus
 import com.ninejaride.core.format.nairaSigned
 import com.ninejaride.core.ui.components.Btn
 import com.ninejaride.core.ui.components.BtnKind
-import com.ninejaride.core.ui.components.FeedbackForm
 import com.ninejaride.core.ui.components.FeedbackThanks
 import com.ninejaride.core.ui.components.CarDot
 import com.ninejaride.core.ui.components.CircleIconButton
@@ -378,7 +378,7 @@ fun EarningsBreakdown(r: FareReceipt) {
 fun CollectFareScreen(vm: DriverViewModel) {
     val r = vm.receipt
     val wallet = vm.paidByWallet
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().softScroll().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.padding(top = 24.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(if (wallet) "Trip fare" else "Collect cash from rider", 13f, 500, C.Muted)
             Txt(naira(r.total), 46f, 800)
@@ -418,7 +418,7 @@ fun CollectFareScreen(vm: DriverViewModel) {
 /** The trip is over: what the driver earned, and the way home. (Riders rate drivers; drivers do not rate riders.) */
 @Composable
 fun TripCompleteScreen(vm: DriverViewModel) {
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().softScroll().padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.padding(top = 6.dp, bottom = 8.dp).size(60.dp).clip(CircleShape).background(C.GreenAccent), contentAlignment = Alignment.Center) {
                 Icon24(Ic.Check, Color.White, 30.dp, 2.6f)
@@ -440,7 +440,7 @@ fun SosSentScreen(vm: DriverViewModel) {
             Icon24(Ic.Warning, C.RedText, 26.dp)
             Txt("Emergency alert sent", 20f, 800, C.RedText)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SosStep(true, "Alert saved", "Your location and trip are attached")
                 SosStep(vm.sosSteps >= 2, "Admin team notified", "Phone alert sent to staff on duty")

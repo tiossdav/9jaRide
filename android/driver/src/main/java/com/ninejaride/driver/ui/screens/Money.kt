@@ -1,5 +1,6 @@
 package com.ninejaride.driver.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -159,7 +160,7 @@ fun EarningsScreen(vm: DriverViewModel) {
     val last = vm.transactions.firstOrNull()
     val money = com.ninejaride.core.ui.components.AmountPrivacy
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // who, help and the bell
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 com.ninejaride.core.ui.components.Avatar(vm.profile.name.take(1), 40.dp, 16f, photo = vm.photo)
@@ -171,6 +172,7 @@ fun EarningsScreen(vm: DriverViewModel) {
                 com.ninejaride.core.ui.components.BellButton(vm.unreadMessages > 0, { vm.push(Dest.Inbox) })
             }
 
+            Column(Modifier.weight(1f).softScroll().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // the balance box: Available and the eye on the left, Fund wallet on the right, the amount whole below, then earned today, and the last movement
             com.ninejaride.core.ui.components.BalanceCard(
                 label = "Available",
@@ -230,6 +232,7 @@ fun EarningsScreen(vm: DriverViewModel) {
             vm.debt?.takeIf { it.outstandingKobo > 0 || it.history.isNotEmpty() }?.let { DebtCard(it) }
             MenuRow(Ic.Calendar, "Daily earnings", "Breakdown of settled trips", { vm.push(Dest.DailyEarnings) })
             MenuRow(Ic.Bank, "Payout history", "Your payouts and the next one", { vm.push(Dest.Payout) })
+        }
         }
     }
 }
@@ -347,7 +350,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
     val takenFromWallet = trips.filter { it.payment == "Cash" }.sumOf { it.receipt.serviceCharge }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Daily earnings", today.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) + " · Nigeria time", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Txt("You earned", 13f, 500, C.OnGreenMuted)
                 Txt(naira(earned), 38f, 800, Color.White)
@@ -378,7 +381,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
 fun PayoutScreen(vm: DriverViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Payout", "Paid out automatically to your bank", vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt("Next payout balance", 13f, 500, C.OnGreenMuted)
                 Txt(naira(maxOf(0L, vm.walletKobo)), 38f, 800, Color.White)
@@ -437,7 +440,7 @@ fun BankAccountScreen(vm: DriverViewModel) {
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader("Payout bank account", "Where we send your earnings", vm::pop)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.tap({ picking = true }, "Select bank")) {
                     LabeledBox("Bank", bank.ifEmpty { "Select your bank" }, if (bank.isEmpty()) C.Faint else C.Ink) { Icon24(Ic.Chevron, C.Faint, 18.dp) }
                 }
@@ -493,7 +496,7 @@ fun TransactionsScreen(vm: DriverViewModel) {
     val shown = vm.transactions.filter { filter == "All" || (filter == "Inflow") == (it.direction == TxDirection.In) }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Transactions", null, vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon24(Ic.ArrowDown, C.GreenAccent, 16.dp); Txt("INFLOW", 11f, 600, C.Muted, letterSpacing = 0.8f) }
@@ -540,7 +543,7 @@ fun FundWalletScreen(vm: DriverViewModel) {
     val problem = com.ninejaride.core.format.topUpProblem(typed)
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Fund wallet", null, vm::pop)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (vm.demo && !vm.profile.emailVerified) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.GreenAccent, 28.dp) }

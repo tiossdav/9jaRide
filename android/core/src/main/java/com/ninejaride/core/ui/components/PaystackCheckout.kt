@@ -73,9 +73,7 @@ fun PaystackCheckout(url: String, returnUrl: String, onFinished: () -> Unit, onC
                     }
                 },
             )
-            if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Txt("Loading the secure payment page...", 13f, 600, C.Muted, modifier = Modifier.padding(top = 24.dp))
-            }
+            if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NineLoader() }
         }
     }
 }

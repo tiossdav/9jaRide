@@ -1,5 +1,6 @@
 package com.ninejaride.rider.ui.screens
 
+import com.ninejaride.core.ui.components.softScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -59,20 +60,21 @@ fun AccountTab(vm: RiderViewModel) {
     val privacy = com.ninejaride.core.ui.components.AmountPrivacy
     val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
     val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 36.dp)) {
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
+        Txt("Account", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
+        Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Avatar(name.take(1).uppercase(), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
                 Txt(name, 20f, 800)
                 Txt(vm.profile?.phone ?: "", 13f, 500, C.Muted)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountStat(vm.tripCount.toString(), "Trips", Modifier.weight(1f))
-                AccountStat(vm.wallet?.let { privacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1f))
+                AccountStat(vm.wallet?.let { privacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1.3f))
                 AccountStat(scheduled.toString(), "Scheduled", Modifier.weight(1f))
             }
-            Column(Modifier.padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
                 MenuRow(Ic.User, "Personal details", "Photo, name and phone", { vm.push(Dest.PersonalDetails) })
                 MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { privacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
@@ -174,7 +176,7 @@ fun WalletTab(vm: RiderViewModel) {
 private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
     val held = (vm.wallet?.balanceKobo ?: 0) - (vm.wallet?.availableKobo ?: 0)
     val last = vm.walletTx.firstOrNull()
-    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         com.ninejaride.core.ui.components.BalanceCard(
             label = "Available",
             amount = naira(vm.wallet?.availableKobo ?: 0, true),
@@ -212,7 +214,7 @@ fun TopUpScreen(vm: RiderViewModel) {
     val ok = com.ninejaride.core.format.topUpAllowed(typed)
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Top up wallet", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Txt("Amount", 12.5f, 600, C.Muted)
             Txt(naira(typed ?: 0), 36f, 800, if (ok || typed == null) C.Ink else C.Orange)
             listOf(listOf(100_000L, 200_000L, 500_000L), listOf(1_000_000L, 2_000_000L, 5_000_000L)).forEach { row ->
@@ -265,7 +267,7 @@ fun HelpScreen(vm: RiderViewModel) {
     LaunchedEffect(Unit) { vm.loadReports() }
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Help and support", onBack = vm::pop) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice) { topic, message -> vm.sendReport(topic, message) }
             com.ninejaride.core.ui.components.MyReports(vm.reports)
             Gap(8.dp)

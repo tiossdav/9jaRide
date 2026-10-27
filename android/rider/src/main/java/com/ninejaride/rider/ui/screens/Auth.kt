@@ -64,11 +64,12 @@ import com.ninejaride.rider.state.RiderViewModel
 
 @Composable
 fun SplashScreen() {
-    // the 9 mark alone, green on white
+    // the complete official logo on white: green mark and lettering, gold Pro
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_green), contentDescription = "9jaRide Go",
-            Modifier.size(width = 68.dp, height = 102.dp),
+            androidx.compose.ui.res.painterResource(com.ninejaride.rider.R.drawable.brand_logo), contentDescription = "9jaRide",
+            Modifier.fillMaxWidth(0.72f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.ninejaride.core.ui.components
 
+import com.ninejaride.core.ui.components.softScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -111,7 +112,7 @@ fun DestinationPicker(controller: DestinationController, current: MapPoint, curr
             }
             val nothing = !searching && results.isEmpty() && searchProblem == null && query.trim().length >= 3 && chosen?.address != query
             if (searching || results.isNotEmpty() || nothing || searchProblem != null) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).softScroll().padding(horizontal = 14.dp, vertical = 4.dp)) {
                     if (searching) Txt("Searching...", 13f, 500, C.Muted, Modifier.padding(vertical = 10.dp))
                     searchProblem?.let { Txt(it, 13f, 600, C.RedText, Modifier.padding(vertical = 10.dp)) }
                     if (nothing) Txt("No places found. Try the area or town too, like \"KFC Bodija, Ibadan\", or move the map.", 13f, 500, C.Muted, Modifier.padding(vertical = 10.dp))

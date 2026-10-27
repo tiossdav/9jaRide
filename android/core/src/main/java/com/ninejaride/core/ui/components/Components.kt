@@ -27,6 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -81,10 +85,19 @@ fun Txt(
     )
 }
 
-/** A tap target without the stock grey ripple, 44dp or larger where it matters. */
-fun Modifier.tap(onClick: () -> Unit, label: String? = null, role: Role = Role.Button): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    val base = this.clickable(interactionSource = source, indication = null, role = role, onClick = onClick)
+/**
+ * A tap target without the stock grey ripple, 44dp or larger where it matters. It answers a press at once: a soft shade settles over the area
+ * (clipped by whatever shape came before it) and lifts when the finger does. With animations off the shade simply appears and goes.
+ */
+fun Modifier.tap(onClick: () -> Unit, label: String? = null, role: Role = Role.Button, source: MutableInteractionSource? = null): Modifier = composed {
+    val own = source ?: remember { MutableInteractionSource() }
+    val pressed by own.collectIsPressedAsState()
+    val reduced = rememberReducedMotion()
+    val shade by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.09f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 90), label = "pressShade")
+    val ink = C.Ink
+    val base = this
+        .clickable(interactionSource = own, indication = null, role = role, onClick = onClick)
+        .drawWithContent { drawContent(); if (shade > 0f) drawRect(ink.copy(alpha = shade)) }
     if (label != null) base.semantics { contentDescription = label } else base
 }
 
@@ -109,13 +122,18 @@ fun Btn(
     }
     // The height is a MINIMUM: a long label, a narrow screen (two buttons side by side) or a larger system font wraps to a second line and the button grows
     // with it, instead of the label spilling out of a button that was told to be exactly this tall.
+    val press = remember { MutableInteractionSource() }
+    val isPressed by press.collectIsPressedAsState()
+    val reduced = rememberReducedMotion()
+    val squeeze by androidx.compose.animation.core.animateFloatAsState(if (isPressed && enabled && !reduced) 0.97f else 1f, androidx.compose.animation.core.spring(stiffness = 900f), label = "btnSqueeze")
     Box(
         modifier
+            .graphicsLayer { scaleX = squeeze; scaleY = squeeze }
             .heightIn(min = height)
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .let { if (border != null) it.border(BorderStroke(1.5.dp, border), RoundedCornerShape(16.dp)) else it }
-            .let { if (enabled) it.tap(onClick) else it.semantics { contentDescription = "$label, unavailable" } }
+            .let { if (enabled) it.tap(onClick, source = press) else it.semantics { contentDescription = "$label, unavailable" } }
             .let { if (enabled) it else it.background(Color.Transparent) },
         contentAlignment = Alignment.Center,
     ) {
