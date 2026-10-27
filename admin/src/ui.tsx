@@ -272,9 +272,12 @@ export interface MapLine { points: [number, number][]; color: string; dashed?: b
 
 /**
  * The live map. Mapbox's map pictures when VITE_MAPBOX_TOKEN is set (a public pk. token restricted to this portal's address), OpenStreetMap's
- * own otherwise so a build without a token still shows a map. It frames whatever it is given the first time dots appear (and shows all of
- * Nigeria until then), then leaves the camera alone so staff can pan and zoom while the dots move.
+ * own otherwise so a build without a token still shows a map. It frames whatever it is given the first time dots appear (and shows Lagos, the
+ * operating area, until then), then leaves the camera alone so staff can pan and zoom while the dots move.
  */
+/** Where the map looks before there is anything to show: Lagos, where 9jaRide operates. */
+const LAGOS_CENTRE: [number, number] = [6.5244, 3.3792];
+
 export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -282,7 +285,7 @@ export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots
   const fitted = useRef(false);
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: true }).setView([9.082, 8.6753], 6);
+    map.current = L.map(el.current, { zoomControl: true }).setView(LAGOS_CENTRE, 11);
     const mapbox = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
     if (mapbox) L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${mapbox}`, { maxZoom: 20, tileSize: 512, zoomOffset: -1, attribution: '© Mapbox © OpenStreetMap' }).addTo(map.current);
     else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map.current);

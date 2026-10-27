@@ -22,7 +22,7 @@ select rolname, rolsuper from pg_roles ...   ->   jaride | t     (the only role)
 | Database / schema | CONNECT; USAGE and CREATE on schema `public`; **owns** every table, sequence, view and function | CONNECT; USAGE on schema `public`; owns nothing |
 | Tables | Everything, by ownership (needed to ALTER them) | Per table, only what the code does (section 4) |
 | Sequences | By ownership | USAGE on the sequences of tables it may insert into |
-| Functions | By ownership | EXECUTE on only `ensure_location_partitions` and `retire_location_partitions` (proposed); trigger functions run as triggers |
+| Functions | By ownership | EXECUTE on only `retire_location_points`, `archive_trip_trail` and `archived_trip_trail` (migration 048, the GPS clean-up and archive); trigger functions run as triggers |
 | Never granted | Superuser, CREATE EXTENSION, CREATEROLE, CREATEDB, access to other databases | CREATE/DDL, TRUNCATE, TRIGGER, REFERENCES, ownership, any table not listed in `03_app_grants.sql` |
 
 The migrator is **not** a superuser. What a migration needs that only a superuser could do is done once by an administrator: `CREATE EXTENSION postgis, pgcrypto` (PostGIS is not a "trusted" extension). The existing migrations then still say `CREATE EXTENSION IF NOT EXISTS`, which is a harmless no-op for the migrator (proved by running all 38 migrations plus the proposed 040 as the migrator).

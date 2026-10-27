@@ -1,8 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { displayPlate, plateLike } from '../common/plate';
+import { retentionDays } from '../rides/location-retention.worker';
 import { VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
 
 const TZ = `'Africa/Lagos'`;
@@ -326,10 +327,16 @@ export class ConsoleService {
     if (!r) throw new NotFoundException('trip not found');
     const lines = await this.q(`SELECT kind, label, amount_kobo FROM ride_fare_lines WHERE ride_id = $1 ORDER BY position`, [id]);
     const history = await this.q(`SELECT to_status, reason, created_at FROM ride_status_history WHERE ride_id = $1 ORDER BY created_at, id`, [id]);
-    const [trk] = await this.q(`SELECT pickup_leg_m, trip_m, accepted_points, ignored_points, finished_at FROM ride_tracking WHERE ride_id = $1`, [id]);
+    const [trk] = await this.q(`SELECT pickup_leg_m, trip_m, accepted_points, ignored_points, noise_points, inaccurate_points, jump_points, duplicate_points, finished_at FROM ride_tracking WHERE ride_id = $1`, [id]);
+    const [chk] = await this.q(`SELECT ended_far_m, flagged FROM trip_distance_checks WHERE ride_id = $1`, [id]);
     return {
       chat: await this.chatTranscript(id),
-      tracking: trk ? { pickupLegM: trk.pickup_leg_m, tripM: trk.trip_m, acceptedPoints: trk.accepted_points, ignoredPoints: trk.ignored_points, final: trk.finished_at != null } : null,
+      tracking: trk ? {
+        pickupLegM: trk.pickup_leg_m, tripM: trk.trip_m, acceptedPoints: trk.accepted_points, ignoredPoints: trk.ignored_points, final: trk.finished_at != null,
+        // why readings were not counted: standing still or moving under 8 m, a poor fix (worse than 50 m), a jump faster than a car can go, or a repeat. Trips before this was recorded show only the total.
+        ignoredBecause: { noise: trk.noise_points, inaccurate: trk.inaccurate_points, jump: trk.jump_points, duplicate: trk.duplicate_points },
+      } : null,
+      check: chk ? { endedFarM: chk.ended_far_m ?? null, flagged: chk.flagged === true } : null,
       id: r.id, code: r.short_code, status: r.status, paymentStatus: r.payment_status, method: r.payment_method, category: r.category,
       createdAt: r.created_at, scheduledFor: r.scheduled_for,
       pickup: { lat: r.plat, lng: r.plng, address: r.pickup_address }, dropoff: { lat: r.dlat, lng: r.dlng, address: r.dropoff_address },
@@ -343,6 +350,69 @@ export class ConsoleService {
       estimate: r.low_kobo == null ? null : { lowKobo: Number(r.low_kobo), highKobo: Number(r.high_kobo) },
       timeline: history.map((h) => ({ status: h.to_status, reason: h.reason, at: h.created_at })),
     };
+  }
+
+  /**
+   * One trip's GPS route, oldest first, for looking into a dispute: the driver's readings from taking the booking to the end of the trip. Points are kept for the
+   * retention period (7 days by default); after that only the trails of flagged, SOS and kept trips remain, in the archive. Says which it is, and whether staff kept it.
+   */
+  async tripTrail(id: string) {
+    const [r] = await this.q(
+      `SELECT r.id, r.driver_id, r.status,
+              ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
+              (SELECT COALESCE(min(created_at) FILTER (WHERE to_status = 'DRIVER_ASSIGNED'), min(created_at)) FROM ride_status_history WHERE ride_id = r.id) AS t0,
+              (SELECT max(created_at) FROM ride_status_history WHERE ride_id = r.id) AS t1,
+              EXISTS (SELECT 1 FROM trip_trail_holds h WHERE h.ride_id = r.id) AS held
+         FROM rides r WHERE r.id = $1`, [id],
+    );
+    if (!r) throw new NotFoundException('trip not found');
+    const days = retentionDays();
+    let source: 'live' | 'archive' | 'none' = 'none';
+    let reason: string | null = null;
+    let rows: { recorded_at: Date; lat: number; lng: number; accuracy_m: number | null; speed_kmh: number | null }[] = [];
+    if (r.driver_id && r.t0) {
+      rows = await this.q(
+        `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
+           FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= $2::timestamptz - interval '30 seconds' AND p.recorded_at <= $3::timestamptz + interval '60 seconds'
+          ORDER BY p.recorded_at`, [r.driver_id, r.t0, r.t1],
+      );
+      if (rows.length) source = 'live';
+    }
+    if (!rows.length) {
+      const archived = await this.q(`SELECT recorded_at, lat, lng, accuracy_m, speed_kmh, reason FROM archived_trip_trail($1)`, [id]);
+      if (archived.length) { rows = archived; source = 'archive'; reason = archived[0].reason ?? null; }
+    }
+    return {
+      source, reason, held: r.held === true, retentionDays: days, status: r.status,
+      pickup: { lat: r.plat, lng: r.plng }, dropoff: { lat: r.dlat, lng: r.dlng },
+      total: rows.length,
+      points: ConsoleService.thin(rows, 500).map((p) => ({ lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at, accuracyM: p.accuracy_m == null ? null : Number(p.accuracy_m), speedKmh: p.speed_kmh == null ? null : Number(p.speed_kmh) })),
+    };
+  }
+
+  /** Asks that this trip's trail be kept past the retention period: it is copied to the archive now, and stays. */
+  async keepTrail(id: string, staffId: string, reason?: string) {
+    const [r] = await this.q(`SELECT driver_id FROM rides WHERE id = $1`, [id]);
+    if (!r) throw new NotFoundException('trip not found');
+    if (!r.driver_id) throw new BadRequestException('this trip never had a driver, so there is no trail to keep');
+    const note = reason?.trim() ? reason.trim().slice(0, 300) : null;
+    await this.pool.query(`INSERT INTO trip_trail_holds (ride_id, held_by, reason) VALUES ($1, $2, $3) ON CONFLICT (ride_id) DO NOTHING`, [id, staffId, note]);
+    const [kept] = await this.q(`SELECT archive_trip_trail($1, 'held') AS n`, [id]);
+    return { held: true, points: Number(kept.n) };
+  }
+
+  /**
+   * Writes down that a team member is looking at where drivers are (the live map, or one trip live). A page that refreshes every few seconds would fill the trail, so
+   * the same person looking at the same thing is written once per 15 minutes.
+   */
+  async noteLocationView(staffId: string, path: string, params: Record<string, string>, ip: string | null): Promise<void> {
+    const same = await this.pool.query(
+      `SELECT 1 FROM staff_audit_log WHERE staff_id = $1 AND method = 'GET' AND path = $2 AND params = $3::jsonb AND created_at > now() - make_interval(secs => $4) LIMIT 1`,
+      [staffId, path, JSON.stringify({ params }), Number(process.env.LOCATION_VIEW_AUDIT_SECONDS) > 0 ? Number(process.env.LOCATION_VIEW_AUDIT_SECONDS) : 900]);
+    if (same.rowCount) return;
+    await this.pool.query(
+      `INSERT INTO staff_audit_log (staff_id, method, path, params, status_code, ip) VALUES ($1, 'GET', $2, $3, 200, $4)`,
+      [staffId, path, JSON.stringify({ params }), ip]);
   }
 
   /** What the rider and driver wrote to each other on this trip, for looking into a dispute. */

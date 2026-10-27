@@ -17,6 +17,8 @@ import { insideServiceArea } from '../settings/settings.types';
 const TRAIL_MIN_POINTS = Number(process.env.TRAIL_MIN_POINTS ?? 10);
 const TRAIL_FLAG_RATIO = Number(process.env.TRAIL_FLAG_RATIO ?? 1.3);
 const TRAIL_FLAG_MIN_EXCESS_M = Number(process.env.TRAIL_FLAG_MIN_EXCESS_M ?? 1000);
+/** A trip ended more than this far (metres) from its drop-off is flagged for staff to look at. */
+const END_FAR_M = Number(process.env.TRIP_END_FAR_M ?? 1500);
 import { FareService } from '../fare/fare.service';
 import { Measured } from '../fare/fare.calc';
 import { LimitedTrip, TripEvidence, limitTrip, tripLimitConfig } from './trip-limits';
@@ -478,25 +480,33 @@ export class RidesService {
     );
     const points: number = rows[0].n;
     const trailM: number | null = points >= 2 && rows[0].len != null ? Math.round(rows[0].len) : null;
+    // how far from the drop-off the driver's last good reading was when the trip was ended (the drop-off as it stands, so a change made on the way counts)
+    const last = (await this.pool.query(
+      `SELECT ST_Distance(p.location, r.dropoff)::float8 AS d FROM driver_location_points p JOIN rides r ON r.id = $1
+        WHERE p.driver_id = $2 AND p.recorded_at >= now() - interval '5 minutes' AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)
+        ORDER BY p.recorded_at DESC LIMIT 1`, [rideId, driverId])).rows[0] as { d: number } | undefined;
+    const endedFarM: number | null = last ? Math.round(last.d) : null;
     // flagged when the claim is well above the route the phone recorded, or when the server itself had to lower the numbers (trip-limits.ts)
-    const flagged = loweredByServer ||
+    // ...or when the trip was ended well short of the drop-off (not blocked: a driver may have a real reason to stop; staff look at it)
+    const flagged = loweredByServer || (endedFarM !== null && endedFarM > END_FAR_M) ||
       (points >= TRAIL_MIN_POINTS && trailM !== null && claimedM > trailM * TRAIL_FLAG_RATIO && claimedM - trailM >= TRAIL_FLAG_MIN_EXCESS_M);
     await this.pool.query(
-      `INSERT INTO trip_distance_checks (ride_id, claimed_m, trail_m, trail_points, flagged) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (ride_id) DO NOTHING`,
-      [rideId, claimedM, trailM, points, flagged],
+      `INSERT INTO trip_distance_checks (ride_id, claimed_m, trail_m, trail_points, flagged, ended_far_m) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (ride_id) DO NOTHING`,
+      [rideId, claimedM, trailM, points, flagged, endedFarM],
     );
+    if (endedFarM !== null && endedFarM > END_FAR_M) this.log.warn(`ride ${rideId}: the trip was ended ${endedFarM} m from the drop-off`);
     if (flagged) this.log.warn(`ride ${rideId}: driver reported ${claimedM} m but the recorded route is ${trailM} m`);
   }
 
   async flaggedTrips(onlyOpen = true) {
     const { rows } = await this.pool.query(
-      `SELECT c.ride_id, c.claimed_m, c.trail_m, c.trail_points, c.flagged, c.reviewed_by, c.reviewed_at, c.created_at, f.total_kobo
+      `SELECT c.ride_id, c.claimed_m, c.trail_m, c.trail_points, c.ended_far_m, c.flagged, c.reviewed_by, c.reviewed_at, c.created_at, f.total_kobo
          FROM trip_distance_checks c JOIN ride_fares f ON f.ride_id = c.ride_id
         WHERE c.flagged AND ($1::boolean = false OR c.reviewed_at IS NULL) ORDER BY c.created_at DESC LIMIT 200`,
       [onlyOpen],
     );
     return rows.map((r) => ({
-      rideId: r.ride_id, claimedM: r.claimed_m, trailM: r.trail_m, trailPoints: r.trail_points, fareKobo: Number(r.total_kobo),
+      rideId: r.ride_id, claimedM: r.claimed_m, trailM: r.trail_m, trailPoints: r.trail_points, endedFarM: r.ended_far_m, fareKobo: Number(r.total_kobo),
       reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at, createdAt: r.created_at,
     }));
   }

@@ -314,7 +314,7 @@ suite('scheduled rides, cancellation, background location, app config', () => {
       const rider = await h.login('rider');
       const q = await h.http().post('/rides/quote').set(h.auth(rider.token)).send({ category: 'package', distanceM: 3000, durationS: 600 }).expect(200);
       const ride = await h.http().post('/rides').set(h.auth(rider.token)).set('Idempotency-Key', h.key())
-        .send({ quoteId: q.body.quoteId, category: 'package', paymentMethod: 'cash', pickup: spot, dropoff }).expect(200);
+        .send({ quoteId: q.body.quoteId, category: 'package', paymentMethod: 'cash', pickup: spot, dropoff: { lat: spot.lat + 11 * 0.0025, lng: spot.lng } }).expect(200); // the drop-off is where the route driven below ends
       const rideId = ride.body.rideId as string;
       await acceptWhenOffered(driver, rideId);
 

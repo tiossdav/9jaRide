@@ -179,7 +179,7 @@ DNS for `api.9jaridepro.com` resolves directly to the server (148.230.120.40); t
 
 **Can be done now, without credentials, purchases or production access (preparation):**
 1. Run `npm run test:int` once on your normal test database for the small code fixes in section 1, then commit them.
-2. Review the drafts (`ops/`, `backend/db/roles`, `backend/db/proposed`) and tell me which to adopt.
+2. Review the drafts (`ops/`, `backend/db/roles`) and tell me which to adopt. (`backend/db/proposed` has been removed: the location-retention draft was replaced by migration 048.)
 3. Add metrics so decisions on scaling are based on data (event-loop lag, pool waiting, p95 per route, `pg_stat_statements`).
 4. Reconcile the repo compose file with the server's (F8).
 5. A staging environment on your PC from a restored backup (the restore script produces the database).

@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseInterceptors } from '@nestjs/common';
+import { Request } from 'express';
 import { Type } from 'class-transformer';
 import { CurrentUser, Principal } from '../auth/auth.types';
 import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
@@ -75,8 +76,20 @@ export class ConsoleController {
   @Get('dashboard') dashboard() { return this.console.dashboard(); }
   @Get('live') live() { return this.console.live(); }
   /** Live trip GPS monitoring: every trip in progress with its driver's position, and one trip in full. */
-  @Get('live-trips') liveTrips() { return this.console.liveTrips(); }
-  @Get('live-trips/:id') liveTrip(@Param('id', ParseUUIDPipe) id: string) { return this.console.liveTrip(id); }
+  @Get('live-trips') async liveTrips(@CurrentUser() me: Principal, @Req() req: Request) {
+    await this.console.noteLocationView(me.id, '/admin/console/live-trips', {}, req.ip ?? null); // who looked at where drivers are; once per 15 minutes per person
+    return this.console.liveTrips();
+  }
+  @Get('live-trips/:id') async liveTrip(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    await this.console.noteLocationView(me.id, '/admin/console/live-trips/:id', { id }, req.ip ?? null);
+    return this.console.liveTrip(id);
+  }
+  /** One trip's GPS route after the fact: the stored points while they are kept, then the archive for flagged, SOS and kept trips. Every look is written to the audit trail. */
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('trips/:id/trail')
+  tripTrail(@Param('id', ParseUUIDPipe) id: string) { return this.console.tripTrail(id); }
+  /** Keeps a trip's trail past the retention period (for a dispute or an investigation). */
+  @Post('trips/:id/keep-trail') @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
+  keepTrail(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: { reason?: string }) { return this.console.keepTrail(id, me.id, body?.reason); }
   @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
 
   @Get('trips')

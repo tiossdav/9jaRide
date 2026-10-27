@@ -48,7 +48,7 @@ export default function LiveTrips() {
       if (c.lat == null || c.lng == null) continue;
       out.push({
         lat: c.lat, lng: c.lng, color: COLOR[c.signal], faded: c.signal === 'stale', selected: t.id === picked, onClick: () => setPicked(t.id),
-        label: `${t.code}: ${t.driver?.name ?? 'Driver'} with ${t.rider.name} · ${WORDS[c.signal]}${c.ageSeconds != null ? `, ${ago(c.ageSeconds)}` : ''}`,
+        label: `${t.code}: ${t.driver?.name ?? 'Driver'} with ${t.rider.name} · ${WORDS[c.signal]}${c.ageSeconds != null ? `, ${ago(c.ageSeconds)}` : ''}${c.accuracyM != null ? ` · ±${Math.round(c.accuracyM)} m` : ''}`,
       });
     }
     // the chosen trip also shows where it started from and where it is going
@@ -101,7 +101,10 @@ export default function LiveTrips() {
                     style={{ textAlign: 'left', border: '1px solid ' + (t.id === picked ? 'var(--accent)' : 'var(--border)'), background: 'var(--raised)', borderRadius: 10, padding: '10px 12px', color: 'var(--text)', cursor: 'pointer', font: 'inherit' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}><b>{t.code}</b>{statusChip(t.status)}</div>
                     <div className="note" style={{ margin: '4px 0 6px', overflowWrap: 'anywhere' }}>{t.driver?.name ?? 'No driver'} → {t.rider.name}</div>
-                    <SignalChip c={t.current} />
+                    <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                      <SignalChip c={t.current} />
+                      {fix(t.current.accuracyM) === 'poor' && <span className="chip amber" title="The phone says its position could be off by this much, so the dot may not be exact">Weak GPS · ±{Math.round(t.current.accuracyM as number)} m</span>}
+                    </span>
                   </button>
                 ))}
               </div>
