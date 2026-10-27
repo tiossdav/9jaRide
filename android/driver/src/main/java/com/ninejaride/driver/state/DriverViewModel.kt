@@ -77,7 +77,7 @@ sealed interface Dest {
 enum class Dialog { RecordingPolicy, Verifying, Approved, OtpMethod, SignedIn, GoOnline, GoOffline, Sos, Logout, DateFilter, NotRegistered, LocationDenied, Battery }
 
 /** The sheet that asks "are you sure?" before an action runs. */
-enum class Phase { None, Offer, ToPickup, Waiting, InTrip, Collect, Rate, SosSent }
+enum class Phase { None, Offer, ToPickup, Waiting, InTrip, Collect, Complete, SosSent }
 
 val STOP_REASONS = listOf("Traffic", "Vehicle issue", "Rider request", "Security concern")
 
@@ -898,7 +898,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var bonusKobo by mutableLongStateOf(0L)
 
     val trips = mutableStateListOf<TripRecord>().apply {
-        if (demo) add(TripRecord("7K3M-92QD", "Today, 10:18 AM", DEMO_RECEIPT, "CXX4+65G, Akobo, Ibadan", "Iwo Road, Ibadan", 0.65, 555, "Cash", Rider("Olaoluwa", 5)))
+        if (demo) add(TripRecord("7K3M-92QD", "Today, 10:18 AM", DEMO_RECEIPT, "CXX4+65G, Akobo, Ibadan", "Iwo Road, Ibadan", 0.65, 555, "Cash", Rider("Olaoluwa")))
     }
     val transactions = mutableStateListOf<WalletTx>()
     // ------------------------------------------------------------------ trip audio
@@ -1307,10 +1307,6 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     /** Within reach of the drop-off: the screen tells the driver they have arrived, and they end the trip. */
     val atDestination: Boolean get() = phase == Phase.InTrip && (remainingM ?: Int.MAX_VALUE) <= 80
     var stopReason by mutableStateOf<String?>(null)
-    var rating by mutableIntStateOf(5)
-    var ratingTags by mutableStateOf(setOf<String>())
-    var ratingComment by mutableStateOf("")
-    var feedbackThanks by mutableStateOf(false)
     var sosSteps by mutableIntStateOf(1)
     var sosAdmin by mutableStateOf<String?>(null)
     private var rideJob: Job? = null
@@ -1375,7 +1371,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         realRideId = o.rideId
         offer = RideOffer(
             code = o.code, category = o.category, payment = if (o.paymentMethod == "wallet") "Wallet" else "Cash", pickupKm = o.pickupKm ?: 0.0, pickupMin = kmToMinutes(o.pickupKm),
-            fare = o.expectedKobo ?: 0L, pickup = o.pickupAddress ?: "Pickup point", dropoff = o.dropoffAddress ?: "Drop-off point", rider = Rider(o.riderName, Math.round(o.riderRating ?: 5.0).toInt()), rideId = o.rideId,
+            fare = o.expectedKobo ?: 0L, pickup = o.pickupAddress ?: "Pickup point", dropoff = o.dropoffAddress ?: "Drop-off point", rider = Rider(o.riderName), rideId = o.rideId,
         )
         demoPickup = o.pickup; demoDropoff = o.dropoff
         carPoint = deviceLocation
@@ -1394,7 +1390,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     /** The app was closed or restarted mid-ride: show the screen the ride is up to. */
     private fun restoreRide(r: com.ninejaride.driver.data.ServerRide) {
         realRideId = r.rideId
-        offer = RideOffer(r.code, r.category, if (r.paymentMethod == "wallet") "Wallet" else "Cash", 0.0, 0, r.expectedKobo ?: 0L, r.pickupAddress ?: "Pickup point", r.dropoffAddress ?: "Drop-off point", Rider(r.riderName, 5), r.rideId)
+        offer = RideOffer(r.code, r.category, if (r.paymentMethod == "wallet") "Wallet" else "Cash", 0.0, 0, r.expectedKobo ?: 0L, r.pickupAddress ?: "Pickup point", r.dropoffAddress ?: "Drop-off point", Rider(r.riderName), r.rideId)
         demoPickup = r.pickup; demoDropoff = r.dropoff
         viewModelScope.launch { routeTrip = Routing.route(r.pickup, r.dropoff) }
         when (r.status) {
@@ -1645,7 +1641,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Cash trip: the service charge comes out of the wallet, which can take it below zero. */
     fun cashCollected() {
-        if (!demo) { rating = 5; phase = Phase.Rate; return } // the server settled the trip when it ended
+        if (!demo) { phase = Phase.Complete; return } // the server settled the trip when it ended
         val r = DEMO_RECEIPT
         walletKobo -= r.serviceCharge
         transactions.add(0, WalletTx("9jaRide service charge · trip ${offer.code}", "Just now", r.serviceCharge, TxDirection.Out))
@@ -1653,23 +1649,10 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         tripsToday += 1
         kmToday += 0.65
         trips.add(0, TripRecord(offer.code, "Today, just now", r, offer.pickup, offer.dropoff, 0.65, 555, offer.payment, offer.rider))
-        rating = 5
-        phase = Phase.Rate
+        phase = Phase.Complete
     }
-
-    fun setStars(n: Int) { rating = n; ratingTags = com.ninejaride.core.ui.components.QuickComments.keep(n, ratingTags, ofRider = true) }
-
-    /** Sends the driver's rating of the rider (stars, quick comments, optional note), then shows the thank-you. */
-    fun submitRating() {
-        val id = realRideId
-        if (!demo && id != null) server("Your feedback could not be sent.") { api.rateRider(id, rating, ratingTags.toList(), ratingComment) }
-        feedbackThanks = true
-    }
-
-    fun toggleTag(tag: String) { ratingTags = if (tag in ratingTags) ratingTags - tag else ratingTags + tag }
 
     fun finishRide() {
-        ratingTags = emptySet(); ratingComment = ""; feedbackThanks = false
         clearRide()
         realRideId = null
         phase = Phase.None

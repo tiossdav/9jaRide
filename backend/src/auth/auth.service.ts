@@ -151,9 +151,16 @@ export class AuthService {
   async profile(p: Principal) {
     const { rows } =
       p.kind === 'user'
-        ? await this.pool.query(`SELECT full_name AS name, phone FROM users WHERE id = $1`, [p.id])
+        ? await this.pool.query(`SELECT full_name AS name, phone, avatar_file_id FROM users WHERE id = $1`, [p.id])
         : await this.pool.query(`SELECT full_name AS name, email, must_change_password FROM staff_users WHERE id = $1`, [p.id]);
-    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, mustChangePassword: rows[0]?.must_change_password ?? false };
+    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, photoFileId: rows[0]?.avatar_file_id ?? null, mustChangePassword: rows[0]?.must_change_password ?? false };
+  }
+
+  /** The rider's profile photo: a picture they already sent to POST /files. */
+  async setPhoto(userId: string, fileId: string): Promise<void> {
+    const { rowCount } = await this.pool.query(`SELECT 1 FROM uploaded_files WHERE id = $1 AND owner_id = $2 AND mime_type LIKE 'image/%'`, [fileId, userId]);
+    if (!rowCount) throw new BadRequestException('that picture is not yours, does not exist, or is not a photo');
+    await this.pool.query(`UPDATE users SET avatar_file_id = $2 WHERE id = $1`, [userId, fileId]);
   }
 
   refresh(refreshToken: string): Promise<TokenPair> {

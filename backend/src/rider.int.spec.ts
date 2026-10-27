@@ -110,18 +110,15 @@ suite('rider app endpoints', () => {
     await rate(rider.token, { stars: 1 }).expect(200, { saved: false }); // the first rating stands
     expect((await h.http().get(`/rides/${rideId}`).set(h.auth(rider.token)).expect(200)).body).toMatchObject({ myRating: 5, fareKobo: 100_000 });
 
-    // the driver rates the rider on the same ride, separately, with a written comment
-    await rate(driver.token, { stars: 4, tags: ['Polite'], comment: '  Waited at the gate  ' }).expect(200, { saved: true });
-    await rate(driver.token, { stars: 1 }).expect(200, { saved: false });
+    // drivers do not rate riders: the route is closed to them, and the database refuses a rating in that direction even from inside
+    await rate(driver.token, { stars: 4, tags: ['Polite'], comment: 'Waited at the gate' }).expect(403);
+    await expect(h.pool.query(`INSERT INTO ride_ratings (ride_id, rater_id, ratee_id, direction, stars, tags) VALUES ($1, $2, $3, 'driver_to_rider', 4, '{}')`, [rideId, driver.id, rider.id]))
+      .rejects.toMatchObject({ code: '23514' });
     const rows = (await h.pool.query(`SELECT direction, ratee_id, comment, tags FROM ride_ratings WHERE ride_id = $1 ORDER BY direction`, [rideId])).rows;
-    expect(rows).toEqual([
-      { direction: 'driver_to_rider', ratee_id: rider.id, comment: 'Waited at the gate', tags: ['Polite'] },
-      { direction: 'rider_to_driver', ratee_id: driver.id, comment: null, tags: ['Polite', 'On time'] },
-    ]);
+    expect(rows).toEqual([{ direction: 'rider_to_driver', ratee_id: driver.id, comment: null, tags: ['Polite', 'On time'] }]);
     const staff = await h.staff('admin');
-    const analysis = (await h.http().get('/admin/console/ratings').query({ direction: 'driver_to_rider' }).set(h.auth(staff.token)).expect(200)).body;
-    expect(analysis.direction).toBe('driver_to_rider'); // the database is shared with other suites, so only presence is checked
-    expect(analysis.withComment).toBeGreaterThanOrEqual(1);
+    const analysis = (await h.http().get('/admin/console/ratings').set(h.auth(staff.token)).expect(200)).body;
+    expect(analysis.direction).toBe('rider_to_driver'); // the database is shared with other suites, so only presence is checked
     expect(analysis.topComments.find((t: { tag: string }) => t.tag === 'Polite').count).toBeGreaterThanOrEqual(1);
 
     const unfinished = (await h.http().post('/rides/quote').set(h.auth(rider.token)).send({ category: 'package', distanceM: 2000, durationS: 300 }).expect(200)).body;
@@ -129,6 +126,30 @@ suite('rider app endpoints', () => {
       .send({ quoteId: unfinished.quoteId, category: 'package', paymentMethod: 'cash', pickup, dropoff }).expect(200);
     const res = await h.http().post(`/rides/${live.body.rideId}/rating`).set(h.auth(rider.token)).send({ stars: 4 }).expect(409);
     expect(res.body.code).toBe('wrong_state');
+  });
+
+  it('starts a driver at full marks and lets riders\' ratings keep or lower it', async () => {
+    const driver = await h.login('driver', 'Rated Driver');
+    const profile = async () => (await h.http().get('/driver/profile').set(h.auth(driver.token)).expect(200)).body;
+    expect(await profile()).toMatchObject({ rating: 5, ratings: 0 }); // nobody has rated them yet: full marks
+    const first = await h.login('rider');
+    await h.http().post(`/rides/${await h.completedRide(first.id, driver.id, 100_000)}/rating`).set(h.auth(first.token)).send({ stars: 5 }).expect(200, { saved: true });
+    expect(await profile()).toMatchObject({ rating: 5, ratings: 1 }); // a full-marks review keeps it
+    const second = await h.login('rider');
+    await h.http().post(`/rides/${await h.completedRide(second.id, driver.id, 100_000)}/rating`).set(h.auth(second.token)).send({ stars: 3 }).expect(200, { saved: true });
+    expect(await profile()).toMatchObject({ rating: 4, ratings: 2 }); // a lower one brings the average down
+  });
+
+  it('lets a rider set a profile photo that comes back on /me and is theirs alone to read', async () => {
+    const rider = await h.login('rider', 'Photo Rider');
+    const other = await h.login('rider');
+    expect((await h.http().get('/me').set(h.auth(rider.token)).expect(200)).body.photoFileId).toBeNull();
+    const fileId = await h.upload(rider.token);
+    await h.http().post('/me/photo').set(h.auth(rider.token)).send({ fileId }).expect(204);
+    expect((await h.http().get('/me').set(h.auth(rider.token)).expect(200)).body.photoFileId).toBe(fileId);
+    await h.http().get(`/files/${fileId}`).set(h.auth(rider.token)).expect(200);
+    await h.http().get(`/files/${fileId}`).set(h.auth(other.token)).expect(403);
+    await h.http().post('/me/photo').set(h.auth(other.token)).send({ fileId }).expect(400); // somebody else's picture
   });
 
   it('keeps the addresses on a scheduled ride, and lists them', async () => {
@@ -166,7 +187,7 @@ suite('rider app endpoints', () => {
     await h.http().get(`/rides/${id}/driver-location`).set(h.auth(other.token)).expect(404); // someone else's ride
 
     const ride = (await h.http().get(`/rides/${id}`).set(h.auth(rider.token)).expect(200)).body;
-    expect(ride.driver).toMatchObject({ name: 'Victor', phone: driver.phone, rating: null });
+    expect(ride.driver).toMatchObject({ name: 'Victor', phone: driver.phone, rating: 5 }); // full marks until a rider says otherwise
     expect(typeof ride.statusChangedAt).toBe('string');
 
     await h.pool.query(`UPDATE rides SET status = 'CANCELLED_BY_SYSTEM' WHERE id = $1`, [id]);

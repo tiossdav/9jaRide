@@ -34,7 +34,6 @@ data class DriverProfile(
     val emailVerified: Boolean,
     val gender: String,
     val nin: String?,
-    val rating: Int,
     val active: Boolean,
     val vehicle: Vehicle?,
     val bank: BankAccount?,
@@ -52,13 +51,14 @@ data class DriverProfile(
     val plan: PlanSummary? = null,
     val arrangement: String = "",
 ) {
-    val ratingText: String get() = ratingAverage?.let { "%.1f".format(it) } ?: if (rating > 0) "$rating" else "New"
+    /** Riders rate drivers; a driver nobody has rated yet has full marks. */
+    val ratingText: String get() = "%.1f".format(ratingAverage ?: 5.0)
 }
 
 /** Shown until the real details arrive from the server. */
-val EMPTY_PROFILE = DriverProfile(name = "", phone = "", email = "", emailVerified = true, gender = "", nin = null, rating = 0, active = true, vehicle = null, bank = null)
+val EMPTY_PROFILE = DriverProfile(name = "", phone = "", email = "", emailVerified = true, gender = "", nin = null, active = true, vehicle = null, bank = null)
 
-data class Rider(val name: String, val rating: Int)
+data class Rider(val name: String)
 
 data class RideOffer(
     val code: String,
@@ -114,7 +114,6 @@ val DEMO_PROFILE = DriverProfile(
     emailVerified = false,
     gender = "Male",
     nin = null,
-    rating = 5,
     active = true,
     vehicle = Vehicle("Toyota", "Camry", 2013, "FKJ-222AB", "Blue"),
     bank = null,
@@ -129,7 +128,7 @@ val DEMO_OFFER = RideOffer(
     fare = 226_000,
     pickup = "CXX4+65G, Akobo, Ibadan, Oyo",
     dropoff = "Iwo Road, Ibadan, Nigeria",
-    rider = Rider("Olaoluwa", 5),
+    rider = Rider("Olaoluwa"),
 )
 
 /** The trip in the design: 0.65 km, 9m 15s, cash. Service charge is 12% of the fare. */

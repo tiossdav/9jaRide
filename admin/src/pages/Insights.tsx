@@ -105,7 +105,7 @@ export function LedgerPage() {
 // ---------------------------------------------------------------- driver ratings
 
 interface Ratings {
-  direction: 'rider_to_driver' | 'driver_to_rider';
+  direction: 'rider_to_driver';
   average: number | null; total: number; withComment: number; distribution: { stars: number; count: number }[];
   lowestRated: { id: string; name: string; average: number; ratings: number }[];
   topComments: { tag: string; count: number; average: number }[];
@@ -113,23 +113,21 @@ interface Ratings {
 }
 
 export function RatingsTab() {
-  const [dir, setDir] = useState<'rider_to_driver' | 'driver_to_rider'>('rider_to_driver');
-  const { data: d, error, reload } = useLoad<Ratings>(`/admin/console/ratings?direction=${dir}`);
-  const who = dir === 'rider_to_driver' ? 'drivers' : 'riders';
-  const picker = <div style={{ marginBottom: 14 }}><Segmented options={[['rider_to_driver', 'Riders rating drivers'], ['driver_to_rider', 'Drivers rating riders']] as const} value={dir} onChange={setDir} /></div>;
-  if (!d) return <>{picker}<Loading error={error} retry={reload} /></>;
+  // riders rate drivers; nothing else is rated
+  const { data: d, error, reload } = useLoad<Ratings>('/admin/console/ratings');
+  const who = 'drivers';
+  if (!d) return <Loading error={error} retry={reload} />;
   const max = Math.max(1, ...d.distribution.map((x) => x.count));
   const topMax = Math.max(1, ...d.topComments.map((x) => x.count));
   return (
     <>
-      {picker}
       <div className="stats">
         <Stat icon="activity" label="Average rating" value={d.average ?? '-'} note={`${d.total} rating${d.total === 1 ? '' : 's'}`} />
         <Stat icon="warn" label={`Low-rated ${who} (under 4.0)`} value={d.lowestRated.filter((l) => l.average < 4).length} tone={d.lowestRated.some((l) => l.average < 4) ? 'amber' : undefined} note="with 3 or more ratings" />
         <Stat icon="help" label="With a written comment" value={d.withComment} note={d.total ? `${Math.round((d.withComment / d.total) * 100)}% of ratings` : ''} />
       </div>
       <div className="grid g2" style={{ marginTop: 14 }}>
-        <div className="card"><h3>{dir === 'rider_to_driver' ? 'How riders rate drivers' : 'How drivers rate riders'}</h3>
+        <div className="card"><h3>How riders rate drivers</h3>
           {d.distribution.map((x) => (
             <div key={x.stars} style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
               <span style={{ width: 48 }}>{x.stars} star{x.stars === 1 ? '' : 's'}</span>
@@ -154,7 +152,7 @@ export function RatingsTab() {
         )}</div>
       <div className="card" style={{ padding: 0, marginTop: 14 }}><div style={{ padding: '16px 18px 4px' }}><h3>Recent ratings and feedback</h3></div>
         {d.recent.length === 0 ? <div className="empty">No ratings yet.</div> : (
-          <table><thead><tr><th>When</th><th>{dir === 'rider_to_driver' ? 'Driver' : 'Rider'}</th><th>{dir === 'rider_to_driver' ? 'Rated by' : 'Rated by driver'}</th><th>Trip</th><th>Stars</th><th>Quick comments</th><th>Comment</th></tr></thead><tbody>
+          <table><thead><tr><th>When</th><th>Driver</th><th>Rated by</th><th>Trip</th><th>Stars</th><th>Quick comments</th><th>Comment</th></tr></thead><tbody>
             {d.recent.map((r, i) => (
               <tr key={i}><td>{dateTime(r.at)}</td>
                 <td>{r.rateeId ? <Link to={`/people/${r.rateeId}`} style={{ color: 'var(--accent)' }}><span className="avatar" style={{ display: 'inline-flex', marginRight: 6 }}>{initials(r.ratee)}</span>{r.ratee}</Link> : '-'}</td>

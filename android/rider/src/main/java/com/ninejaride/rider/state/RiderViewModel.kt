@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ninejaride.core.data.ApiClient
+import androidx.compose.ui.graphics.asImageBitmap
 import com.ninejaride.core.data.ApiException
 import com.ninejaride.core.data.MapPoint
 import com.ninejaride.core.data.Geocoding
@@ -146,6 +147,61 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var profile by mutableStateOf<Profile?>(null)
+
+    /** The profile photo, once loaded. */
+    var photo by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var photoBusy by mutableStateOf(false)
+    var photoError by mutableStateOf<String?>(null)
+
+    private suspend fun loadPhoto(id: String) {
+        val bytes = runCatching { api.fileBytes(id) }.getOrNull() ?: return
+        photo = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+
+    /** Uploads a new profile photo and shows it. The old one stays on file but is no longer used. */
+    fun changePhoto(uri: android.net.Uri) {
+        viewModelScope.launch {
+            photoBusy = true; photoError = null
+            try {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { shrinkedJpeg(uri) } ?: throw ApiException(0, null, "That photo could not be read. Try another.")
+                val id = api.uploadPhoto(bytes)
+                profile = profile?.copy(photoId = id)
+                loadPhoto(id)
+            } catch (e: ApiException) { photoError = if (e.status >= 500) "The upload did not work. Please try again." else e.message } finally { photoBusy = false }
+        }
+    }
+
+    /** The picture as a JPEG small enough to send on mobile data, turned the right way up. Tries a smaller size if memory runs short. */
+    private fun shrinkedJpeg(uri: android.net.Uri): ByteArray? {
+        val cr = getApplication<Application>().contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2000) sample *= 2
+        var bmp: android.graphics.Bitmap? = null
+        for (attempt in 0..2) {
+            try {
+                bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                break
+            } catch (e: OutOfMemoryError) { sample *= 2 }
+        }
+        var pic = bmp ?: return null
+        val turn = cr.openInputStream(uri)?.use { s ->
+            runCatching {
+                when (android.media.ExifInterface(s).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }.getOrDefault(0f)
+        } ?: 0f
+        if (turn != 0f) pic = runCatching { android.graphics.Bitmap.createBitmap(pic, 0, 0, pic.width, pic.height, android.graphics.Matrix().apply { postRotate(turn) }, true) }.getOrDefault(pic)
+        val out = java.io.ByteArrayOutputStream()
+        pic.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        return out.toByteArray()
+    }
     private var ticket: String? = null
     private var resendJob: Job? = null
 
@@ -254,7 +310,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     private fun afterSignIn() {
         loadCategories()
         viewModelScope.launch { com.ninejaride.core.data.Push.register(getApplication(), client) } // so trip updates reach this phone
-        viewModelScope.launch { profile = runCatching { api.profile() }.getOrNull() }
+        viewModelScope.launch { profile = runCatching { api.profile() }.getOrNull(); profile?.photoId?.let { loadPhoto(it) } }
         refreshWallet()
         refreshTrips()
         refreshInbox()
@@ -269,6 +325,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             if (api.session == null) { reset(Dest.Welcome); return@launch }
             try {
                 profile = api.profile()
+                profile?.photoId?.let { id -> viewModelScope.launch { loadPhoto(id) } }
                 loadCategories()
                 reset(Dest.Main)
                 location.start()
@@ -284,7 +341,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             pollJob?.cancel(); ride = null
             api.logout()
-            profile = null; phoneDigits = ""; otp = ""; fullName = ""
+            profile = null; photo = null; phoneDigits = ""; otp = ""; fullName = ""
             history.clear(); schedules.clear(); wallet = null
             reset(Dest.Welcome)
         }

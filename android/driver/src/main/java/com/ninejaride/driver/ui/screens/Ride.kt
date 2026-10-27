@@ -164,10 +164,6 @@ fun OfferScreen(vm: DriverViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 com.ninejaride.core.ui.components.Avatar(o.rider.name.take(1), 34.dp, 14f)
                 Txt(o.rider.name, 14.5f, 700)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    StarFilled(C.OrangeIcon, 14.dp)
-                    Txt("${o.rider.rating}", 13f, 600, C.Muted)
-                }
                 Box(Modifier.weight(1f))
                 Txt("Trip ${o.code}", 12f, 500, C.Muted)
             }
@@ -206,9 +202,6 @@ fun ToPickupScreen(vm: DriverViewModel) {
                 com.ninejaride.core.ui.components.Avatar(o.rider.name.take(1), 46.dp, 19f)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Txt(o.rider.name, 16f, 700)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        StarFilled(C.OrangeIcon, 14.dp); Txt("${o.rider.rating}", 13f, 500, C.Muted)
-                    }
                 }
             }
             ContactRow(vm, noShow = false)
@@ -422,10 +415,9 @@ fun CollectFareScreen(vm: DriverViewModel) {
     }
 }
 
-/** D06: rate the rider. */
+/** The trip is over: what the driver earned, and the way home. (Riders rate drivers; drivers do not rate riders.) */
 @Composable
-fun RateRiderScreen(vm: DriverViewModel) {
-    val o = vm.offer
+fun TripCompleteScreen(vm: DriverViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.padding(top = 6.dp, bottom = 8.dp).size(60.dp).clip(CircleShape).background(C.GreenAccent), contentAlignment = Alignment.Center) {
@@ -434,20 +426,8 @@ fun RateRiderScreen(vm: DriverViewModel) {
             Txt("Trip complete", 22f, 800)
             Txt("You earned ${naira(vm.receipt.earn - vm.receipt.vehicleDeduction, true)}", 14f, 500, C.Muted)
         }
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (vm.feedbackThanks) FeedbackThanks()
-            else {
-                Txt("How was ${o.rider.name}?", 16f, 700)
-                FeedbackForm(vm.rating, vm::setStars, vm.ratingTags, vm::toggleTag, vm.ratingComment, { vm.ratingComment = it }, starSize = 32.dp, ofRider = true)
-                Btn("Submit rating", vm::submitRating, Modifier.fillMaxWidth())
-            }
-            Txt("Report a problem", 14.5f, 700, C.Green, Modifier.padding(4.dp).tap({ vm.push(com.ninejaride.driver.state.Dest.Help) }))
-        }
-        Btn("Back to home", vm::finishRide, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
+        Txt("Report a problem", 14.5f, 700, C.Green, Modifier.fillMaxWidth().padding(4.dp).tap({ vm.push(com.ninejaride.driver.state.Dest.Help) }), align = androidx.compose.ui.text.style.TextAlign.Center)
+        Btn("Back to home", vm::finishRide, Modifier.fillMaxWidth(), height = 46.dp)
     }
 }
 
@@ -511,7 +491,7 @@ fun RideFlow(vm: DriverViewModel) {
         Phase.Waiting -> WaitingScreen(vm)
         Phase.InTrip -> InTripScreen(vm)
         Phase.Collect -> CollectFareScreen(vm)
-        Phase.Rate -> RateRiderScreen(vm)
+        Phase.Complete -> TripCompleteScreen(vm)
         Phase.SosSent -> SosSentScreen(vm)
         Phase.None -> {}
     }

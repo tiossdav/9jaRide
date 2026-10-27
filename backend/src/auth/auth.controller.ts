@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
-import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RateLimit } from '../common/rate-limit';
@@ -20,6 +20,8 @@ class RegistrationDto {
   /** Optional. When given, the welcome message is emailed too. */
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
 }
+
+class PhotoDto { @IsUUID() fileId!: string; }
 
 class VerifyOtpDto {
   @IsString() @MaxLength(20) phone!: string;
@@ -113,4 +115,8 @@ export class AuthController {
   me(@CurrentUser() me: Principal) {
     return this.auth.profile(me);
   }
+
+  /** Set (or replace) the rider's profile photo with a picture already sent to POST /files. */
+  @Roles('rider') @Post('me/photo') @HttpCode(204)
+  async photo(@CurrentUser() me: Principal, @Body() dto: PhotoDto) { await this.auth.setPhoto(me.id, dto.fileId); }
 }

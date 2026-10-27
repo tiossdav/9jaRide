@@ -20,7 +20,7 @@ import java.util.UUID
 
 // ---------------------------------------------------------------- what the screens work with
 
-data class Profile(val id: String, val name: String, val phone: String)
+data class Profile(val id: String, val name: String, val phone: String, val photoId: String? = null)
 
 data class Quote(val id: String, val expectedKobo: Long, val lowKobo: Long, val highKobo: Long)
 
@@ -151,8 +151,17 @@ class RiderApi(private val client: ApiClient) {
 
     suspend fun profile(): Profile {
         val o = client.call("GET", "/me", auth = true)
-        return Profile(o.str("id")!!, com.ninejaride.core.format.properName(o.str("name") ?: ""), o.str("phone") ?: "")
+        return Profile(o.str("id")!!, com.ninejaride.core.format.properName(o.str("name") ?: ""), o.str("phone") ?: "", o.str("photoFileId"))
     }
+
+    /** Sends the profile picture (a small JPEG) and makes it the rider's photo. */
+    suspend fun uploadPhoto(bytes: ByteArray): String {
+        val id = client.upload("/files", bytes, "profile.jpg", "image/jpeg").str("id") ?: throw ApiException(500, null, "The upload did not work. Please try again.")
+        client.call("POST", "/me/photo", buildJsonObject { put("fileId", id) }.toString(), auth = true)
+        return id
+    }
+
+    suspend fun fileBytes(fileId: String): ByteArray = client.download("/files/$fileId")
 
     suspend fun quote(category: String, distanceM: Int, durationS: Int): Quote {
         val o = client.call("POST", "/rides/quote", buildJsonObject { put("category", category); put("distanceM", distanceM.coerceAtLeast(1)); put("durationS", durationS) }.toString(), auth = true)

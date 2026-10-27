@@ -225,7 +225,7 @@ export class RidesController {
     await this.chat.markRead(me.id, id, dto.upTo);
   }
 
-  @Roles('rider', 'driver') @Post('rides/:id/rating') @HttpCode(200)
+  @Roles('rider') @Post('rides/:id/rating') @HttpCode(200)
   rate(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RateDto) {
     return this.rides.rate(me, id, dto.stars, dto.tags ?? [], dto.comment);
   }

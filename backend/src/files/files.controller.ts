@@ -10,8 +10,8 @@ import { FilesService, MAX_UPLOAD_BYTES } from './files.service';
 export class FilesController {
   constructor(private readonly files: FilesService) {}
 
-  /** Send one photo or PDF as the form field "file". The answer is the id to attach it to an application. */
-  @Roles('driver', 'admin', 'business') @Post() @RateLimit({ limit: 30, windowSeconds: 600 })
+  /** Send one photo or PDF as the form field "file". The answer is the id to attach it to an application (or, for a rider, to use as the profile photo). */
+  @Roles('driver', 'rider', 'admin', 'business') @Post() @RateLimit({ limit: 30, windowSeconds: 600 })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
   upload(@CurrentUser() me: Principal, @UploadedFile() file?: { buffer: Buffer }) {
     return this.files.save(me.id, file?.buffer, me.kind);

@@ -185,7 +185,7 @@ private fun DriverCard(vm: RiderViewModel, r: RideView, title: String, subtitle:
                 Txt(d?.name ?: "Your driver", 15.5f, 800)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     StarFilled(C.OrangeIcon, 14.dp)
-                    Txt(d?.rating?.let { "%.1f".format(it) } ?: "New", 12.5f, 600, C.Muted)
+                    Txt("%.1f".format(d?.rating ?: 5.0), 12.5f, 600, C.Muted)
                 }
             }
         }

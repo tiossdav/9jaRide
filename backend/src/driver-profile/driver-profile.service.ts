@@ -38,7 +38,7 @@ export class DriverProfileService {
     const plan = await this.plans.forDriver(driverId);
     return {
       id: u.id, name: u.full_name, phone: u.phone, status: u.status, joinedAt: u.created_at, photoFileId: u.avatar_file_id,
-      rating: r.avg, ratings: r.n,
+      rating: r.avg ?? 5, ratings: r.n, // full marks until riders say otherwise
       personal: a ? {
         email: a.email, contactPreference: a.contact_preference, dateOfBirth: a.date_of_birth, nin: a.nin, lassdri: a.lassdri_number, address: a.address,
         nextOfKin: { name: a.next_of_kin_name, phone: a.next_of_kin_phone, relationship: a.next_of_kin_relationship, address: a.next_of_kin_address },
