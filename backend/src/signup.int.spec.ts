@@ -135,7 +135,9 @@ suite('sign-up with the temporary code', () => {
       await h.http().post('/files').set(h.auth(driver.token)).attach('file', Buffer.from('not an image at all'), 'x.png').expect(400); // judged by content, not by name
       await h.http().post('/files').set(h.auth(driver.token)).expect(400); // nothing sent
       const rider = await h.login('rider');
-      await h.http().post('/files').set(h.auth(rider.token)).attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), 'x.jpg').expect(403);
+      // a rider may send a picture too (their profile photo), but has no use for it on a driver application
+      expect(await h.upload(rider.token)).toEqual(expect.any(String));
+      await h.http().post('/driver/application').set(h.auth(rider.token)).send({}).expect(403);
       // an application cannot use someone else's upload
       const theirs = await personDocs(other.token);
       await h.http().post('/driver/application').set(h.auth(driver.token)).send(await base(driver.token, { documents: theirs })).expect(400);

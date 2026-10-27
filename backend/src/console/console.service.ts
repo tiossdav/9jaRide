@@ -470,7 +470,7 @@ export class ConsoleService {
               (SELECT d.data->>'email' FROM application_drafts d WHERE d.user_id = u.id AND d.form_key = 'driver_application' AND d.expires_at > now()) AS draft_email,
               COALESCE(v.arrangement, (SELECT a.arrangement FROM driver_applications a WHERE a.driver_id = u.id ORDER BY a.submitted_at DESC LIMIT 1)) AS arrangement,
               (SELECT count(*)::int FROM rides r WHERE r.driver_id = u.id AND r.status = 'TRIP_COMPLETED') AS trips,
-              (SELECT round(avg(rt.stars)::numeric, 1)::float8 FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = u.id) AS rating
+              COALESCE((SELECT round(avg(rt.stars)::numeric, 1)::float8 FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = u.id), 5.0) AS rating
          FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active
         WHERE ${where} ORDER BY u.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
@@ -500,6 +500,7 @@ export class ConsoleService {
     const [rt] = u.role === 'driver'
       ? await this.q(`SELECT round(avg(rt.stars)::numeric, 2)::float8 AS avg, count(*)::int AS n FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = $1`, [id])
       : [{ avg: null, n: 0 }];
+    const driverRating = u.role === 'driver' ? (rt.avg ?? 5) : null; // full marks until riders say otherwise
     const vehicles = await this.q(`SELECT id, category, make, colour, plate, active, arrangement, owner_name, owner_phone FROM vehicles WHERE driver_id = $1 ORDER BY active DESC`, [id]);
     const recent = await this.q(
       `SELECT r.id, r.short_code, r.status, r.created_at, f.total_kobo FROM rides r LEFT JOIN ride_fares f ON f.ride_id = r.id WHERE r.${col} = $1 ORDER BY r.created_at DESC LIMIT 8`, [id],
@@ -515,7 +516,7 @@ export class ConsoleService {
       : [null];
     return {
       id: u.id, name: u.full_name, phone: u.phone, role: u.role, status: u.status, joinedAt: u.created_at,
-      completedTrips: t.completed, cancelledTrips: t.cancelled, totalKobo: Number(t.kobo), rating: rt.avg, ratings: rt.n,
+      completedTrips: t.completed, cancelledTrips: t.cancelled, totalKobo: Number(t.kobo), rating: driverRating, ratings: rt.n,
       walletKobo: bal ? Number(bal.kobo) : 0, vehicles,
       application: app ? { id: app.id, status: app.status, arrangement: app.arrangement } : null,
       vehiclePlan: u.role === 'driver' ? await this.plans.forDriver(id) : null,
@@ -655,8 +656,9 @@ export class ConsoleService {
 
   // ------------------------------------------------------------------ driver ratings
 
-  async ratings(direction: 'rider_to_driver' | 'driver_to_rider' = 'rider_to_driver') {
-    const dir = direction === 'driver_to_rider' ? 'driver_to_rider' : 'rider_to_driver';
+  /** Riders rate drivers; nothing else is rated. */
+  async ratings() {
+    const dir = 'rider_to_driver';
     const [s] = await this.q(`SELECT round(avg(stars)::numeric, 2)::float8 AS avg, count(*)::int AS n FROM ride_ratings WHERE direction = $1`, [dir]);
     const dist = await this.q(`SELECT stars, count(*)::int AS n FROM ride_ratings WHERE direction = $1 GROUP BY stars`, [dir]);
     // The ratee is who is rated; the rater is who gave the rating.

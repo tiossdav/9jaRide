@@ -58,7 +58,7 @@ Navigation is `Dest` plus a ride `Phase` (None, Offer, ToPickup, Waiting, InTrip
 | Waiting for the rider | Phase `Waiting` | Working | `/driver/rides/:id/*` |
 | Trip in progress (edit drop-off, chat, SOS) | Phase `InTrip` | Complete | same |
 | End of trip: wallet trips show **Paid**, cash trips show **Cash collected** | Phase `Collect` | Complete | `POST /driver/rides/:id/complete` returns `paymentMethod`, `paymentStatus` |
-| Rate the rider | Phase `Rate` | Complete | `POST /rides/:id/rating` |
+| Trip complete: what the driver earned, report a problem, back to home (drivers do not rate riders) | Phase `Complete` | Complete | none |
 | Earnings, wallet, **what you owe** | `Main`, earnings tab | Complete | `GET /wallet`, `GET /driver/debt` |
 | Daily earnings, transactions, payout, bank account | `DailyEarnings`, `Transactions`, `Payout`, `BankAccountForm` | Complete | `/driver/trips`, `/wallet/*`, `/payouts` |
 | Fund wallet (any amount from ₦1,000) + in-app Paystack page | `FundWallet`, `Checkout` | Complete; needs a Paystack test run on a device | `POST /wallet/topups` |

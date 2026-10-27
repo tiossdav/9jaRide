@@ -142,8 +142,6 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
             ) {
                 Avatar(t.rider.name.take(1), 40.dp)
                 Txt(t.rider.name, 15f, 700, modifier = Modifier.weight(1f))
-                StarFilled(C.OrangeIcon, 16.dp)
-                Txt("${t.rider.rating}", 13.5f, 600, C.Muted)
             }
             Btn("Report a problem", { vm.push(Dest.Help) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
         }

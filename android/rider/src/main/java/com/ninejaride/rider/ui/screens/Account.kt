@@ -54,27 +54,30 @@ import com.ninejaride.rider.state.RiderViewModel
 
 private const val SUPPORT_EMAIL = "support@9jaridepro.com"
 
+/** The rider's Account, laid out as the driver's Profile is: the picture, the name and what they are, three small figures, then the menu. */
 @Composable
 fun AccountTab(vm: RiderViewModel) {
+    val privacy = com.ninejaride.core.ui.components.AmountPrivacy
+    val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
+    val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
         Txt("Account", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
         Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Avatar((vm.profile?.name ?: "R").take(1).uppercase(), 72.dp, 28f)
+                Avatar(name.take(1).uppercase(), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
-                Txt(vm.profile?.name?.ifBlank { null } ?: "Rider", 20f, 800)
+                Txt(name, 20f, 800)
                 Txt(vm.profile?.phone ?: "", 13f, 500, C.Muted)
             }
-            val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountStat(vm.tripCount.toString(), "Trips", Modifier.weight(1f))
-                AccountStat(vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1.3f))
+                AccountStat(vm.wallet?.let { privacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1.3f))
                 AccountStat(scheduled.toString(), "Scheduled", Modifier.weight(1f))
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
-                MenuRow(Ic.User, "Personal details", "Name, phone and email", { vm.push(Dest.PersonalDetails) })
-                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { com.ninejaride.core.ui.components.AmountPrivacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
+                MenuRow(Ic.User, "Personal details", "Photo, name and phone", { vm.push(Dest.PersonalDetails) })
+                MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { privacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
                 MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "Messages from 9jaRide", { vm.push(Dest.Inbox) })
                 MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
@@ -101,7 +104,7 @@ fun AccountTab(vm: RiderViewModel) {
 
 @Composable
 private fun AccountStat(value: String, label: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(value, 15f, 800, C.Ink, maxLines = 1)
         Txt(label, 11.5f, 500, C.Muted)
     }
@@ -123,9 +126,23 @@ private fun AppearanceSheet(vm: RiderViewModel) {
 
 @Composable
 fun PersonalDetailsScreen(vm: RiderViewModel) {
+    val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.changePhoto(uri) }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Personal details", onBack = vm::pop) }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(76.dp).tap({ if (!vm.photoBusy) picker.launch("image/*") }, "Change photo")) {
+                    Avatar(name.take(1).uppercase(), 76.dp, 30f, vm.photo)
+                    if (vm.photoBusy) Box(Modifier.matchParentSize().clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) { Txt("...", 22f, 800, Color.White) }
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(26.dp).clip(CircleShape).background(C.OrangeIcon).border(2.dp, C.Bg, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon24(Ic.Edit, Color.White, 13.dp) }
+                }
+                vm.photoError?.let { Txt(it, 12.5f, 600, C.RedText, align = androidx.compose.ui.text.style.TextAlign.Center) }
+                Txt(name, 18f, 800)
+            }
             LabeledBox("Full name", vm.profile?.name ?: "")
             LabeledBox("Mobile number", vm.profile?.phone ?: "")
             Txt("To change your name or number, contact support.", 12.5f, 500, C.Muted)

@@ -25,7 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class ServerOffer(
     val rideId: String, val code: String, val secondsLeft: Int, val category: String, val paymentMethod: String,
     val pickup: com.ninejaride.core.data.MapPoint, val pickupAddress: String?, val dropoff: com.ninejaride.core.data.MapPoint, val dropoffAddress: String?,
-    val pickupKm: Double?, val expectedKobo: Long?, val riderName: String, val riderRating: Double?,
+    val pickupKm: Double?, val expectedKobo: Long?, val riderName: String,
 )
 
 /** The ride the driver is on, so the app can pick up where it left off. */
@@ -177,7 +177,7 @@ class Api(context: Context) {
         val dob = p?.str("dateOfBirth")?.take(10)?.takeIf { it.length == 10 }?.let { "${it.substring(8, 10)}/${it.substring(5, 7)}/${it.substring(0, 4)}" } ?: ""
         return com.ninejaride.driver.state.DriverProfile(
             name = com.ninejaride.core.format.properName(o.str("name") ?: ""), phone = o.str("phone")?.let { if (it.startsWith("+234")) "0" + it.drop(4) else it } ?: "", email = p?.str("email") ?: "", emailVerified = true,
-            gender = "", nin = p?.str("nin"), rating = 0, active = o.str("status") == "active",
+            gender = "", nin = p?.str("nin"), active = o.str("status") == "active",
             vehicle = v?.let { com.ninejaride.driver.state.Vehicle("", it.str("make") ?: "", 0, com.ninejaride.core.format.formatPlate(it.str("plate") ?: ""), it.str("colour") ?: "", it.str("categoryLabel") ?: it.str("category") ?: "", it.str("arrangement") ?: "", it.obj("owner")?.str("name") ?: "", it.obj("owner")?.str("phone") ?: "") },
             bank = null, photoId = o.str("photoFileId"), dateOfBirth = dob, lassdri = p?.str("lassdri") ?: "", address = p?.str("address") ?: "",
             kinName = kin?.str("name") ?: "", kinPhone = kin?.str("phone")?.let { if (it.startsWith("+234")) "0" + it.drop(4) else it } ?: "", kinRelationship = kin?.str("relationship") ?: "", kinAddress = kin?.str("address") ?: "",
@@ -206,7 +206,7 @@ class Api(context: Context) {
                 t.str("code") ?: "", whenText,
                 com.ninejaride.driver.state.FareReceipt(listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
                 t.str("pickup") ?: "", t.str("dropoff") ?: "", (t.lng("distanceM") ?: 0) / 1000.0, (t.lng("durationS") ?: 0).toInt(),
-                if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider", 5),
+                if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider"),
             )
         } ?: emptyList()
         val td = o.obj("today")
@@ -347,10 +347,6 @@ class Api(context: Context) {
         client.call("POST", "/sos", buildJsonObject { at?.let { put("location", buildJsonObject { put("lat", it.lat); put("lng", it.lng) }) } }.toString(), auth = true, headers = mapOf("Idempotency-Key" to key))
     }
 
-    suspend fun rateRider(rideId: String, stars: Int, tags: List<String>, comment: String) {
-        client.call("POST", "/rides/$rideId/rating", kotlinx.serialization.json.buildJsonObject { put("stars", stars); put("tags", kotlinx.serialization.json.buildJsonArray { tags.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }); if (comment.isNotBlank()) put("comment", comment.trim()) }.toString(), auth = true)
-    }
-
     /** This phone is now the one the driver is online on. Any other phone with the account is told to go offline. */
     suspend fun claimOnline() { client.call("POST", "/driver/online", "{}", auth = true) }
     suspend fun releaseOnline() { client.call("POST", "/driver/offline", "{}", auth = true) }
@@ -370,7 +366,7 @@ fun parseOffer(json: JsonObject): ServerOffer? {
     return ServerOffer(
         o.str("rideId")!!, o.str("code") ?: "", (o.lng("secondsLeft") ?: 0).toInt(), o.str("category") ?: "Ride", o.str("paymentMethod") ?: "cash",
         pt(o.obj("pickup")), o.obj("pickup")?.str("address"), pt(o.obj("dropoff")), o.obj("dropoff")?.str("address"),
-        o.dbl("pickupKm"), o.obj("estimate")?.lng("expectedKobo"), o.obj("rider")?.str("name") ?: "Rider", o.obj("rider")?.dbl("rating"),
+        o.dbl("pickupKm"), o.obj("estimate")?.lng("expectedKobo"), o.obj("rider")?.str("name") ?: "Rider",
     )
 }
 

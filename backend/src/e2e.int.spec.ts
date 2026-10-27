@@ -117,7 +117,7 @@ suite('end to end: rider app, driver app and admin portal', () => {
     expect(finished).toMatchObject({ status: 'TRIP_COMPLETED', paymentStatus: 'PAID', fareKobo: done.totalKobo });
     expect(finished.audioRecordingNotice).toBeNull(); // the trip is over
     await h.http().post(`/rides/${walletRide}/rating`).set(h.auth(rider.token)).send({ stars: 5, tags: ['Polite'] }).expect(200, { saved: true });
-    await h.http().post(`/rides/${walletRide}/rating`).set(h.auth(driver.token)).send({ stars: 5 }).expect(200);
+    await h.http().post(`/rides/${walletRide}/rating`).set(h.auth(driver.token)).send({ stars: 5 }).expect(403); // drivers do not rate riders
 
     // ---- 5. a cash trip: the driver collects the money, and the service charge comes out of their wallet
     await ping();
