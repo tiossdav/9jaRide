@@ -3,10 +3,16 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { DEFAULT_REMINDER_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, incompleteReminderSms, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { DEFAULT_REMINDER_DAYS, REMINDER_WEEKLY_UNTIL_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, incompleteReminderSms, reminderDays, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
 
 /** What staff set on the admin dashboard for the reminders to drivers who have not sent their application. */
-export interface ReminderSettings { enabled: boolean; afterDays: number[] }
+export interface ReminderSettings {
+  enabled: boolean;
+  /** The days after sign-up of the first reminders (one to three); a weekly one follows until eight weeks. */
+  afterDays: number[];
+  /** When this reminder schedule began. Everyone who signed up earlier has their clock start here, so nobody is sent a pile of reminders at once. Set by the first run. */
+  goLiveAt?: string | null;
+}
 
 export interface InboxMessage { id: string; kind: string; title: string; body: string; createdAt: Date; read: boolean }
 
@@ -173,7 +179,7 @@ export class MessagesService {
   async reminderSettings(): Promise<ReminderSettings> {
     const v = (await this.pool.query(`SELECT value FROM app_config WHERE key = 'driver_reminders'`)).rows[0]?.value as Partial<ReminderSettings> | undefined;
     const days = Array.isArray(v?.afterDays) && v.afterDays.every((d) => Number.isInteger(d)) ? v.afterDays : DEFAULT_REMINDER_DAYS;
-    return { enabled: v?.enabled !== false, afterDays: days };
+    return { enabled: v?.enabled !== false, afterDays: days, goLiveAt: typeof v?.goLiveAt === 'string' ? v.goLiveAt : null };
   }
 
   /** Saves new reminder settings: up to three days-after-sign-up, each 1 to 60 and each later than the one before. Nothing else is accepted. */
@@ -184,51 +190,102 @@ export class MessagesService {
       throw new BadRequestException({ code: 'reminder_days', message: 'Give one to three whole numbers of days, each from 1 to 60.' });
     }
     if (days.some((d, i) => i > 0 && d <= days[i - 1])) throw new BadRequestException({ code: 'reminder_days', message: 'Each reminder must come on a later day than the one before.' });
-    const value: ReminderSettings = { enabled: input.enabled, afterDays: days as number[] };
+    const value: ReminderSettings = { enabled: input.enabled, afterDays: days as number[], goLiveAt: (await this.reminderSettings()).goLiveAt ?? null }; // saving never moves the start
     await this.pool.query(
       `INSERT INTO app_config (key, value, updated_by) VALUES ('driver_reminders', $1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [JSON.stringify(value), staffId]);
     return value;
   }
 
+  /** When the schedule began: set once, by the first run, so every earlier sign-up starts its clock then. */
+  private async reminderGoLive(settings: ReminderSettings): Promise<Date> {
+    if (settings.goLiveAt) return new Date(settings.goLiveAt);
+    const now = new Date();
+    await this.pool.query(
+      `INSERT INTO app_config (key, value) VALUES ('driver_reminders', $1)
+       ON CONFLICT (key) DO UPDATE SET value = jsonb_set(app_config.value, '{goLiveAt}', to_jsonb($2::text), true) WHERE app_config.value->>'goLiveAt' IS NULL`,
+      [JSON.stringify({ ...settings, goLiveAt: now.toISOString() }), now.toISOString()]);
+    return new Date((await this.reminderSettings()).goLiveAt ?? now);
+  }
+
   /**
-   * Reminds drivers who signed up but never sent an application: up to three reminders, on the days staff chose (reminderSettings), each by text, email and in
-   * the Inbox, and never to someone with an application of any kind, a suspended account, or one older than the last reminder day plus a week (so switching it
-   * on does not wake up every old abandoned sign-up). Each reminder is its own message with its own key, so a repeated run sends nothing twice.
-   * Returns how many reminders were made. Never throws.
+   * Reminds drivers who signed up but never sent an application: on the days staff chose (reminderSettings), then one every week until eight weeks after their
+   * clock started (ten at most). Each is its own message with its own key, so a repeated run sends nothing twice, and none is made within 20 hours of the one
+   * before, so a job that was down for a while does not send everything at once. A person's clock starts at their sign-up, or at go-live for those who signed up
+   * before it. The first three go by text, email and Inbox; the weekly ones by email (text only when there is no address) and Inbox. It stops for anyone with an
+   * application of any kind or a suspended account. REMINDER_MAX_AGE_DAYS (unset: everyone) leaves out sign-ups older than that. Returns how many reminders were made. Never throws.
    */
   async remindIncomplete(): Promise<number> {
     let n = 0;
     try {
       const settings = await this.reminderSettings();
       if (!settings.enabled) return 0;
-      const hours = settings.afterDays.map((d) => d * 24);
+      const goLive = await this.reminderGoLive(settings);
+      const hours = reminderDays(settings.afterDays).map((d) => d * 24);
+      const maxAge = Number(process.env.REMINDER_MAX_AGE_DAYS);
+      const limit = Math.max(1, Number(process.env.REMINDER_BATCH) || 200);
       // Only those whose next reminder is already due, so the limit never fills up with people who are not.
       const { rows } = await this.pool.query(
-        `SELECT u.id, u.full_name, u.created_at, c.sent
+        `SELECT u.id, u.full_name, u.email, c.sent
            FROM users u
            CROSS JOIN LATERAL (SELECT count(*)::int AS sent FROM user_messages m WHERE m.user_id = u.id AND m.kind = 'reminder') c
-          WHERE u.role = 'driver' AND u.status = 'active' AND u.created_at > now() - ($2::int * interval '1 day')
-            AND c.sent < cardinality($1::int[]) AND u.created_at <= now() - ($1::int[])[c.sent + 1] * interval '1 hour'
+          WHERE u.role = 'driver' AND u.status = 'active'
+            AND c.sent < cardinality($1::int[]) AND GREATEST(u.created_at, $2::timestamptz) <= now() - ($1::int[])[c.sent + 1] * interval '1 hour'
+            AND ($3::int <= 0 OR u.created_at > now() - ($3::int * interval '1 day'))
             AND NOT EXISTS (SELECT 1 FROM driver_applications a WHERE a.driver_id = u.id)
-          ORDER BY u.created_at LIMIT 200`, [hours, settings.afterDays[settings.afterDays.length - 1] + 7]);
+            AND NOT EXISTS (SELECT 1 FROM user_messages m WHERE m.user_id = u.id AND m.kind = 'reminder' AND m.created_at > now() - interval '20 hours')
+          ORDER BY GREATEST(u.created_at, $2::timestamptz), u.created_at LIMIT $4`,
+        [hours, goLive, Number.isFinite(maxAge) ? Math.floor(maxAge) : 0, limit]);
       for (const u of rows) {
         const stage = u.sent as number;
-                const t = incompleteReminder(stage);
+        const weekly = stage >= settings.afterDays.length;
+        const t = incompleteReminder(stage);
         const body = fillTemplate(t.body, u.full_name as string);
         const made = await this.pool.query(
           `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'reminder', $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
           [u.id, t.title, body, `incomplete-application:${stage + 1}`]);
         if (!made.rowCount) continue;
         n++;
-        await this.push.toUser(u.id, { type: 'message', title: t.title, body }, 'driver').catch((e) => this.log.warn(`reminder notification not sent: ${e}`));
         const id = made.rows[0].id as string;
-        await this.deliver(id, 'sms');
-        await this.deliver(id, 'email');
+        if (!weekly) {
+          await this.push.toUser(u.id, { type: 'message', title: t.title, body }, 'driver').catch((e) => this.log.warn(`reminder notification not sent: ${e}`));
+          await this.deliver(id, 'sms');
+          await this.deliver(id, 'email');
+        } else if (u.email) await this.deliver(id, 'email');
+        else await this.deliver(id, 'sms'); // nobody is skipped for having no address: the weekly one reaches them by text
       }
     } catch (e) { this.log.error(`incomplete-application reminders failed: ${e}`); }
     return n;
   }
+
+  /** What the admin page shows before and while the reminders run: who is waiting, how many could be emailed, and the days. Reads only. */
+  async reminderPreview(): Promise<{ eligible: number; withEmail: number; withoutEmail: number; alreadyReminded: number; days: number[]; goLiveAt: string | null; stopAfterDays: number }> {
+    const settings = await this.reminderSettings();
+    const [r] = (await this.pool.query(
+      `SELECT count(*)::int AS eligible, count(*) FILTER (WHERE u.email IS NOT NULL)::int AS with_email,
+              count(*) FILTER (WHERE EXISTS (SELECT 1 FROM user_messages m WHERE m.user_id = u.id AND m.kind = 'reminder'))::int AS reminded
+         FROM users u WHERE u.role = 'driver' AND u.status = 'active' AND NOT EXISTS (SELECT 1 FROM driver_applications a WHERE a.driver_id = u.id)`)).rows;
+    return { eligible: r.eligible, withEmail: r.with_email, withoutEmail: r.eligible - r.with_email, alreadyReminded: r.reminded, days: reminderDays(settings.afterDays), goLiveAt: settings.goLiveAt ?? null, stopAfterDays: REMINDER_WEEKLY_UNTIL_DAYS };
+  }
+
+  /**
+   * Sends one of the reminders (1 to 4; the fourth is the weekly one), as a driver would get it, to the signed-in administrator's own sign-in address, so the wording and
+   * the mail set-up can be seen. It goes only to that address (never one typed in), writes no message or delivery row, and counts toward nothing.
+   */
+  async sendReminderTest(staffId: string, stage = 1): Promise<{ sentTo: string; stage: number }> {
+    if (!this.email.configured) throw new BadRequestException({ code: 'mail_not_set_up', message: 'Email is not set up on the server, so nothing can be sent.' });
+    const n = Number.isInteger(stage) && stage >= 1 && stage <= 4 ? stage : 1;
+    const staff = (await this.pool.query(`SELECT email, full_name FROM staff_users WHERE id = $1`, [staffId])).rows[0] as { email: string; full_name: string } | undefined;
+    if (!staff) throw new BadRequestException('your account was not found');
+    const t = incompleteReminder(n - 1);
+    try {
+      await this.email.send({ to: staff.email, subject: t.title, name: staff.full_name.trim().split(/\s+/)[0] ?? '', message: fillTemplate(t.body, staff.full_name), role: 'driver' });
+    } catch (e) {
+      throw new BadRequestException({ code: 'mail_failed', message: `The email could not be sent: ${String((e as Error).message ?? 'failed').slice(0, 160)}` });
+    }
+    return { sentTo: staff.email, stage: n };
+  }
+
 
   /** Tries again, a few minutes later and at most three times in all, the texts and emails that failed in the last day. */
   async retryFailed(): Promise<number> {

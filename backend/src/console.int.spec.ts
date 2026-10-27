@@ -33,6 +33,34 @@ suite('admin console endpoints', () => {
     expect(pricing.some((p: { state: string }) => p.state === 'live')).toBe(true);
   });
 
+  it('shows each driver\'s email on the drivers list: the verified one, or the saved draft\'s marked as not verified, and finds drivers by it', async () => {
+    const support = await h.staff('support');
+    const stamp = Date.now();
+    const verified = await h.login('driver', 'Verified Vera');
+    const drafted = await h.login('driver', 'Drafted Dayo');
+    const none = await h.login('driver', 'Nomail Nneka');
+    await h.pool.query(`UPDATE users SET email = $2 WHERE id = $1`, [verified.id, `vera${stamp}@example.com`]);
+    await h.pool.query(
+      `INSERT INTO application_drafts (user_id, data, step, version, expires_at) VALUES ($1, $2::jsonb, 0, 1, now() + interval '7 days')`,
+      [drafted.id, JSON.stringify({ email: `Dayo${stamp}@Example.com` })],
+    );
+    const find = async (term: string) => (await h.http().get('/admin/console/drivers').query({ search: term }).set(h.auth(support.token)).expect(200)).body.items as { id: string; email: string | null; emailVerified: boolean }[];
+    expect((await find(`vera${stamp}@example.com`)).find((d) => d.id === verified.id)).toMatchObject({ email: `vera${stamp}@example.com`, emailVerified: true });
+    expect((await find('Drafted Dayo')).find((d) => d.id === drafted.id)).toMatchObject({ email: `dayo${stamp}@example.com`, emailVerified: false });
+    expect((await find('Nomail Nneka')).find((d) => d.id === none.id)).toMatchObject({ email: null, emailVerified: false });
+  });
+
+  it('shows a customer\'s email in the top customers table', async () => {
+    const support = await h.staff('support');
+    const rider = await h.login('rider', 'Mailed Mide');
+    const driver = await h.login('driver');
+    await h.pool.query(`UPDATE users SET email = $2 WHERE id = $1`, [rider.id, `mide${Date.now()}@example.com`]);
+    await h.completedRide(rider.id, driver.id, 100_000);
+    const top = (await h.http().get('/admin/console/customers').set(h.auth(support.token)).expect(200)).body.top as { id: string; email: string | null }[];
+    const mine = top.find((t) => t.id === rider.id);
+    if (mine) expect(mine.email).toMatch(/^mide\d+@example\.com$/); // the table lists the ten busiest; this rider is in it unless ten others are busier
+  });
+
   it('counts today from the calendar day, so a trip finished yesterday is not in the numbers for today', async () => {
     const support = await h.staff('support');
     const dash = async () => (await h.http().get('/admin/console/dashboard').set(h.auth(support.token)).expect(200)).body;
