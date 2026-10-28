@@ -1,4 +1,4 @@
-import { driverWelcomeEmail, fillTemplate, incompleteReminder, reminderDays, welcomeTemplate } from './welcome.templates';
+import { changesRequestedMessage, driverWelcomeEmail, fillTemplate, incompleteReminder, reminderDays, welcomeTemplate } from './welcome.templates';
 
 describe('the welcome templates', () => {
   it('fills in the first name and the full name', () => {
@@ -75,5 +75,11 @@ describe('the welcome templates', () => {
     expect(reminderDays([1])).toEqual([1, 8, 15, 22, 29, 36, 43, 50]);
     expect(reminderDays([1, 3, 7]).length).toBe(10);
     expect(reminderDays([50, 55, 60])).toEqual([50, 55, 60]); // the last chosen day is past eight weeks: nothing weekly follows
+  });
+
+  it('says what the applicant is to do when staff ask for document corrections, and lets the environment change the words', () => {
+    expect(changesRequestedMessage({}).body).toBe('Hello, your 9jaRide Pro registration requires document corrections. Please visit https://9jaridepro.com/drive/apply/ to update your documents and complete verification. Thank you.');
+    expect(changesRequestedMessage({}).title).toBe('Your application needs an update');
+    expect(changesRequestedMessage({ CHANGES_REQUESTED_SMS: ' Fix it ', CHANGES_REQUESTED_TITLE: 'Update' })).toEqual({ title: 'Update', body: 'Fix it' });
   });
 });

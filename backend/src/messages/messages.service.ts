@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { PushService } from '../push/push.service';
 import { EMAIL_SENDER, EmailSender, SMS_SENDER, SmsSender } from './channels';
-import { DEFAULT_REMINDER_DAYS, REMINDER_WEEKLY_UNTIL_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, incompleteReminderSms, reminderDays, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
+import { DEFAULT_REMINDER_DAYS, changesRequestedMessage, REMINDER_WEEKLY_UNTIL_DAYS, applicationReceivedTemplate, driverWelcomeEmail, fillTemplate, incompleteReminder, incompleteReminderSms, reminderDays, welcomeSmsTemplate, welcomeTemplate } from './welcome.templates';
 
 /** What staff set on the admin dashboard for the reminders to drivers who have not sent their application. */
 export interface ReminderSettings {
@@ -88,6 +88,27 @@ export class MessagesService {
   }
 
   /**
+   * Staff asked an applicant to correct their documents: they get the text at once (and the same words in their Inbox). One message per request, keyed by the
+   * moment of the decision, so a retry or a double click sends nothing twice while a later, second request does send again. The push notification is sent by
+   * the decision itself. Never throws: a text that cannot be sent must not stop staff from making the request.
+   */
+  async changesRequested(userId: string, applicationId: string, decidedAt: Date): Promise<boolean> {
+    try {
+      const t = changesRequestedMessage();
+      const made = await this.pool.query(
+        `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, 'changes_requested', $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+        [userId, t.title, t.body, `changes-requested:${applicationId}:${decidedAt.toISOString()}`],
+      );
+      if (!made.rowCount) return false;
+      await this.deliver(made.rows[0].id as string, 'sms');
+      return true;
+    } catch (e) {
+      this.log.error(`changes-requested message failed for ${userId}: ${e}`);
+      return false;
+    }
+  }
+
+  /**
    * A driver's vehicle payment plan reached zero: tell them, in their Inbox and by notification, once per plan (the unique key makes a retry,
    * a double tap or a second settlement do nothing). Never throws.
    */
@@ -162,7 +183,7 @@ export class MessagesService {
 
   private async attempt(messageId: string, channel: 'sms' | 'email', m: { kind: string; title: string; body: string; role: 'rider' | 'driver'; full_name: string }, to: string): Promise<void> {
     try {
-      if (channel === 'sms') await this.sms.send(to, m.kind === 'reminder' ? fillTemplate(incompleteReminderSms(), m.full_name) : fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
+      if (channel === 'sms') await this.sms.send(to, m.kind === 'reminder' ? fillTemplate(incompleteReminderSms(), m.full_name) : m.kind === 'changes_requested' ? m.body : fillTemplate(welcomeSmsTemplate(m.role), m.full_name));
       else {
         // an email says what the Inbox says: the message's own title and body
         await this.email.send({ to, subject: m.title, name: (m.full_name.trim().split(/\s+/)[0] ?? ''), message: m.body, role: m.role });
