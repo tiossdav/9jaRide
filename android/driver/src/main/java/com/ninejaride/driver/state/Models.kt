@@ -161,5 +161,16 @@ fun documentLabel(kind: String): String = when (kind) {
 data class DebtEntry(val at: String, val reason: String, val debtChangeKobo: Long, val debtAfterKobo: Long)
 data class DebtSummary(val outstandingKobo: Long, val incurredKobo: Long, val recoveredKobo: Long, val history: List<DebtEntry>)
 
+/** The two places a driver can ask for orders near, instead of near the phone: leaving home, and on the way back. */
+enum class HeadingKind(val key: String, val title: String, val pickerPrompt: String) {
+    Out("out", "Heading out", "Where are you heading out to?"),
+    Home("home", "Heading home", "Where is home?");
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } }
+}
+data class HeadingSpot(val label: String, val lat: Double, val lng: Double)
+data class HeadingState(val out: HeadingSpot? = null, val home: HeadingSpot? = null, val active: HeadingKind? = null) {
+    fun spot(k: HeadingKind) = if (k == HeadingKind.Out) out else home
+}
+
 /** The trip audio notice the driver agrees to. [enabled] is false when the server has recording switched off (then nothing is recorded and nothing is asked). */
 data class RecordingPolicy(val enabled: Boolean, val version: String, val text: String, val accepted: Boolean)

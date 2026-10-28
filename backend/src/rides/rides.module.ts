@@ -8,6 +8,7 @@ import { LocationService } from './location.service';
 import { LocationRetentionWorker } from './location-retention.worker';
 import { ChatService } from './chat.service';
 import { DestinationService } from './destination.service';
+import { HeadingService } from './heading.service';
 import { RidesService } from './rides.service';
 import { TrackingService } from './tracking.service';
 import { SCHEDULE_NOTIFIER, ScheduleNotifier, ScheduledRidesService } from './scheduled-rides.service';
@@ -21,6 +22,6 @@ const logNotifier: ScheduleNotifier = {
 @Module({
   imports: [DispatchModule, FareModule, LedgerModule, MapsModule],
   controllers: [RidesController, AdminTripChecksController],
-  providers: [RidesService, LocationService, TrackingService, LocationRetentionWorker, ChatService, DestinationService, ScheduledRidesService, ScheduledRidesWorker, { provide: SCHEDULE_NOTIFIER, useValue: logNotifier }],
+  providers: [RidesService, LocationService, HeadingService, TrackingService, LocationRetentionWorker, ChatService, DestinationService, ScheduledRidesService, ScheduledRidesWorker, { provide: SCHEDULE_NOTIFIER, useValue: logNotifier }],
 })
 export class RidesModule {}

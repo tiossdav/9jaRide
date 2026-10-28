@@ -901,6 +901,44 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (demo) add(TripRecord("7K3M-92QD", "Today, 10:18 AM", DEMO_RECEIPT, "CXX4+65G, Akobo, Ibadan", "Iwo Road, Ibadan", 0.65, 555, "Cash", Rider("Olaoluwa")))
     }
     val transactions = mutableStateListOf<WalletTx>()
+    // ------------------------------------------------------------------ heading out and heading home
+    /** The saved places and which one is on, and the place being chosen right now. */
+    var heading by mutableStateOf(HeadingState())
+    var headingPicking by mutableStateOf<HeadingKind?>(null)
+    var headingError by mutableStateOf<String?>(null)
+
+    fun loadHeading() {
+        if (demo) return
+        viewModelScope.launch { runCatching { api.headingState() }.getOrNull()?.let { heading = it } }
+    }
+
+    /** A tap on one of the two places: switch it on or off, or choose the place first when none is saved. */
+    fun tapHeading(kind: HeadingKind) {
+        if (heading.spot(kind) == null) { headingError = null; headingPicking = kind } else setHeading(if (heading.active == kind) null else kind)
+    }
+
+    fun changeHeadingPlace(kind: HeadingKind) { headingError = null; headingPicking = kind }
+
+    fun setHeading(kind: HeadingKind?) {
+        viewModelScope.launch {
+            try { heading = api.setHeadingActive(kind) }
+            catch (e: ApiException) { say("Could not change this", if (e.status >= 500) "Something went wrong. Please try again." else e.message) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { say("Could not change this", "Please check your connection and try again.") }
+        }
+    }
+
+    /** The driver chose a place for one of the two: it is saved and switched on, since choosing it means they want orders there. */
+    fun saveHeading(kind: HeadingKind, place: com.ninejaride.core.data.Place) {
+        headingError = null
+        viewModelScope.launch {
+            try { api.saveHeading(kind, place); heading = api.setHeadingActive(kind); headingPicking = null }
+            catch (e: ApiException) { headingError = e.message.ifBlank { "We could not save that place. Please try again." } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { headingError = "We could not save that place. Please try again." }
+        }
+    }
+
     // ------------------------------------------------------------------ trip audio
     /** The trip audio notice and whether the driver has agreed to it; null until the server has answered (until then nothing is recorded). */
     var recordingPolicy by mutableStateOf<RecordingPolicy?>(null)
@@ -1093,7 +1131,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         // the service stops itself; the screen must show offline too, with the reason, not stay "online".
         viewModelScope.launch {
             androidx.compose.runtime.snapshotFlow { LocationStatus.stoppedReason }.collect { reason ->
-                if (reason != null) { online = false; offerJob?.cancel(); say("You are offline", reason); LocationStatus.stoppedReason = null }
+                if (reason != null) { online = false; heading = heading.copy(active = null); offerJob?.cancel(); say("You are offline", reason); LocationStatus.stoppedReason = null }
             }
         }
         // Answered on the incoming-booking screen (over the lock screen): follow it here.
@@ -1163,6 +1201,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (on) stopDeviceLocation()
         }
         online = on
+        if (!on) heading = heading.copy(active = null) // the server ends it too when the driver goes offline
         if (on && demo) scheduleOffer(6)
         if (on && !demo) startRealRideLoop()
         if (!on) { pollJob?.cancel(); rideEventsJob?.cancel() }

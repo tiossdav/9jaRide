@@ -30,6 +30,9 @@ export interface DriverPing {
   accuracyM?: number;
   speedKmh?: number;
   mockLocation?: boolean;
+  /** Where to match orders instead of the phone's position ("Heading out" / "Heading home"). Only the matching index uses it. */
+  matchLat?: number;
+  matchLng?: number;
   /** 0..1 rolling acceptance/cancellation score; lower ranks the driver lower, never blocks them. */
   score?: number;
 }

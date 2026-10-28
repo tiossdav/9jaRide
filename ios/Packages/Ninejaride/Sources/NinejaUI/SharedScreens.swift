@@ -80,6 +80,9 @@ public struct DestinationPicker: View {
     let current: String?
     let near: MapPoint?
     let error: String?
+    let title: String
+    let currentPrefix: String
+    let placeholder: String
     let onPick: (Place) -> Void
     let onClose: () -> Void
     @State private var query = ""
@@ -87,15 +90,19 @@ public struct DestinationPicker: View {
     @State private var searching = false
     @State private var job: Task<Void, Never>?
 
-    public init(current: String?, near: MapPoint?, error: String?, onPick: @escaping (Place) -> Void, onClose: @escaping () -> Void) { self.current = current; self.near = near; self.error = error; self.onPick = onPick; self.onClose = onClose }
+    /// The words default to changing the destination; the driver's "Heading out" and "Heading home" places use the same picker with their own.
+    public init(current: String?, near: MapPoint?, error: String?, title: String = "Edit destination", currentPrefix: String = "Now going to:", placeholder: String = "Where to instead?",
+                onPick: @escaping (Place) -> Void, onClose: @escaping () -> Void) {
+        self.current = current; self.near = near; self.error = error; self.title = title; self.currentPrefix = currentPrefix; self.placeholder = placeholder; self.onPick = onPick; self.onClose = onClose
+    }
 
     public var body: some View {
         ScreenPage {
             VStack(alignment: .leading, spacing: 12) {
-                ScreenHeader("Edit destination", onBack: onClose)
+                ScreenHeader(title, onBack: onClose)
                 VStack(alignment: .leading, spacing: 12) {
-                    if let current { Txt("Now going to: \(current)", 13, 500, color: C.muted) }
-                    InputField(text: $query, placeholder: "Where to instead?")
+                    if let current { Txt("\(currentPrefix) \(current)", 13, 500, color: C.muted) }
+                    InputField(text: $query, placeholder: placeholder)
                     if let error { Txt(error, 12.5, 600, color: C.redText) }
                     if searching { ProgressView().tint(C.green) }
                     ScrollView {

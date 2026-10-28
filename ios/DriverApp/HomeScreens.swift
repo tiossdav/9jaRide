@@ -14,7 +14,8 @@ struct HomeScreen: View {
             ScrollView {
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        Avatar(String(vm.profile.name.prefix(1)), photo: vm.photo)
+                        // the picture opens Profile, where the settings are
+                        Button { vm.selectTab(.account) } label: { Avatar(String(vm.profile.name.prefix(1)), photo: vm.photo) }.buttonStyle(.plain).accessibilityLabel("Open my profile and settings")
                         VStack(alignment: .leading, spacing: 0) {
                             Txt("Hello", 12, 500, color: C.muted)
                             Txt(vm.profile.name.split(separator: " ").first.map(String.init) ?? "", 17, 800)
@@ -31,13 +32,44 @@ struct HomeScreen: View {
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20)
                     statusCard
+                    headingCard
                     walletGlance
                     lastTripCard
                     SosCard { vm.askSos() }
                 }.padding(.top, 12).padding(.bottom, 36)
             }
         }
-        .task { vm.startDeviceLocation() }
+        .task { vm.startDeviceLocation(); vm.loadHeading() }
+        .fullScreenCover(item: $vm.headingPicking) { kind in
+            DestinationPicker(current: vm.heading.spot(kind)?.label, near: vm.devicePoint, error: vm.headingError, title: kind.title, currentPrefix: "Now:", placeholder: kind.pickerPrompt,
+                              onPick: { p in Task { await vm.saveHeading(kind, p) } }, onClose: { vm.headingPicking = nil })
+        }
+    }
+
+    /// "Heading out" and "Heading home": orders near a place the driver chose, instead of near the phone. One is on at a time; going offline turns it off.
+    private var headingCard: some View {
+        CardBox {
+            VStack(alignment: .leading, spacing: 4) {
+                Txt("Get orders near a place", 14, 800)
+                Txt("Leaving home or heading back, ask for orders where you are going.", 12, 500, color: C.muted)
+                ForEach(HeadingKind.allCases) { kind in
+                    let spot = vm.heading.spot(kind), on = vm.heading.active == kind
+                    HStack(spacing: 12) {
+                        RoundIconTile(kind == .out ? Ic.navigate : Ic.home, tint: on ? .white : C.greenAccent, bg: on ? C.greenAccent : C.greenTint, size: 40, iconSize: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Txt(kind.title, 14.5, 700)
+                            Txt(spot?.label ?? "Choose a place", 12, 500, color: C.muted, maxLines: 1)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        if spot != nil {
+                            Button { vm.changeHeadingPlace(kind) } label: { Txt("Change", 12.5, 700, color: C.greenAccent) }.buttonStyle(.plain).accessibilityLabel("Change \(kind.title) place")
+                            ToggleSwitch(on: on, label: kind.title) { vm.tapHeading(kind) }
+                        } else {
+                            Button { vm.tapHeading(kind) } label: { Txt("Set", 12.5, 700, color: C.greenAccent).padding(.horizontal, 14).padding(.vertical, 7).background(C.greenTint, in: Capsule()) }.buttonStyle(.plain)
+                        }
+                    }.padding(.top, 8)
+                }
+            }
+        }.padding(.horizontal, 20)
     }
 
     private var earningsCard: some View {
@@ -106,7 +138,7 @@ struct HomeScreen: View {
                     RoundIconTile(Ic.wifi, tint: vm.online ? .white : C.greenAccent, bg: vm.online ? C.greenAccent : C.greenTint, size: 46, round: false)
                     VStack(alignment: .leading, spacing: 1) {
                         Txt(vm.online ? "You're online" : "You're offline", 16, 800)
-                        Txt(vm.online ? "Waiting for trip requests near you" : "Go online to start receiving trips", 12.5, 500, color: C.muted)
+                        Txt(vm.online ? (vm.heading.active.flatMap { vm.heading.spot($0)?.label }.map { "Getting orders near \($0)" } ?? "Waiting for trip requests near you") : "Go online to start receiving trips", 12.5, 500, color: C.muted)
                     }
                 }
                 if let v = vm.profile.vehicle {

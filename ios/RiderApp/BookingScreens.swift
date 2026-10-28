@@ -29,8 +29,14 @@ struct HomeTab: View {
                          markers: here.map { [MapMarker(.pickup, $0)] } ?? [], focusTick: vm.focusTick, follow: false)
                     .frame(height: mapH + 22).frame(maxHeight: .infinity, alignment: .top)
                 HStack {
-                    Txt("Hi, " + firstName, 13.5, 700).padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border))
+                    // the picture and greeting open Account, where the settings are
+                    Button { vm.tab = 3 } label: {
+                        HStack(spacing: 8) {
+                            Avatar(String((vm.profile?.name ?? "Rider").prefix(1)).uppercased(), size: 30, fontSize: 13, photo: vm.photo)
+                            Txt("Hi, " + firstName, 13.5, 700)
+                        }.padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 5)
+                            .background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border))
+                    }.buttonStyle(.plain).accessibilityLabel("Open my account and settings")
                     Spacer()
                     Button { vm.locateMe() } label: {
                         Icon24(Ic.locate, C.greenAccent, 24).frame(width: 46, height: 46).background(C.surface, in: Circle()).overlay(Circle().stroke(C.border))

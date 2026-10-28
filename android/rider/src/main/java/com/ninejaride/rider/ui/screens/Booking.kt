@@ -113,7 +113,12 @@ fun HomeTab(vm: RiderViewModel) {
                 interactive = true,
             )
             Row(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(999.dp)).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                // the picture and greeting open Account, where the settings are
+                Row(
+                    Modifier.clip(RoundedCornerShape(999.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(999.dp)).tap({ vm.tab = 3 }, "Open my account and settings").padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    com.ninejaride.core.ui.components.Avatar((vm.profile?.name?.ifBlank { null } ?: "Rider").take(1).uppercase(), 30.dp, 13f, vm.photo)
                     Txt("Hi, " + (vm.profile?.name?.substringBefore(' ')?.ifBlank { null }?.replaceFirstChar { it.uppercase() } ?: "there"), 13.5f, 700)
                 }
             }

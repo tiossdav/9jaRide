@@ -251,6 +251,10 @@ public final class DriverViewModel {
     // MARK: going online
 
     public var online = false
+    /// "Heading out" / "Heading home": the saved places and which one is on, and the place being chosen right now.
+    public var heading = HeadingState()
+    public var headingPicking: HeadingKind?
+    public var headingError: String?
     /// Bumped when the driver comes back from a settings page, so the checks are read again.
     public var checksTick = 0
     @ObservationIgnored var lastOfferShown: String?

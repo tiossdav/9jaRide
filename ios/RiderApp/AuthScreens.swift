@@ -8,7 +8,7 @@ struct SplashScreen: View {
         ZStack {
             Color.white.ignoresSafeArea()
             // the 9 mark alone, green on white
-            Image("brand_mark_green").resizable().scaledToFit().frame(width: 68, height: 102).accessibilityLabel("9jaRide Go")
+            Image("brand_mark_green").resizable().scaledToFit().frame(width: 58, height: 87).accessibilityLabel("9jaRide Go")
         }
         .darkStatusBar() // white whatever the app's appearance, so the status bar and the launch screen agree with it
     }

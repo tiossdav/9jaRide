@@ -246,6 +246,14 @@ Android only (the apps are native Android, not React Native; there is no iOS app
 - **Who can hear it:** super-admins only, in the portal under Trip Recordings. Every play and download is written to the audit log (Activity Logs).
 - **The notice wording is a draft** (recordings.policy.ts). Have it reviewed under the Nigeria Data Protection Act 2023 before going live.
 
+## Heading out and heading home (orders near a place)
+
+On the driver's Home screen, under the Online switch, "Get orders near a place" has two rows. A driver saves a place for each ("Heading out" for leaving home, "Heading home" for the way back) and switches one on; while it is on, orders are offered to drivers near THAT place instead of near the phone. One is on at a time, and going offline (or eight hours) turns it off. The saved places stay.
+
+- **Try it:** go online, tap "Set" on Heading out, search a place far from you, pick it. The status card says "Getting orders near ..." and the row's switch is on. Book a ride from a rider account near that place: the offer reaches this driver, not one near the phone. Switch to Heading home and the matching moves to that place. Go offline: both are off, the places are still saved.
+- **Rules the server keeps:** a place must be inside the service area; "Heading home" cannot be switched on before a place is saved for it; only drivers can use it.
+- **Automated:** `npm run test:int -- src/heading.int.spec.ts`.
+
 ## Push notifications (Firebase)
 The apps register their phone with the server after sign-in. Once the server has the Firebase key:
 - a **new booking** rings the driver's phone even when the app is closed (only while they are online);
