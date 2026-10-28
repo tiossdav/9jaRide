@@ -131,6 +131,37 @@ suite('admin essentials', () => {
       expect(fresh.body.id).not.toBe(first.body.id);
     });
 
+    it('texts the applicant at once when staff ask for changes, once per request, and not on a rejection', async () => {
+      const driver = await h.login('driver');
+      const support = await h.staff('support');
+      const mine = () => h.texts.filter((t) => t.phone === driver.phone && t.text.includes('document corrections'));
+      const arrived = async (n: number) => { for (let i = 0; i < 40 && mine().length < n; i++) await new Promise((r) => setTimeout(r, 50)); return mine(); };
+      const first = await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
+      await h.http().post(`/admin/driver-applications/${first.body.id}/request-changes`).set(h.auth(support.token)).send({ note: 'Licence photo is blurry' }).expect(204);
+      const sent = await arrived(1);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].text).toBe('Hello, your 9jaRide Pro registration requires document corrections. Please visit https://9jaridepro.com/drive/apply/ to update your documents and complete verification. Thank you.');
+      const inbox = (await h.http().get('/me/messages').set(h.auth(driver.token)).expect(200)).body.items as { kind: string }[];
+      expect(inbox.some((m) => m.kind === 'changes_requested')).toBe(true);
+
+      // the driver sends it again and staff ask once more: a second text, not a repeat of the first
+      await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
+      await h.http().post(`/admin/driver-applications/${first.body.id}/request-changes`).set(h.auth(support.token)).send({ note: 'Insurance is out of date' }).expect(204);
+      expect(await arrived(2)).toHaveLength(2);
+
+      // a text that cannot be sent does not stop staff, and a rejection sends none of these
+      await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
+      Object.assign(h.channels, { failSms: true });
+      await h.http().post(`/admin/driver-applications/${first.body.id}/request-changes`).set(h.auth(support.token)).send({ note: 'Please fix' }).expect(204);
+      await new Promise((r) => setTimeout(r, 300)); // the text goes after the answer; let it fail before the provider comes back
+      Object.assign(h.channels, { failSms: false });
+      expect((await h.pool.query(`SELECT d.status FROM message_deliveries d JOIN user_messages m ON m.id = d.message_id WHERE m.user_id = $1 AND m.kind = 'changes_requested' ORDER BY m.created_at DESC LIMIT 1`, [driver.id])).rows[0].status).toBe('FAILED'); // recorded, so it is retried
+      await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
+      await h.http().post(`/admin/driver-applications/${first.body.id}/reject`).set(h.auth(support.token)).send({ reason: 'Licence is forged' }).expect(204);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(mine()).toHaveLength(2);
+    });
+
     it('says which parts need fixing, keeps the rest, and wants a flagged document replaced', async () => {
       const driver = await h.login('driver');
       const support = await h.staff('support');

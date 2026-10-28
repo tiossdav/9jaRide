@@ -830,15 +830,17 @@ export class DriverApplicationsService {
     const client = await this.pool.connect();
     let decided = false;
     let who: string | undefined;
+    let decidedAt: Date | undefined;
     try {
       await client.query('BEGIN');
       const res = await client.query(
         `UPDATE driver_applications SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), updated_at = now(), change_items = $5
-          WHERE id = $1 AND status = 'SUBMITTED' RETURNING driver_id`,
+          WHERE id = $1 AND status = 'SUBMITTED' RETURNING driver_id, reviewed_at`,
         [id, status, note, staffId, items],
       );
       decided = !!res.rowCount;
       who = res.rows[0]?.driver_id;
+      decidedAt = res.rows[0]?.reviewed_at;
       // A rejected applicant lets go of the NIN, LASDRI number and licence number they claimed, so the person those numbers really belong to is not
       // blocked from applying with them. (Asking for changes keeps the claim: the same driver is still sorting out the same application.)
       if (decided && status === 'REJECTED' && who) await client.query(`DELETE FROM driver_identifiers WHERE driver_id = $1`, [who]);
@@ -850,6 +852,8 @@ export class DriverApplicationsService {
       client.release();
     }
     if (decided) {
+      // asking for corrections also sends the text message, at once (it does not hold up the answer to the person who clicked)
+      if (who && status === 'CHANGES_REQUESTED' && decidedAt) void this.messages?.changesRequested(who, id, decidedAt);
       if (who) void this.push?.toUser(who, status === 'REJECTED'
         ? { type: 'application', title: 'Application not approved', body: 'Open 9jaRide Pro to see why.' }
         : { type: 'application', title: 'Your application needs an update', body: 'Open 9jaRide Pro to see what to change. Everything else is saved.' }, 'driver');

@@ -71,6 +71,19 @@ export function applicationReceivedTemplate(env: NodeJS.ProcessEnv = process.env
   };
 }
 
+/**
+ * WHEN STAFF ASK AN APPLICANT TO CORRECT THEIR DOCUMENTS ("Request changes" on the admin portal): the text message that goes out at once, the same wording in
+ * their Inbox. It names no one and no document (what to change is shown in the application itself); the environment variables below override the wording.
+ *   CHANGES_REQUESTED_SMS      CHANGES_REQUESTED_TITLE
+ */
+export const CHANGES_REQUESTED_SMS =
+  'Hello, your 9jaRide Pro registration requires document corrections. Please visit https://9jaridepro.com/drive/apply/ to update your documents and complete verification. Thank you.';
+export const CHANGES_REQUESTED_TITLE = 'Your application needs an update';
+
+export function changesRequestedMessage(env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
+  return { title: env.CHANGES_REQUESTED_TITLE?.trim() || CHANGES_REQUESTED_TITLE, body: env.CHANGES_REQUESTED_SMS?.trim() || CHANGES_REQUESTED_SMS };
+}
+
 /** The template for a role, with the environment overriding the file. */
 export function welcomeTemplate(role: 'rider' | 'driver', env: NodeJS.ProcessEnv = process.env): { title: string; body: string } {
   if (role === 'driver') {
