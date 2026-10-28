@@ -69,7 +69,6 @@ sealed interface Dest {
     data object VehicleDetails : Dest
     data object Bonus : Dest
     data object Help : Dest
-    data object Settings : Dest
     data object DeleteAccount : Dest
     data object UpdateRequired : Dest
     data class TripDetails(val code: String) : Dest

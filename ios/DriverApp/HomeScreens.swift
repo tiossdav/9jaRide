@@ -31,18 +31,46 @@ struct HomeScreen: View {
                         Circle().fill(C.green.opacity(0.16)).frame(width: 108, height: 108).allowsHitTesting(false)
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20))
-                    // SOS sits on the map, top right: no background, red lettering, and the usual question before anything is sent
+                    // SOS sits on the map, top right, as a plain button: a red-edged pill with the warning sign, so it reads as something to press; it still asks before sending
                     .overlay(alignment: .topTrailing) {
-                        Button { vm.askSos() } label: { Txt("SOS", 15, 800, color: C.redText).shadow(color: .white.opacity(0.9), radius: 2).padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle()) }
-                            .buttonStyle(.plain).accessibilityLabel("SOS")
+                        Button { vm.askSos() } label: {
+                            HStack(spacing: 6) { Icon24(Ic.warning, C.redText, 16); Txt("SOS", 14, 800, color: C.redText) }
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(Color.white.opacity(0.94), in: Capsule()).overlay(Capsule().stroke(C.red, lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                        }.buttonStyle(.plain).padding(10).accessibilityLabel("SOS")
                     }
                     .padding(.horizontal, 20)
                     statusCard
+                    preferredRouteCard
                     walletGlance
                 }.padding(.top, 12).padding(.bottom, 36)
             }
         }
         .task { vm.startDeviceLocation(); vm.loadDestinationMode() }
+        .fullScreenCover(isPresented: $vm.routePicking) {
+            DestinationPicker(current: nil, near: vm.devicePoint, error: vm.routeError, title: "Preferred Route", currentPrefix: "", placeholder: "Search for a place",
+                              onPick: { p in vm.choosePreferredRoute(p) }, onClose: { vm.routePicking = false })
+        }
+    }
+
+    /// Preferred Route: pick a place and be offered only the rides going there, twice a day. It greys out after the second use, and ends when the driver goes offline.
+    private var preferredRouteCard: some View {
+        let mode = vm.destinationMode
+        let on = mode.active != nil
+        let spent = mode.usesLeft == 0 && !on
+        return CardBox {
+            VStack(alignment: .leading, spacing: 12) {
+                if let a = mode.active {
+                    HStack(spacing: 10) {
+                        Icon24(Ic.pin, C.orange, 20)
+                        Txt(a.label, 14, 700, maxLines: 2)
+                    }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
+                }
+                Btn(on ? "Turn off Preferred Route" : "Preferred Route", kind: on ? .outline : .primary, enabled: on || !spent) { vm.preferredRouteTapped() }
+                Txt(spent ? "Preferred Route used \(mode.limit) of \(mode.limit) today. Back tomorrow." : on ? "It ends when you go offline." : "\(mode.usesLeft) of \(mode.limit) uses left today.", 12.5, 500, color: spent ? C.redText : C.muted)
+            }
+        }.padding(.horizontal, 20)
     }
 
     private var earningsCard: some View {

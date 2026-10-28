@@ -29,7 +29,6 @@ import com.ninejaride.driver.ui.screens.EarningsScreen
 import com.ninejaride.driver.ui.screens.FundWalletScreen
 import com.ninejaride.driver.ui.screens.GoOnlineChecksScreen
 import com.ninejaride.driver.ui.screens.HelpScreen
-import com.ninejaride.driver.ui.screens.SettingsScreen
 import com.ninejaride.driver.ui.screens.HomeDialogs
 import com.ninejaride.driver.ui.screens.HomeScreen
 import com.ninejaride.driver.ui.screens.InboxScreen
@@ -128,7 +127,6 @@ fun App(vm: DriverViewModel = viewModel()) {
             Dest.VehicleDetails -> VehicleScreen(vm)
             Dest.Bonus -> BonusScreen(vm)
             Dest.Help -> HelpScreen(vm)
-            Dest.Settings -> SettingsScreen(vm)
             Dest.DeleteAccount -> DeleteAccountScreen(vm)
             is Dest.TripDetails -> TripDetailsScreen(vm, d.code)
         }

@@ -7,7 +7,7 @@ public enum DriverDest: Hashable, Sendable {
     case dailyEarnings, payout, bankAccountForm, transactions, fundWallet
     /// Paystack's payment page, shown inside the app.
     case checkout
-    case personalDetails, vehicleDetails, bonus, help, settings, deleteAccount, updateRequired
+    case personalDetails, vehicleDetails, bonus, help, deleteAccount, updateRequired
     case tripDetails(String)
 }
 
