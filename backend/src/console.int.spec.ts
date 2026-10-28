@@ -248,4 +248,34 @@ suite('admin console endpoints', () => {
     const after = (await h.http().get(`/admin/console/people/${driver.id}`).set(h.auth(support.token)).expect(200)).body;
     expect(after.vehicles.find((v: { plate: string }) => v.plate === plate).active).toBe(false);
   });
+  it('exports the drivers and customers the filter matches as a spreadsheet, keeps names from running as formulas, and records who exported', async () => {
+    const support = await h.staff('support');
+    const tag = `Sheet${Date.now().toString(36)}`; // the test database keeps people between runs, so each run finds only its own
+    const rider = await h.login('rider', `=${tag} Rider`);
+    const driver = await h.login('driver', `${tag} Driver`);
+    await h.completedRide(rider.id, driver.id, 226_000);
+
+    const drivers = await h.http().get('/admin/console/drivers.csv').query({ search: tag }).set(h.auth(support.token)).expect(200);
+    expect(drivers.headers['content-type']).toContain('text/csv');
+    expect(drivers.headers['content-disposition']).toContain('drivers.csv');
+    const rows = drivers.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+    expect(rows[0]).toBe('Name,Phone,Email,Email verified,Plate,Vehicle make,Colour,Category,Arrangement,Trips,Rating,Joined (UTC),Status');
+    expect(rows).toHaveLength(2); // the header and the one driver the search matches, not the whole list
+    expect(rows[1]).toContain(`${tag} Driver`);
+    expect(rows[1]).toContain(driver.phone); // a phone number keeps its + and is not turned into text
+    expect(rows[1]).not.toContain(`'${driver.phone}`);
+    await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'suspended' }).set(h.auth(support.token)).expect(200)
+      .then((r) => expect(r.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/)).toHaveLength(1)); // the status filter applies too
+
+    const customers = await h.http().get('/admin/console/customers.csv').query({ search: tag }).set(h.auth(support.token)).expect(200);
+    const lines = customers.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+    expect(lines[0]).toBe('Name,Phone,Email,Trips,Spent (NGN),Joined (UTC),Status');
+    expect(lines).toHaveLength(2);
+    expect(lines[1].startsWith(`'=${tag} Rider`)).toBe(true); // "=..." would run as a formula in Excel
+    expect(lines[1]).toContain(',1,2260.00,');
+
+    await h.http().get('/admin/console/drivers.csv').expect(401);
+    const n = (await h.pool.query(`SELECT count(*)::int AS n FROM staff_audit_log WHERE staff_id = $1 AND (path LIKE '/admin/console/drivers.csv%' OR path LIKE '/admin/console/customers.csv%')`, [support.id])).rows[0].n;
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
 });

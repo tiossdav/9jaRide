@@ -98,6 +98,11 @@ export class ConsoleController {
   }
 
   @Get('trips/:id') trip(@Param('id', ParseUUIDPipe) id: string) { return this.console.trip(id); }
+  // the whole list the screen's search and status filter match, as a spreadsheet; it holds phone numbers and emails, so every export is written to the audit trail
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('drivers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="drivers.csv"')
+  driversCsv(@Query() q: PeopleQuery) { return this.console.driversCsv({ search: q.search, status: q.status }); }
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('customers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="customers.csv"')
+  customersCsv(@Query() q: PeopleQuery) { return this.console.customersCsv({ search: q.search, status: q.status }); }
   @Get('drivers') drivers(@Query() q: PeopleQuery) { return this.console.drivers({ search: q.search, status: q.status, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
   // shows a person's identity numbers, address and next of kin: every look by a team member is written to the audit trail
   @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }

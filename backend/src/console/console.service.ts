@@ -7,6 +7,7 @@ import { retentionDays } from '../rides/location-retention.worker';
 import { VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
 
 const TZ = `'Africa/Lagos'`;
+const EXPORT_LIMIT = 10_000; // the most rows one spreadsheet export holds
 const ACTIVE = `('DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT')`;
 const CANCELLED = `('CANCELLED_BY_RIDER', 'CANCELLED_BY_DRIVER', 'CANCELLED_BY_SYSTEM', 'NO_DRIVER_FOUND')`;
 
@@ -521,19 +522,16 @@ export class ConsoleService {
 
   private pageArgs(page = 1, pageSize = 20) { return { limit: pageSize, offset: (page - 1) * pageSize }; }
 
-  async drivers(q: { search?: string; status?: string; page: number; pageSize: number }) {
-    const [k] = await this.q(
-      `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
-              (SELECT count(*)::int FROM driver_applications WHERE status = 'SUBMITTED') AS pending
-         FROM users WHERE role = 'driver'`,
-    );
+  /** The WHERE of the drivers list (the status and the search box), shared by the screen and by the export so both always show the same people. */
+  private driverFilter(q: { search?: string; status?: string }) {
     const params: unknown[] = [];
     let where = `u.role = 'driver'`;
     if (q.status === 'active' || q.status === 'suspended') { params.push(q.status); where += ` AND u.status = $${params.length}`; }
     if (q.search?.trim()) { params.push(`%${q.search.trim()}%`, plateLike(q.search)); where += ` AND (u.full_name ILIKE $${params.length - 1} OR u.phone ILIKE $${params.length - 1} OR u.email ILIKE $${params.length - 1} OR ($${params.length} <> '' AND v.plate LIKE $${params.length}))`; }
-    const [count] = await this.q(`SELECT count(*)::int AS n FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active WHERE ${where}`, params);
-    const { limit, offset } = this.pageArgs(q.page, q.pageSize);
-    params.push(limit, offset);
+    return { where, params };
+  }
+
+  private async driverRows(where: string, params: unknown[], limit: number, offset: number) {
     const rows = await this.q(
       `SELECT u.id, u.full_name, u.phone, u.email, u.status, u.created_at, v.plate, v.make, v.colour, v.category,
               -- the address a driver typed but has not yet proved with the emailed code lives in their saved draft; shown, marked as not verified
@@ -542,18 +540,30 @@ export class ConsoleService {
               (SELECT count(*)::int FROM rides r WHERE r.driver_id = u.id AND r.status = 'TRIP_COMPLETED') AS trips,
               COALESCE((SELECT round(avg(rt.stars)::numeric, 1)::float8 FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = u.id), 5.0) AS rating
          FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active
-        WHERE ${where} ORDER BY u.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params,
+        WHERE ${where} ORDER BY u.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset],
     );
+    return rows.map((r) => ({
+      id: r.id, name: r.full_name, phone: r.phone, status: r.status, joinedAt: r.created_at, trips: r.trips, rating: r.rating,
+      email: r.email ?? (r.draft_email?.trim() ? r.draft_email.trim().toLowerCase() : null), emailVerified: r.email != null,
+      arrangement: r.arrangement,
+      vehicle: r.plate ? { plate: r.plate, make: r.make, colour: r.colour, category: r.category } : null,
+    }));
+  }
+
+  async drivers(q: { search?: string; status?: string; page: number; pageSize: number }) {
+    const [k] = await this.q(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
+              (SELECT count(*)::int FROM driver_applications WHERE status = 'SUBMITTED') AS pending
+         FROM users WHERE role = 'driver'`,
+    );
+    const { where, params } = this.driverFilter(q);
+    const [count] = await this.q(`SELECT count(*)::int AS n FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active WHERE ${where}`, params);
+    const { limit, offset } = this.pageArgs(q.page, q.pageSize);
     return {
       counts: { total: k.total, active: k.active, suspended: k.suspended, pendingApplications: k.pending },
       total: count.n, page: q.page, pageSize: q.pageSize,
-      items: rows.map((r) => ({
-        id: r.id, name: r.full_name, phone: r.phone, status: r.status, joinedAt: r.created_at, trips: r.trips, rating: r.rating,
-        email: r.email ?? (r.draft_email?.trim() ? r.draft_email.trim().toLowerCase() : null), emailVerified: r.email != null,
-        arrangement: r.arrangement,
-        vehicle: r.plate ? { plate: r.plate, make: r.make, colour: r.colour, category: r.category } : null,
-      })),
+      items: await this.driverRows(where, params, limit, offset),
     };
   }
 
@@ -764,10 +774,10 @@ export class ConsoleService {
   private csv(rows: (string | number | null)[][]): string {
     const cell = (v: string | number | null) => {
       let s = v == null ? '' : String(v);
-      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // a spreadsheet must never run a name as a formula
+      if (/^[=+\-@\t\r]/.test(s) && !/^\+\d{6,15}$/.test(s)) s = "'" + s; // a spreadsheet must never run a name as a formula (a phone number such as +2348012345678 is only digits, so it stays as it is)
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    return rows.map((r) => r.map(cell).join(',')).join('\n') + '\n';
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\n') + '\n'; // the mark at the front lets Excel read names with accents correctly
   }
 
   async tripsCsv(status?: TripQuery['status']): Promise<string> {
@@ -779,6 +789,34 @@ export class ConsoleService {
     return this.csv([
       ['Trip code', 'Date (UTC)', 'Status', 'Payment', 'Method', 'Category', 'Rider', 'Driver', 'Fare (NGN)'],
       ...rows.map((r) => [r.short_code, new Date(r.created_at).toISOString(), r.status, r.payment_status, r.payment_method, r.category, r.rider, r.driver, r.total_kobo == null ? '' : (Number(r.total_kobo) / 100).toFixed(2)]),
+    ]);
+  }
+
+  /** Every driver the screen's search and status filter match (not just the page on show), up to 10,000, for a spreadsheet. */
+  async driversCsv(q: { search?: string; status?: string }): Promise<string> {
+    const { where, params } = this.driverFilter(q);
+    const items = await this.driverRows(where, params, EXPORT_LIMIT, 0);
+    return this.csv([
+      ['Name', 'Phone', 'Email', 'Email verified', 'Plate', 'Vehicle make', 'Colour', 'Category', 'Arrangement', 'Trips', 'Rating', 'Joined (UTC)', 'Status'],
+      ...items.map((r) => [r.name, r.phone, r.email, r.email ? (r.emailVerified ? 'Yes' : 'No') : '', r.vehicle?.plate ?? '', r.vehicle?.make ?? '', r.vehicle?.colour ?? '', r.vehicle?.category ?? '', r.arrangement ?? '', r.trips, r.rating, new Date(r.joinedAt).toISOString(), r.status]),
+    ]);
+  }
+
+  /** Every rider account, up to 10,000, for a spreadsheet. */
+  async customersCsv(q: { search?: string; status?: string }): Promise<string> {
+    const params: unknown[] = [];
+    let where = `u.role = 'rider'`;
+    if (q.status === 'active' || q.status === 'suspended') { params.push(q.status); where += ` AND u.status = $${params.length}`; }
+    if (q.search?.trim()) { params.push(`%${q.search.trim()}%`); where += ` AND (u.full_name ILIKE $${params.length} OR u.phone ILIKE $${params.length} OR u.email ILIKE $${params.length})`; }
+    const rows = await this.q(
+      `SELECT u.full_name, u.phone, u.email, u.status, u.created_at, count(r.id)::int AS trips, COALESCE(sum(f.total_kobo), 0)::bigint AS spent
+         FROM users u LEFT JOIN rides r ON r.rider_id = u.id AND r.status = 'TRIP_COMPLETED' LEFT JOIN ride_fares f ON f.ride_id = r.id
+        WHERE ${where} GROUP BY u.id ORDER BY u.created_at DESC LIMIT ${EXPORT_LIMIT}`,
+      params,
+    );
+    return this.csv([
+      ['Name', 'Phone', 'Email', 'Trips', 'Spent (NGN)', 'Joined (UTC)', 'Status'],
+      ...rows.map((r) => [r.full_name, r.phone, r.email, r.trips, (Number(r.spent) / 100).toFixed(2), new Date(r.created_at).toISOString(), r.status]),
     ]);
   }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LicenceChips, Pager, SearchBox, Segmented } from '../bits';
+import { download } from '../api';
+import { LicenceChips, Pager, SearchBox, Segmented, useAction } from '../bits';
 import type { LicenceCheck } from '../bits';
 import { RatingsTab } from './Insights';
 import { arrangementLabel, dateTime, formatPlate, initials, Loading, Pill, Stat, title, useLoad } from '../ui';
@@ -23,7 +24,9 @@ function Overview() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'' | 'active' | 'suspended'>('');
   const [page, setPage] = useState(1);
-  const qs = new URLSearchParams({ page: String(page), ...(search ? { search } : {}), ...(status ? { status } : {}) });
+  const exp = useAction();
+  const filter = new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) });
+  const qs = new URLSearchParams({ page: String(page), ...Object.fromEntries(filter) });
   const { data: d, error, reload } = useLoad<DriverList>(`/admin/console/drivers?${qs}`);
   if (!d) return <Loading error={error} retry={reload} />;
   return (
@@ -37,6 +40,8 @@ function Overview() {
       <div style={{ display: 'flex', gap: 12, margin: '14px 0', flexWrap: 'wrap', alignItems: 'center' }}>
         <SearchBox placeholder="Search name, phone, email or plate" onSearch={(s) => { setSearch(s); setPage(1); }} />
         <Segmented options={STATUS} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
+        <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/drivers.csv${filter.size ? `?${filter}` : ''}`, 'drivers.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>
+        {exp.error && <span className="error">{exp.error}</span>}
       </div>
       <div className="card" style={{ padding: 0 }}>
         {d.items.length === 0 ? <div className="empty">No drivers match.</div> : (
@@ -45,7 +50,7 @@ function Overview() {
               <tr key={r.id} className="link" onClick={() => nav(`/people/${r.id}`)}>
                 <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(r.name)}</div>{r.name}</div></td>
                 <td>{r.phone}</td>
-                <td>{r.email ? <>{r.email}{!r.emailVerified && <div className="note">Not verified yet</div>}</> : <span className="note">-</span>}</td>
+                <td>{r.email ? <><span className="clip" title={r.email}>{r.email}</span>{!r.emailVerified && <div className="note">Not verified yet</div>}</> : <span className="note">-</span>}</td>
                 <td>{r.vehicle ? <>{formatPlate(r.vehicle.plate)}<div className="note">{r.vehicle.colour} {r.vehicle.make} · {title(r.vehicle.category)}</div></> : <span className="note">No vehicle</span>}</td>
                 <td>{arrangementLabel(r.arrangement)}</td>
                 <td className="num">{r.trips}</td><td className="num">{r.rating ?? '-'}</td><td>{dateTime(r.joinedAt)}</td>
