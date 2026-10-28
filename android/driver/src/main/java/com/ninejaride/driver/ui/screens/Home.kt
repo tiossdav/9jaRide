@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -110,16 +111,55 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                 drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
                 drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
             }
-            // SOS sits on the map, top right: no background, red lettering, and the usual question before anything is sent
-            Box(Modifier.align(Alignment.TopEnd).tap({ vm.askSos() }, "SOS").padding(horizontal = 14.dp, vertical = 12.dp)) {
-                androidx.compose.foundation.text.BasicText("SOS", style = com.ninejaride.core.ui.theme.type(15f, 800, C.RedText).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 6f)))
+            // SOS sits on the map, top right, as a plain button: a small square with a clear red border, no fill, and the warning sign, so it reads as something to press; it still asks before sending
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(10.dp).size(46.dp).border(2.dp, C.Red) // no fill: the map shows through; the border is what says it is a button
+                    .tap({ vm.askSos() }, "SOS"),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon24(Ic.Warning, C.RedText, 15.dp)
+                Txt("SOS", 11.5f, 800, C.RedText)
             }
         }
 
         StatusCard(vm)
+        if (!vm.demo) PreferredRouteCard(vm)
         WalletGlance(vm)
     }
         }
+        // choosing the place for Preferred Route takes the whole screen
+        if (vm.routePicking) {
+            Box(Modifier.fillMaxSize().background(C.Bg)) {
+                com.ninejaride.core.ui.components.PlaceSearchScreen(
+                    title = "Preferred Route", prompt = "Search for a place", current = null, near = vm.deviceLocation, error = vm.routeError,
+                    onPick = vm::choosePreferredRoute, onBack = { vm.routePicking = false },
+                )
+            }
+        }
+    }
+}
+
+/** Preferred Route: pick a place and be offered only the rides going there, twice a day. It greys out after the second use, and ends when the driver goes offline. */
+@Composable
+private fun PreferredRouteCard(vm: DriverViewModel) {
+    val mode = vm.destinationMode
+    val on = mode.active != null
+    val spent = mode.usesLeft <= 0 && !on
+    Column(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        mode.active?.let {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon24(Ic.Pin, C.Orange, 20.dp)
+                Txt(it.label, 14f, 700, maxLines = 2)
+            }
+        }
+        com.ninejaride.core.ui.components.Btn(if (on) "Turn off Preferred Route" else "Preferred Route", vm::preferredRouteTapped, Modifier.fillMaxWidth(), kind = if (on) com.ninejaride.core.ui.components.BtnKind.Outline else com.ninejaride.core.ui.components.BtnKind.Primary, enabled = on || !spent)
+        Txt(
+            if (spent) "Preferred Route used ${mode.limit} of ${mode.limit} today. Back tomorrow." else if (on) "It ends when you go offline." else "${mode.usesLeft} of ${mode.limit} uses left today.",
+            12.5f, 500, if (spent) C.RedText else C.Muted,
+        )
     }
 }
 

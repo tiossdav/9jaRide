@@ -89,4 +89,18 @@ suite('destination mode (preferred route)', () => {
     await h.http().get('/driver/destination-mode').set(h.auth(rider.token)).expect(403);
     await h.http().get('/driver/destination-mode').expect(401);
   });
+
+  it('ends after the trip is finished, and the use it took stays used', async () => {
+    const { api, driver, book, offeredTo } = await setup();
+    await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...lekki }).expect(200);
+    const rideId = await book(lekki);
+    expect(await offeredTo(rideId)).toBe(true);
+    await api('post', `/driver/rides/${rideId}/accept`).expect(200);
+    await api('post', `/driver/rides/${rideId}/arrive`).expect(204);
+    await api('post', `/driver/rides/${rideId}/start`).expect(204);
+    expect((await api('get', '/driver/destination-mode').expect(200)).body.active).toMatchObject({ label: 'Lekki' }); // still on during the trip
+    await api('post', `/driver/rides/${rideId}/complete`).send({ distanceM: 6000, durationS: 900, waitingS: 0 }).expect(200);
+    expect((await api('get', '/driver/destination-mode').expect(200)).body).toEqual({ active: null, usesToday: 1, usesLeft: 1, limit: 2 });
+    void driver;
+  });
 });
