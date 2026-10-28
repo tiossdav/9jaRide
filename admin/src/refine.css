@@ -241,6 +241,12 @@ td { font-size: 12.5px; }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .g21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .card, .line, .note, .head h1, .head .sub { overflow-wrap: anywhere; }
 .line { gap: 12px; } .line > span { min-width: 0; } .line > span:last-child { text-align: right; }
+/* Table cells keep their words whole: with the rule above, a column could shrink to one letter and an email or a plate broke letter by letter. A card holding a
+   table scrolls sideways when the columns need more room, and a long email is cut with ... (the full address shows on hover). */
+td, th, td .note { overflow-wrap: normal; word-break: normal; }
+.card:has(> table) { overflow-x: auto; }
+.clip { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .scrim { padding: 16px; }
 .modal { width: min(420px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .login .right { min-width: 0; padding: 24px 16px; }
