@@ -40,6 +40,7 @@ fun SettingsScreen(vm: DriverViewModel) {
             ScreenHeader("Settings", onBack = vm::pop)
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Card {
+                  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RoundIconTile(Ic.Route, if (on) Color.White else C.GreenAccent, if (on) C.GreenAccent else C.GreenTint, 44.dp, iconSize = 22.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -47,7 +48,6 @@ fun SettingsScreen(vm: DriverViewModel) {
                             Txt(if (on) "On" else "Off", 12.5f, 600, if (on) C.GreenAccent else C.Muted)
                         }
                     }
-                    Txt("Going somewhere? Choose a place and you will be offered only orders whose drop-off is there. Pickups stay near you.", 13f, 500, C.Muted)
                     mode.active?.let {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).padding(12.dp),
@@ -62,6 +62,7 @@ fun SettingsScreen(vm: DriverViewModel) {
                         if (spent) "Preferred Route used ${mode.limit} of ${mode.limit} today. Back tomorrow." else if (on) "It ends when you go offline." else "${mode.usesLeft} of ${mode.limit} uses left today.",
                         12.5f, 500, if (spent) C.RedText else C.Muted,
                     )
+                  }
                 }
             }
         }

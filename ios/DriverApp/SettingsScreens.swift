@@ -15,7 +15,7 @@ struct SettingsScreen: View {
                 ScreenHeader("Settings", onBack: { vm.pop() })
                 VStack(alignment: .leading, spacing: 16) {
                     CardBox {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 16) {
                             HStack(spacing: 12) {
                                 RoundIconTile(Ic.route, tint: on ? .white : C.greenAccent, bg: on ? C.greenAccent : C.greenTint, size: 44, iconSize: 22)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -23,7 +23,6 @@ struct SettingsScreen: View {
                                     Txt(on ? "On" : "Off", 12.5, 600, color: on ? C.greenAccent : C.muted)
                                 }
                             }
-                            Txt("Going somewhere? Choose a place and you will be offered only orders whose drop-off is there. Pickups stay near you.", 13, 500, color: C.muted)
                             if let a = mode.active {
                                 HStack(spacing: 10) {
                                     Icon24(Ic.pin, C.orange, 20)
