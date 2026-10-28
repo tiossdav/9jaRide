@@ -231,6 +231,25 @@ class Api(context: Context) {
         return com.ninejaride.driver.state.DebtSummary(o.lng("outstandingKobo") ?: 0, o.lng("incurredKobo") ?: 0, o.lng("recoveredKobo") ?: 0, history)
     }
 
+    // ---- heading out and heading home
+    private fun headingState(o: JsonObject): com.ninejaride.driver.state.HeadingState {
+        fun spot(k: String): com.ninejaride.driver.state.HeadingSpot? {
+            val s = o[k] as? JsonObject ?: return null
+            val label = s.str("label") ?: return null
+            val lat = (s["lat"] as? JsonPrimitive)?.doubleOrNull ?: return null
+            val lng = (s["lng"] as? JsonPrimitive)?.doubleOrNull ?: return null
+            return com.ninejaride.driver.state.HeadingSpot(label, lat, lng)
+        }
+        return com.ninejaride.driver.state.HeadingState(spot("out"), spot("home"), com.ninejaride.driver.state.HeadingKind.of(o.str("active")))
+    }
+    suspend fun headingState() = headingState(client.call("GET", "/driver/heading", auth = true))
+    suspend fun saveHeading(kind: com.ninejaride.driver.state.HeadingKind, place: com.ninejaride.core.data.Place) =
+        headingState(client.call("PUT", "/driver/heading/${kind.key}", buildJsonObject { put("label", place.address.take(160)); put("lat", place.point.lat); put("lng", place.point.lng) }.toString(), auth = true))
+    suspend fun removeHeading(kind: com.ninejaride.driver.state.HeadingKind) = headingState(client.call("DELETE", "/driver/heading/${kind.key}", auth = true))
+    /** Switches one place on (the other goes off), or both off with null. */
+    suspend fun setHeadingActive(kind: com.ninejaride.driver.state.HeadingKind?) =
+        headingState(client.call("POST", "/driver/heading/active", buildJsonObject { put("kind", kind?.key) }.toString(), auth = true))
+
     /** Whether trip audio is switched on, the notice wording, and whether this driver has agreed to it. */
     suspend fun recordingPolicy(): com.ninejaride.driver.state.RecordingPolicy {
         val o = client.call("GET", "/driver/recording/policy", auth = true)

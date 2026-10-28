@@ -178,6 +178,25 @@ public struct DebtSummary: Equatable, Sendable { public var outstandingKobo: Kob
 /// The trip audio notice the driver agrees to. `enabled` is false when the server has recording switched off (then nothing is recorded and nothing is asked).
 public struct RecordingPolicy: Equatable, Sendable { public var enabled: Bool; public var version: String; public var text: String; public var accepted: Bool }
 
+// MARK: - heading out and heading home
+
+/// The two places a driver can ask for orders near, instead of near the phone: leaving home, and on the way back.
+public enum HeadingKind: String, CaseIterable, Identifiable, Sendable {
+    case out, home
+    public var id: String { rawValue }
+    public var title: String { self == .out ? "Heading out" : "Heading home" }
+    public var hint: String { self == .out ? "Orders near where you are going out to" : "Orders near home, on your way back" }
+    public var pickerPrompt: String { self == .out ? "Where are you heading out to?" : "Where is home?" }
+}
+public struct HeadingSpot: Equatable, Sendable { public var label: String; public var lat: Double; public var lng: Double }
+public struct HeadingState: Equatable, Sendable {
+    public var out: HeadingSpot?
+    public var home: HeadingSpot?
+    public var active: HeadingKind?
+    public init(out: HeadingSpot? = nil, home: HeadingSpot? = nil, active: HeadingKind? = nil) { self.out = out; self.home = home; self.active = active }
+    public func spot(_ k: HeadingKind) -> HeadingSpot? { k == .out ? out : home }
+}
+
 // MARK: - what the server sends
 
 /// An offer from the server: a rider wants a trip and this driver is first in line.
