@@ -196,6 +196,7 @@ fun ProfileScreen(vm: DriverViewModel) {
                     MenuRow(Ic.User, "Personal details", "Photo, contact, identity and next of kin", { vm.push(Dest.PersonalDetails) })
                     MenuRow(Ic.Car, "Vehicle", "Everything about your vehicle", { vm.push(Dest.VehicleDetails) })
                     MenuRow(Ic.Gift, "Bonus eligibility", "Daily bonus targets", { vm.push(Dest.Bonus) })
+                    MenuRow(Ic.Settings, "Settings", "Destination Mode", { vm.push(Dest.Settings) })
                     Gap(6.dp)
                     MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
                     MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)

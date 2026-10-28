@@ -77,7 +77,7 @@ private val NIGERIA_CENTRE = MapPoint(9.082, 8.6753)
 
 @Composable
 fun HomeScreen(vm: DriverViewModel) {
-    LaunchedEffect(Unit) { vm.startDeviceLocation(); vm.loadHeading() }
+    LaunchedEffect(Unit) { vm.startDeviceLocation(); vm.loadDestinationMode() }
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
     // Tall phones get the design's 150dp map; shorter ones a smaller map so the SOS card stays above the tab bar.
     val mapHeight = (maxHeight - 530.dp + 5.dp).coerceIn(101.dp, 175.dp)
@@ -110,23 +110,15 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                 drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
                 drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
             }
+            // SOS sits on the map, top right: no background, red lettering, and the usual question before anything is sent
+            Box(Modifier.align(Alignment.TopEnd).tap({ vm.askSos() }, "SOS").padding(horizontal = 14.dp, vertical = 12.dp)) {
+                androidx.compose.foundation.text.BasicText("SOS", style = com.ninejaride.core.ui.theme.type(15f, 800, C.RedText).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 6f)))
+            }
         }
 
         StatusCard(vm)
-        if (!vm.demo) HeadingCard(vm)
         WalletGlance(vm)
-        LastTripCard(vm)
-        SosCard(vm)
     }
-        }
-        // choosing a place for "Heading out" / "Heading home" takes the whole screen, over the tab bar's page
-        vm.headingPicking?.let { kind ->
-            Box(Modifier.fillMaxSize().background(C.Bg)) {
-                com.ninejaride.core.ui.components.PlaceSearchScreen(
-                    title = kind.title, prompt = kind.pickerPrompt, current = vm.heading.spot(kind)?.label, near = vm.deviceLocation, error = vm.headingError,
-                    onPick = { vm.saveHeading(kind, it) }, onBack = { vm.headingPicking = null },
-                )
-            }
         }
     }
 }
@@ -182,22 +174,6 @@ private fun WalletGlance(vm: DriverViewModel) {
 
 /** The last trip done: where, when, and what it paid. Left out until there is one. */
 @Composable
-private fun LastTripCard(vm: DriverViewModel) {
-    val t = vm.trips.firstOrNull() ?: return
-    Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(C.Raised), contentAlignment = Alignment.Center) { Icon24(Ic.Car, C.Ink, 17.dp, 1.9f) }
-        Column(Modifier.weight(1f)) {
-            Txt("Last trip · ${t.pickup.substringBefore(',')} to ${t.dropoff.substringBefore(',')}", 13f, 700, maxLines = 1)
-            Txt("${t.code} · ${t.whenText}", 11.5f, 500, C.Muted, maxLines = 1)
-        }
-        Txt(com.ninejaride.core.ui.components.AmountPrivacy.shown("+" + naira(t.receipt.total)), 13.5f, 800, C.GreenAccent, maxLines = 1)
-    }
-}
-
-@Composable
 private fun Stat(value: String, label: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
         Txt(value, 17f, 800, Color.White)
@@ -223,7 +199,7 @@ private fun StatusCard(vm: DriverViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 // The design sets this title in near-white on a white card; dark ink is used so it can be read.
                 Txt(if (vm.online) "You're online" else "You're offline", 16f, 800)
-                Txt(if (vm.online) (vm.heading.active?.let { k -> vm.heading.spot(k)?.label }?.let { "Getting orders near $it" } ?: "Waiting for trip requests near you") else "Go online to start receiving trips", 12.5f, 500, C.Muted)
+                Txt(if (vm.online) (vm.destinationMode.active?.let { "Preferred Route: ${it.label.substringBefore(',')}" } ?: "Waiting for trip requests near you") else "Go online to start receiving trips", 12.5f, 500, C.Muted)
             }
         }
         if (v != null) {
@@ -251,52 +227,6 @@ private fun StatusCard(vm: DriverViewModel) {
             )
         }
         LocationLine(vm)
-    }
-}
-
-/** "Heading out" and "Heading home": orders near a place the driver chose, instead of near the phone. One is on at a time; going offline turns it off. */
-@Composable
-private fun HeadingCard(vm: DriverViewModel) {
-    Column(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Txt("Get orders near a place", 14f, 800)
-        Txt("Leaving home or heading back, ask for orders where you are going.", 12f, 500, C.Muted)
-        com.ninejaride.driver.state.HeadingKind.entries.forEach { kind ->
-            val spot = vm.heading.spot(kind)
-            val on = vm.heading.active == kind
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoundIconTile(if (kind == com.ninejaride.driver.state.HeadingKind.Out) Ic.Navigate else Ic.Home, if (on) Color.White else C.GreenAccent, if (on) C.GreenAccent else C.GreenTint, 40.dp, iconSize = 20.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Txt(kind.title, 14.5f, 700)
-                    Txt(spot?.label ?: "Choose a place", 12f, 500, C.Muted, maxLines = 1)
-                }
-                if (spot != null) {
-                    Txt("Change", 12.5f, 700, C.GreenAccent, Modifier.tap({ vm.changeHeadingPlace(kind) }, "Change ${kind.title} place").padding(4.dp))
-                    Toggle(on = on, onToggle = { vm.tapHeading(kind) }, label = kind.title)
-                } else {
-                    Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.GreenTint).tap({ vm.tapHeading(kind) }, "Set ${kind.title} place").padding(horizontal = 14.dp, vertical = 7.dp)) { Txt("Set", 12.5f, 700, C.GreenAccent) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SosCard(vm: DriverViewModel) {
-    Row(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.RedCard)
-            .border(1.dp, C.RedBorder, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RoundIconTile(Ic.Warning, C.RedText, Color.White, 42.dp, round = false, iconSize = 22.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Txt("Emergency SOS", 15f, 800, C.RedText)
-            Txt("In danger? Alert the admin team.", 12f, 500, C.RedText, maxLines = 2)
-        }
-        Btn("SOS", vm::askSos, Modifier.width(70.dp), kind = BtnKind.Danger, height = 42.dp, size = 14f)
     }
 }
 

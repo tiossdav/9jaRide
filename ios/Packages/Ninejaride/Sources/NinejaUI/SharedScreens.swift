@@ -204,7 +204,11 @@ public struct InboxList: View {
                                             if !m.read { Circle().fill(C.green).frame(width: 9, height: 9).padding(.top, 6) }
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Txt(m.title, 15, 700); Txt(m.day, 11.5, 500, color: C.faint)
-                                                if openId == m.id { Txt(m.body, 14, 500, color: C.muted).padding(.top, 4) }
+                                                Txt(m.body, 14, 500, color: C.muted, maxLines: openId == m.id ? nil : 2).padding(.top, 4)
+                                                HStack(spacing: 4) {
+                                                    Txt(openId == m.id ? "Show less" : "Read more", 12, 700, color: C.greenAccent)
+                                                    Icon24(openId == m.id ? Ic.arrowUpIos : Ic.arrowDownIos, C.greenAccent, 11, stroke: 2.6)
+                                                }.frame(maxWidth: .infinity, alignment: .trailing)
                                             }
                                             Spacer(minLength: 0)
                                         }

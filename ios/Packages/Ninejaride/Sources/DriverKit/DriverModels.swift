@@ -178,23 +178,17 @@ public struct DebtSummary: Equatable, Sendable { public var outstandingKobo: Kob
 /// The trip audio notice the driver agrees to. `enabled` is false when the server has recording switched off (then nothing is recorded and nothing is asked).
 public struct RecordingPolicy: Equatable, Sendable { public var enabled: Bool; public var version: String; public var text: String; public var accepted: Bool }
 
-// MARK: - heading out and heading home
+// MARK: - Destination Mode (Preferred Route)
 
-/// The two places a driver can ask for orders near, instead of near the phone: leaving home, and on the way back.
-public enum HeadingKind: String, CaseIterable, Identifiable, Sendable {
-    case out, home
-    public var id: String { rawValue }
-    public var title: String { self == .out ? "Heading out" : "Heading home" }
-    public var hint: String { self == .out ? "Orders near where you are going out to" : "Orders near home, on your way back" }
-    public var pickerPrompt: String { self == .out ? "Where are you heading out to?" : "Where is home?" }
-}
-public struct HeadingSpot: Equatable, Sendable { public var label: String; public var lat: Double; public var lng: Double }
-public struct HeadingState: Equatable, Sendable {
-    public var out: HeadingSpot?
-    public var home: HeadingSpot?
-    public var active: HeadingKind?
-    public init(out: HeadingSpot? = nil, home: HeadingSpot? = nil, active: HeadingKind? = nil) { self.out = out; self.home = home; self.active = active }
-    public func spot(_ k: HeadingKind) -> HeadingSpot? { k == .out ? out : home }
+/// The place a driver chose for Preferred Route: while it is on they are offered only rides going there.
+public struct PreferredRoute: Equatable, Sendable { public var label: String; public var lat: Double; public var lng: Double }
+/// Whether Destination Mode is on, and how many of the day's uses are left.
+public struct DestinationModeState: Equatable, Sendable {
+    public var active: PreferredRoute?
+    public var usesToday: Int
+    public var usesLeft: Int
+    public var limit: Int
+    public init(active: PreferredRoute? = nil, usesToday: Int = 0, usesLeft: Int = 2, limit: Int = 2) { self.active = active; self.usesToday = usesToday; self.usesLeft = usesLeft; self.limit = limit }
 }
 
 // MARK: - what the server sends

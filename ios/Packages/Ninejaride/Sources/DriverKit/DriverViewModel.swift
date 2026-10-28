@@ -7,7 +7,7 @@ public enum DriverDest: Hashable, Sendable {
     case dailyEarnings, payout, bankAccountForm, transactions, fundWallet
     /// Paystack's payment page, shown inside the app.
     case checkout
-    case personalDetails, vehicleDetails, bonus, help, deleteAccount, updateRequired
+    case personalDetails, vehicleDetails, bonus, help, settings, deleteAccount, updateRequired
     case tripDetails(String)
 }
 
@@ -251,10 +251,10 @@ public final class DriverViewModel {
     // MARK: going online
 
     public var online = false
-    /// "Heading out" / "Heading home": the saved places and which one is on, and the place being chosen right now.
-    public var heading = HeadingState()
-    public var headingPicking: HeadingKind?
-    public var headingError: String?
+    /// Destination Mode: whether Preferred Route is on, the uses left today, and whether the place is being chosen right now.
+    public var destinationMode = DestinationModeState()
+    public var routePicking = false
+    public var routeError: String?
     /// Bumped when the driver comes back from a settings page, so the checks are read again.
     public var checksTick = 0
     @ObservationIgnored var lastOfferShown: String?

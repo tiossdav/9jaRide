@@ -181,24 +181,19 @@ public final class DriverApi: @unchecked Sendable {
         return DebtSummary(outstandingKobo: o["outstandingKobo"]?.long ?? 0, incurredKobo: o["incurredKobo"]?.long ?? 0, recoveredKobo: o["recoveredKobo"]?.long ?? 0, history: history)
     }
 
-    // MARK: heading out and heading home
+    // MARK: Destination Mode (Preferred Route)
 
-    private func headingState(_ o: JSON) -> HeadingState {
-        func spot(_ j: JSON?) -> HeadingSpot? {
-            guard let j, let label = j["label"]?.string, let lat = j["lat"]?.double, let lng = j["lng"]?.double else { return nil }
-            return HeadingSpot(label: label, lat: lat, lng: lng)
-        }
-        return HeadingState(out: spot(o["out"]), home: spot(o["home"]), active: o["active"]?.string.flatMap(HeadingKind.init(rawValue:)))
+    private func destinationModeState(_ o: JSON) -> DestinationModeState {
+        var active: PreferredRoute?
+        if let a = o["active"], let label = a["label"]?.string, let lat = a["lat"]?.double, let lng = a["lng"]?.double { active = PreferredRoute(label: label, lat: lat, lng: lng) }
+        return DestinationModeState(active: active, usesToday: o["usesToday"]?.int ?? 0, usesLeft: o["usesLeft"]?.int ?? 0, limit: o["limit"]?.int ?? 2)
     }
-    public func headingState() async throws -> HeadingState { headingState(try await client.call("GET", "/driver/heading", auth: true)) }
-    public func saveHeading(_ kind: HeadingKind, _ place: Place) async throws -> HeadingState {
-        headingState(try await client.call("PUT", "/driver/heading/\(kind.rawValue)", body: ["label": .string(String(place.address.prefix(160))), "lat": .number(place.point.lat), "lng": .number(place.point.lng)], auth: true))
+    public func destinationMode() async throws -> DestinationModeState { destinationModeState(try await client.call("GET", "/driver/destination-mode", auth: true)) }
+    /// Turns it on for a place; this uses one of the day's two.
+    public func startPreferredRoute(_ place: Place) async throws -> DestinationModeState {
+        destinationModeState(try await client.call("POST", "/driver/destination-mode/start", body: ["label": .string(String(place.address.prefix(160))), "lat": .number(place.point.lat), "lng": .number(place.point.lng)], auth: true))
     }
-    public func removeHeading(_ kind: HeadingKind) async throws -> HeadingState { headingState(try await client.call("DELETE", "/driver/heading/\(kind.rawValue)", auth: true)) }
-    /// Switches one place on (the other goes off), or both off with nil.
-    public func setHeadingActive(_ kind: HeadingKind?) async throws -> HeadingState {
-        headingState(try await client.call("POST", "/driver/heading/active", body: kind.map { ["kind": .string($0.rawValue)] } ?? [:], auth: true))
-    }
+    public func stopPreferredRoute() async throws -> DestinationModeState { destinationModeState(try await client.call("POST", "/driver/destination-mode/stop", auth: true)) }
 
     /// Whether trip audio is switched on, the notice wording, and whether this driver has agreed to it.
     public func recordingPolicy() async throws -> RecordingPolicy {

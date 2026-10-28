@@ -46,7 +46,7 @@ extension DriverViewModel {
             stopSharingNow()
             Task { [api] in try? await api.releaseOnline() }
             online = false
-            heading.active = nil // the server ends it too when the driver goes offline
+            destinationMode.active = nil // the server ends it too when the driver goes offline
             pollJob?.cancel()
             if current == .main { location.start() }
         }
@@ -55,7 +55,7 @@ extension DriverViewModel {
     /// The server says this phone cannot be online (another phone took over, no usable vehicle, an agreement to accept): show offline, with the reason.
     func sharingStopped(_ reason: String) {
         online = false
-        heading.active = nil
+        destinationMode.active = nil
         platform.stopSharing()
         platform.stopBookingAlert()
         say("You are offline", reason)

@@ -44,8 +44,17 @@ fun CollapsingProfile(
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val range = with(LocalDensity.current) { 150.dp.toPx() }
-    val t by remember { derivedStateOf { (scroll.value / range).coerceIn(0f, 1f) } }
+    val density = LocalDensity.current
+    val fullRange = with(density) { 150.dp.toPx() }
+    val smallest = with(density) { 48.dp.toPx() }
+    // The header collapses over the scrolling the page really has: 150 dp at most, less on a page that barely scrolls, and not at all on one that fits the screen.
+    // A fixed distance left the header stuck half faded on tall screens.
+    val t by remember {
+        derivedStateOf {
+            val range = minOf(fullRange, scroll.maxValue.toFloat())
+            if (range < smallest) 0f else (scroll.value / range).coerceIn(0f, 1f)
+        }
+    }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f).height(56.dp), contentAlignment = Alignment.CenterStart) {

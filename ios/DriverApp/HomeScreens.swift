@@ -30,46 +30,19 @@ struct HomeScreen: View {
                         Circle().fill(C.green.opacity(0.10)).frame(width: 180, height: 180).allowsHitTesting(false)
                         Circle().fill(C.green.opacity(0.16)).frame(width: 108, height: 108).allowsHitTesting(false)
                     }
-                    .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20)
+                    .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20))
+                    // SOS sits on the map, top right: no background, red lettering, and the usual question before anything is sent
+                    .overlay(alignment: .topTrailing) {
+                        Button { vm.askSos() } label: { Txt("SOS", 15, 800, color: C.redText).shadow(color: .white.opacity(0.9), radius: 2).padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).accessibilityLabel("SOS")
+                    }
+                    .padding(.horizontal, 20)
                     statusCard
-                    headingCard
                     walletGlance
-                    lastTripCard
-                    SosCard { vm.askSos() }
                 }.padding(.top, 12).padding(.bottom, 36)
             }
         }
-        .task { vm.startDeviceLocation(); vm.loadHeading() }
-        .fullScreenCover(item: $vm.headingPicking) { kind in
-            DestinationPicker(current: vm.heading.spot(kind)?.label, near: vm.devicePoint, error: vm.headingError, title: kind.title, currentPrefix: "Now:", placeholder: kind.pickerPrompt,
-                              onPick: { p in Task { await vm.saveHeading(kind, p) } }, onClose: { vm.headingPicking = nil })
-        }
-    }
-
-    /// "Heading out" and "Heading home": orders near a place the driver chose, instead of near the phone. One is on at a time; going offline turns it off.
-    private var headingCard: some View {
-        CardBox {
-            VStack(alignment: .leading, spacing: 4) {
-                Txt("Get orders near a place", 14, 800)
-                Txt("Leaving home or heading back, ask for orders where you are going.", 12, 500, color: C.muted)
-                ForEach(HeadingKind.allCases) { kind in
-                    let spot = vm.heading.spot(kind), on = vm.heading.active == kind
-                    HStack(spacing: 12) {
-                        RoundIconTile(kind == .out ? Ic.navigate : Ic.home, tint: on ? .white : C.greenAccent, bg: on ? C.greenAccent : C.greenTint, size: 40, iconSize: 20)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Txt(kind.title, 14.5, 700)
-                            Txt(spot?.label ?? "Choose a place", 12, 500, color: C.muted, maxLines: 1)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        if spot != nil {
-                            Button { vm.changeHeadingPlace(kind) } label: { Txt("Change", 12.5, 700, color: C.greenAccent) }.buttonStyle(.plain).accessibilityLabel("Change \(kind.title) place")
-                            ToggleSwitch(on: on, label: kind.title) { vm.tapHeading(kind) }
-                        } else {
-                            Button { vm.tapHeading(kind) } label: { Txt("Set", 12.5, 700, color: C.greenAccent).padding(.horizontal, 14).padding(.vertical, 7).background(C.greenTint, in: Capsule()) }.buttonStyle(.plain)
-                        }
-                    }.padding(.top, 8)
-                }
-            }
-        }.padding(.horizontal, 20)
+        .task { vm.startDeviceLocation(); vm.loadDestinationMode() }
     }
 
     private var earningsCard: some View {
@@ -110,22 +83,6 @@ struct HomeScreen: View {
         .padding(.horizontal, 20)
     }
 
-    /// The last trip done: where, when, and what it paid. Left out until there is one.
-    @ViewBuilder private var lastTripCard: some View {
-        if let t = vm.trips.first {
-            HStack(spacing: 10) {
-                Icon24(Ic.car, C.ink, 17, stroke: 1.9).frame(width: 30, height: 30).background(C.raised, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 0) {
-                    Txt("Last trip · \(t.pickup.split(separator: ",").first.map(String.init) ?? t.pickup) to \(t.dropoff.split(separator: ",").first.map(String.init) ?? t.dropoff)", 13, 700, maxLines: 1)
-                    Txt("\(t.code) · \(t.whenText)", 11.5, 500, color: C.muted, maxLines: 1)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Txt(AmountPrivacy.shared.shown("+" + naira(t.receipt.total)), 13.5, 800, color: C.greenAccent, maxLines: 1)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12).background(C.surface, in: RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border))
-            .padding(.horizontal, 20)
-        }
-    }
-
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) { Txt(value, 17, 800, color: .white); Txt(label, 11.5, 500, color: C.onGreenMuted) }
             .padding(.horizontal, 12).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
@@ -138,7 +95,7 @@ struct HomeScreen: View {
                     RoundIconTile(Ic.wifi, tint: vm.online ? .white : C.greenAccent, bg: vm.online ? C.greenAccent : C.greenTint, size: 46, round: false)
                     VStack(alignment: .leading, spacing: 1) {
                         Txt(vm.online ? "You're online" : "You're offline", 16, 800)
-                        Txt(vm.online ? (vm.heading.active.flatMap { vm.heading.spot($0)?.label }.map { "Getting orders near \($0)" } ?? "Waiting for trip requests near you") : "Go online to start receiving trips", 12.5, 500, color: C.muted)
+                        Txt(vm.online ? (vm.destinationMode.active.map { "Preferred Route: \($0.label.components(separatedBy: ",").first ?? $0.label)" } ?? "Waiting for trip requests near you") : "Go online to start receiving trips", 12.5, 500, color: C.muted)
                     }
                 }
                 if let v = vm.profile.vehicle {
@@ -168,19 +125,6 @@ struct LocationLine: View {
             let s = vm.sharingStatus
             Txt(s.problem ?? (s.pending > 0 ? "Sharing your location · \(s.pending) waiting to send" : "Sharing your location"), 12.5, 600, color: s.problem != nil ? C.redText : C.greenAccent)
         }
-    }
-}
-
-struct SosCard: View {
-    let action: () -> Void
-    var body: some View {
-        HStack(spacing: 12) {
-            RoundIconTile(Ic.warning, tint: C.redText, bg: .white, size: 42, round: false, iconSize: 22)
-            VStack(alignment: .leading, spacing: 1) { Txt("Emergency SOS", 15, 800, color: C.redText); Txt("In danger? Alert the admin team.", 12, 500, color: C.redText, maxLines: 2) }
-            Spacer()
-            Btn("SOS", kind: .danger, height: 42, size: 14, fullWidth: false, action: action).fixedSize()
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12).background(C.redCard, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.redBorder)).padding(.horizontal, 20)
     }
 }
 

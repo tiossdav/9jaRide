@@ -246,13 +246,21 @@ Android only (the apps are native Android, not React Native; there is no iOS app
 - **Who can hear it:** super-admins only, in the portal under Trip Recordings. Every play and download is written to the audit log (Activity Logs).
 - **The notice wording is a draft** (recordings.policy.ts). Have it reviewed under the Nigeria Data Protection Act 2023 before going live.
 
-## Heading out and heading home (orders near a place)
+## Destination Mode ("Preferred Route")
 
-On the driver's Home screen, under the Online switch, "Get orders near a place" has two rows. A driver saves a place for each ("Heading out" for leaving home, "Heading home" for the way back) and switches one on; while it is on, orders are offered to drivers near THAT place instead of near the phone. One is on at a time, and going offline (or eight hours) turns it off. The saved places stay.
+Driver app, Profile > **Settings** > Destination Mode. The driver goes online, taps **Preferred Route**, searches for a place (say Lekki) and confirms. While it is on, they are offered only rides whose drop-off is within about 2 km of that place; the pickup is still matched near where they really are. The Home status card says "Preferred Route: Lekki".
 
-- **Try it:** go online, tap "Set" on Heading out, search a place far from you, pick it. The status card says "Getting orders near ..." and the row's switch is on. Book a ride from a rider account near that place: the offer reaches this driver, not one near the phone. Switch to Heading home and the matching moves to that place. Go offline: both are off, the places are still saved.
-- **Rules the server keeps:** a place must be inside the service area; "Heading home" cannot be switched on before a place is saved for it; only drivers can use it.
-- **Automated:** `npm run test:int -- src/heading.int.spec.ts`.
+- **Twice a day:** each time it is turned on counts as a use (a different place while it is on counts too; the same place again does not; turning it off early gives nothing back). The day ends at midnight Lagos time. After the second use the button is grey and says "Preferred Route used 2 of 2 today. Back tomorrow."
+- **It ends** when the driver turns it off, goes offline, or after 8 hours.
+- **Try it:** two riders book from near the driver, one to the chosen place, one elsewhere. Only the first reaches the driver while the mode is on; turn it off and the other one does.
+- **Server rules:** the place must be inside the service area; a third use in a day is refused (409 `no_uses_left`); only drivers can use it. `DESTINATION_MODE_RADIUS_KM` and `DESTINATION_MODE_DAILY_USES` change the 2 km and the 2 uses.
+- **Automated:** `npm run test:int -- src/destination-mode.int.spec.ts`.
+
+## Home screen, profile and inbox (driver and rider apps)
+
+- Tapping the picture on Home opens the Account page (riders) or Profile (drivers). The driver Home has no "Last trip" card, and SOS is a red "SOS" on the top right of the map (no background; it still asks before sending).
+- The profile header collapses to the name only as the page scrolls, over the scrolling the page really has: it does not collapse on a page that fits the screen.
+- Inbox messages show their first two lines; tap one to open the whole message ("Read more" / "Show less"), which also marks it read.
 
 ## Push notifications (Firebase)
 The apps register their phone with the server after sign-in. Once the server has the Firebase key:
