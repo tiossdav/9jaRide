@@ -9,23 +9,22 @@ import { arrangementLabel, dateTime, formatPlate, initials, Loading, Pill, Stat,
 interface DriverList {
   counts: { total: number; active: number; suspended: number; pendingApplications: number };
   total: number; page: number; pageSize: number;
-  items: { id: string; name: string; phone: string; email: string | null; emailVerified: boolean; status: string; joinedAt: string; trips: number; rating: number | null; arrangement: string | null; vehicle: { plate: string; make: string; colour: string; category: string } | null }[];
+  items: { id: string; name: string; phone: string; email: string | null; emailVerified: boolean; status: string; stage: string; joinedAt: string; trips: number; rating: number | null; arrangement: string | null; vehicle: { plate: string; make: string; colour: string; category: string } | null }[];
 }
 interface Application { id: string; driverId: string; driverName: string; phone: string; status: string; arrangement: string; vehicle: { category: string; make: string | null; colour: string | null; plate: string | null }; submittedAt: string; reviewNote: string | null; licenceCheck?: LicenceCheck | null }
 
-const STATUS = [['', 'All'], ['active', 'Active'], ['suspended', 'Suspended']] as const;
+/** The stages of a driver account: still filling in the application, sent it (waiting for review), approved but never online, active (has been online), suspended. */
+const STATUS = [['', 'All'], ['onboarding', 'Onboarding'], ['submitted', 'Waiting for review'], ['approved', 'Approved'], ['active', 'Active'], ['suspended', 'Suspended']] as const;
+type DriverStatus = (typeof STATUS)[number][0];
+const STAGE_LABEL: Record<string, string> = { onboarding: 'Onboarding', submitted: 'Waiting for review', approved: 'Approved', active: 'Active', suspended: 'Suspended', rejected: 'Rejected' };
 const APP_STATUS = [['SUBMITTED', 'Waiting for review'], ['CHANGES_REQUESTED', 'Changes requested'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']] as const;
 const APP_ORDER = [['oldest', 'Oldest first'], ['newest', 'Newest first']] as const;
 /** The server lists this many at a time (see the queue in backend admin/driver-applications.service.ts). */
 const APP_PAGE = 200;
 
-function Overview() {
+function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchParams; setSearch: (s: string) => void; status: DriverStatus; setStatus: (s: DriverStatus) => void }) {
   const nav = useNavigate();
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<'' | 'active' | 'suspended'>('');
   const [page, setPage] = useState(1);
-  const exp = useAction();
-  const filter = new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) });
   const qs = new URLSearchParams({ page: String(page), ...Object.fromEntries(filter) });
   const { data: d, error, reload } = useLoad<DriverList>(`/admin/console/drivers?${qs}`);
   if (!d) return <Loading error={error} retry={reload} />;
@@ -40,8 +39,6 @@ function Overview() {
       <div style={{ display: 'flex', gap: 12, margin: '14px 0', flexWrap: 'wrap', alignItems: 'center' }}>
         <SearchBox placeholder="Search name, phone, email or plate" onSearch={(s) => { setSearch(s); setPage(1); }} />
         <Segmented options={STATUS} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
-        <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/drivers.csv${filter.size ? `?${filter}` : ''}`, 'drivers.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>
-        {exp.error && <span className="error">{exp.error}</span>}
       </div>
       <div className="card" style={{ padding: 0 }}>
         {d.items.length === 0 ? <div className="empty">No drivers match.</div> : (
@@ -54,7 +51,7 @@ function Overview() {
                 <td>{r.vehicle ? <>{formatPlate(r.vehicle.plate)}<div className="note">{r.vehicle.colour} {r.vehicle.make} · {title(r.vehicle.category)}</div></> : <span className="note">No vehicle</span>}</td>
                 <td>{arrangementLabel(r.arrangement)}</td>
                 <td className="num">{r.trips}</td><td className="num">{r.rating ?? '-'}</td><td>{dateTime(r.joinedAt)}</td>
-                <td>{r.status === 'suspended' ? <span className="chip red">Suspended</span> : <span className="chip">Active</span>}</td>
+                <td>{r.stage === 'suspended' || r.stage === 'rejected' ? <span className="chip red">{STAGE_LABEL[r.stage]}</span> : r.stage === 'active' ? <span className="chip">Active</span> : <span className="chip amber">{STAGE_LABEL[r.stage] ?? r.stage}</span>}</td>
               </tr>
             ))}
           </tbody></table>
@@ -100,15 +97,25 @@ function Onboarding() {
 
 export default function Drivers() {
   const [tab, setTab] = useState<'overview' | 'onboarding' | 'ratings'>('overview');
+  // held here so the Export CSV button, at the top right of the page, exports exactly the list the filters on show
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<DriverStatus>('');
+  const exp = useAction();
+  const filter = new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) });
   return (
     <>
-      <div className="head"><div><h1>Drivers</h1><div className="sub">Manage all driver accounts and onboarding</div></div></div>
+      <div className="head"><div><h1>Drivers</h1><div className="sub">Manage all driver accounts and onboarding</div></div><div className="grow" />
+        {tab === 'overview' && <>
+          {exp.error && <span className="error">{exp.error}</span>}
+          <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/drivers.csv${filter.size ? `?${filter}` : ''}`, 'drivers.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>
+        </>}
+      </div>
       <div className="pilltabs">
         <button className={'pilltab' + (tab === 'overview' ? ' on' : '')} onClick={() => setTab('overview')}>Overview</button>
         <button className={'pilltab' + (tab === 'onboarding' ? ' on' : '')} onClick={() => setTab('onboarding')}>Onboarding</button>
         <button className={'pilltab' + (tab === 'ratings' ? ' on' : '')} onClick={() => setTab('ratings')}>Ratings</button>
       </div>
-      {tab === 'overview' ? <Overview /> : tab === 'onboarding' ? <Onboarding /> : <RatingsTab />}
+      {tab === 'overview' ? <Overview filter={filter} setSearch={setSearch} status={status} setStatus={setStatus} /> : tab === 'onboarding' ? <Onboarding /> : <RatingsTab />}
     </>
   );
 }

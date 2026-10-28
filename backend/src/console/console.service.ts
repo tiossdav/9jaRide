@@ -19,6 +19,9 @@ export interface TripQuery {
 }
 
 /** Read-only numbers and lists behind the admin portal. Money is integer kobo, as everywhere else. */
+/** What a driver's stage is called in the spreadsheet; the same words as the filters on the Drivers page. */
+const STAGE_LABEL: Record<string, string> = { onboarding: 'Onboarding', submitted: 'Waiting for review', approved: 'Approved', active: 'Active', suspended: 'Suspended', rejected: 'Rejected' };
+
 @Injectable()
 export class ConsoleService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly plans: VehiclePlansService) {}
@@ -526,7 +529,13 @@ export class ConsoleService {
   private driverFilter(q: { search?: string; status?: string }) {
     const params: unknown[] = [];
     let where = `u.role = 'driver'`;
-    if (q.status === 'active' || q.status === 'suspended') { params.push(q.status); where += ` AND u.status = $${params.length}`; }
+    // the stages of a driver: still filling in the application, sent it and waiting for us, approved but never online, and active (has been online)
+    const latest = `(SELECT a.status FROM driver_applications a WHERE a.driver_id = u.id ORDER BY a.submitted_at DESC LIMIT 1)`;
+    if (q.status === 'suspended') where += ` AND u.status = 'suspended'`;
+    else if (q.status === 'active') where += ` AND u.status = 'active' AND u.first_online_at IS NOT NULL`;
+    else if (q.status === 'onboarding') where += ` AND u.status = 'active' AND u.first_online_at IS NULL AND (${latest} IS NULL OR ${latest} = 'CHANGES_REQUESTED')`;
+    else if (q.status === 'submitted') where += ` AND u.status = 'active' AND u.first_online_at IS NULL AND ${latest} = 'SUBMITTED'`;
+    else if (q.status === 'approved') where += ` AND u.status = 'active' AND u.first_online_at IS NULL AND ${latest} = 'APPROVED'`;
     if (q.search?.trim()) { params.push(`%${q.search.trim()}%`, plateLike(q.search)); where += ` AND (u.full_name ILIKE $${params.length - 1} OR u.phone ILIKE $${params.length - 1} OR u.email ILIKE $${params.length - 1} OR ($${params.length} <> '' AND v.plate LIKE $${params.length}))`; }
     return { where, params };
   }
@@ -537,6 +546,9 @@ export class ConsoleService {
               -- the address a driver typed but has not yet proved with the emailed code lives in their saved draft; shown, marked as not verified
               (SELECT d.data->>'email' FROM application_drafts d WHERE d.user_id = u.id AND d.form_key = 'driver_application' AND d.expires_at > now()) AS draft_email,
               COALESCE(v.arrangement, (SELECT a.arrangement FROM driver_applications a WHERE a.driver_id = u.id ORDER BY a.submitted_at DESC LIMIT 1)) AS arrangement,
+              CASE WHEN u.status = 'suspended' THEN 'suspended' WHEN u.first_online_at IS NOT NULL THEN 'active'
+                   ELSE CASE (SELECT a.status FROM driver_applications a WHERE a.driver_id = u.id ORDER BY a.submitted_at DESC LIMIT 1)
+                          WHEN 'SUBMITTED' THEN 'submitted' WHEN 'APPROVED' THEN 'approved' WHEN 'REJECTED' THEN 'rejected' ELSE 'onboarding' END END AS stage,
               (SELECT count(*)::int FROM rides r WHERE r.driver_id = u.id AND r.status = 'TRIP_COMPLETED') AS trips,
               COALESCE((SELECT round(avg(rt.stars)::numeric, 1)::float8 FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = u.id), 5.0) AS rating
          FROM users u LEFT JOIN vehicles v ON v.driver_id = u.id AND v.active
@@ -544,7 +556,7 @@ export class ConsoleService {
       [...params, limit, offset],
     );
     return rows.map((r) => ({
-      id: r.id, name: r.full_name, phone: r.phone, status: r.status, joinedAt: r.created_at, trips: r.trips, rating: r.rating,
+      id: r.id, name: r.full_name, phone: r.phone, status: r.status, stage: r.stage as string, joinedAt: r.created_at, trips: r.trips, rating: r.rating,
       email: r.email ?? (r.draft_email?.trim() ? r.draft_email.trim().toLowerCase() : null), emailVerified: r.email != null,
       arrangement: r.arrangement,
       vehicle: r.plate ? { plate: r.plate, make: r.make, colour: r.colour, category: r.category } : null,
@@ -553,7 +565,7 @@ export class ConsoleService {
 
   async drivers(q: { search?: string; status?: string; page: number; pageSize: number }) {
     const [k] = await this.q(
-      `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active' AND first_online_at IS NOT NULL)::int AS active, count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
               (SELECT count(*)::int FROM driver_applications WHERE status = 'SUBMITTED') AS pending
          FROM users WHERE role = 'driver'`,
     );
@@ -798,7 +810,7 @@ export class ConsoleService {
     const items = await this.driverRows(where, params, EXPORT_LIMIT, 0);
     return this.csv([
       ['Name', 'Phone', 'Email', 'Email verified', 'Plate', 'Vehicle make', 'Colour', 'Category', 'Arrangement', 'Trips', 'Rating', 'Joined (UTC)', 'Status'],
-      ...items.map((r) => [r.name, r.phone, r.email, r.email ? (r.emailVerified ? 'Yes' : 'No') : '', r.vehicle?.plate ?? '', r.vehicle?.make ?? '', r.vehicle?.colour ?? '', r.vehicle?.category ?? '', r.arrangement ?? '', r.trips, r.rating, new Date(r.joinedAt).toISOString(), r.status]),
+      ...items.map((r) => [r.name, r.phone, r.email, r.email ? (r.emailVerified ? 'Yes' : 'No') : '', r.vehicle?.plate ?? '', r.vehicle?.make ?? '', r.vehicle?.colour ?? '', r.vehicle?.category ?? '', r.arrangement ?? '', r.trips, r.rating, new Date(r.joinedAt).toISOString(), STAGE_LABEL[r.stage] ?? r.stage]),
     ]);
   }
 
