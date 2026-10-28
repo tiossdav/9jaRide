@@ -7,6 +7,15 @@ private struct ProfileScrollKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+private struct ProfileContentKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+private struct ProfileViewportKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 /// The Account / Profile page with a header that collapses as the page scrolls: at the top the bar says the page's name and the full header (picture, name,
 /// details) is below it; scrolled, the header fades away and the bar carries only the person's name. The headset opens help and support, and shows a dot when
 /// there are messages to read. Tapping the name scrolls back to the top.
@@ -18,14 +27,19 @@ public struct CollapsingProfile<Header: View, Body: View>: View {
     let header: Header
     let content: Body
     @State private var offset: CGFloat = 0
-    private let range: CGFloat = 150
+    @State private var contentHeight: CGFloat = 0
+    @State private var viewportHeight: CGFloat = 0
+    private let fullRange: CGFloat = 150
 
     public init(title: String, name: String, helpDot: Bool = false, onHelp: @escaping () -> Void, @ViewBuilder header: () -> Header, @ViewBuilder body: () -> Body) {
         self.title = title; self.name = name; self.helpDot = helpDot; self.onHelp = onHelp; self.header = header(); self.content = body()
     }
 
     public var body: some View {
-        let t = min(max(offset / range, 0), 1)
+        // The header collapses over the scrolling the page really has: 150 points at most, less on a page that barely scrolls, and not at all on one that fits the
+        // screen. A fixed distance left the header stuck half faded on tall screens.
+        let range = min(fullRange, max(contentHeight - viewportHeight, 0))
+        let t: CGFloat = range < 48 ? 0 : min(max(offset / range, 0), 1)
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
@@ -46,7 +60,11 @@ public struct CollapsingProfile<Header: View, Body: View>: View {
                         VStack(spacing: 4) { header }.padding(.top, 12).padding(.bottom, 12).opacity(1 - t).offset(y: offset * 0.35)
                         content
                     }.padding(.horizontal, 20).padding(.bottom, 36)
+                    .background(GeometryReader { g in Color.clear.preference(key: ProfileContentKey.self, value: g.size.height) })
                 }
+                .background(GeometryReader { g in Color.clear.preference(key: ProfileViewportKey.self, value: g.size.height) })
+                .onPreferenceChange(ProfileContentKey.self) { contentHeight = $0 }
+                .onPreferenceChange(ProfileViewportKey.self) { viewportHeight = $0 }
                 .coordinateSpace(name: "profileScroll")
                 .onPreferenceChange(ProfileScrollKey.self) { offset = max($0, 0) }
             }

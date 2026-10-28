@@ -14,6 +14,8 @@ import {
   OfferNotifier,
   RideRequest,
   SEARCH_RADII_KM,
+  DESTINATION_MODE_RADIUS_KM,
+  distanceKm,
   SEARCH_WINDOW_SECONDS,
   keys,
 } from './dispatch.types';
@@ -69,7 +71,7 @@ export class DispatchService {
     const status = (await this.redis.exists(keys.driverRide(ping.driverId))) ? 'on_trip' : 'available';
     await this.redis
       .multi()
-      .geoadd(keys.geo(ping.category), ping.matchLng ?? ping.lng, ping.matchLat ?? ping.lat, ping.driverId)
+      .geoadd(keys.geo(ping.category), ping.lng, ping.lat, ping.driverId)
       .hset(stateKey, {
         status,
         category: ping.category,
@@ -152,7 +154,7 @@ export class DispatchService {
     try {
       const { rows } = await this.pool.query(
         `SELECT id, rider_id, category, status, search_started_at, search_window_seconds,
-                ST_Y(pickup::geometry) AS lat, ST_X(pickup::geometry) AS lng,
+                ST_Y(pickup::geometry) AS lat, ST_X(pickup::geometry) AS lng, ST_Y(dropoff::geometry) AS drop_lat, ST_X(dropoff::geometry) AS drop_lng,
                 EXTRACT(EPOCH FROM (now() - search_started_at)) AS searched_s
            FROM rides WHERE id = $1`,
         [rideId],
@@ -178,6 +180,7 @@ export class DispatchService {
       for (const radius of SEARCH_RADII_KM) {
         const candidates = await this.findCandidates(ride.category, Number(ride.lat), Number(ride.lng), radius, exclude);
         for (const c of candidates) {
+          if (!(await this.destinationModeAllows(c.driverId, Number(ride.drop_lat), Number(ride.drop_lng)))) continue;
           if (await this.offerTo(ride.id, c.driverId, c.distanceKm)) return;
         }
       }
@@ -185,6 +188,19 @@ export class DispatchService {
     } finally {
       await this.redis.del(keys.rideAdvanceLock(rideId));
     }
+  }
+
+  /**
+   * Destination Mode: a driver who turned it on is offered only rides whose drop-off is where they chose (within DESTINATION_MODE_RADIUS_KM); every other
+   * ride skips them. A driver without it is offered everything, as always.
+   */
+  private async destinationModeAllows(driverId: string, dropLat: number, dropLng: number): Promise<boolean> {
+    const raw = await this.redis.get(keys.destinationMode(driverId));
+    if (!raw) return true;
+    try {
+      const place = JSON.parse(raw) as { lat: number; lng: number };
+      return distanceKm(place, { lat: dropLat, lng: dropLng }) <= DESTINATION_MODE_RADIUS_KM;
+    } catch { return true; } // a damaged entry never keeps a driver from work
   }
 
   /** Candidate drivers near a point, ranked by distance weighted by driver score. Stale members are pruned as found. */

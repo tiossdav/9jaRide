@@ -4,7 +4,6 @@ import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { Category, keys } from '../dispatch/dispatch.types';
-import { HeadingService } from './heading.service';
 import { TrackingService } from './tracking.service';
 import { SettingsService } from '../settings/settings.service';
 import { insideServiceArea } from '../settings/settings.types';
@@ -44,7 +43,6 @@ export class LocationService {
     private readonly dispatch: DispatchService,
     private readonly tracking: TrackingService,
     private readonly settings: SettingsService,
-    private readonly heading: HeadingService,
   ) {}
 
   private deviceKey = (driverId: string) => `driver:${driverId}:device`;
@@ -118,8 +116,7 @@ export class LocationService {
     const live = now - newest.recordedAt.getTime() <= LIVE_MAX_AGE_SECONDS * 1000;
     // a driver outside the operating area is not available for bookings; their trip, if any, is tracked as usual
     if (live && insideServiceArea(await this.settings.effective('service_area'), newest.lat, newest.lng)) {
-      const spot = await this.heading.matchPoint(driverId); // "Heading out" / "Heading home": orders are matched near that place, not near the phone
-      await this.dispatch.recordPing({ driverId, category, lat: newest.lat, lng: newest.lng, matchLat: spot?.lat, matchLng: spot?.lng, accuracyM: newest.accuracyM, speedKmh: newest.speedKmh });
+      await this.dispatch.recordPing({ driverId, category, lat: newest.lat, lng: newest.lng, accuracyM: newest.accuracyM, speedKmh: newest.speedKmh });
     }
 
     const rideId = await this.redis.get(keys.driverRide(driverId));

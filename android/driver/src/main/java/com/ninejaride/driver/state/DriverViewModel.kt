@@ -69,6 +69,7 @@ sealed interface Dest {
     data object VehicleDetails : Dest
     data object Bonus : Dest
     data object Help : Dest
+    data object Settings : Dest
     data object DeleteAccount : Dest
     data object UpdateRequired : Dest
     data class TripDetails(val code: String) : Dest
@@ -901,42 +902,44 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (demo) add(TripRecord("7K3M-92QD", "Today, 10:18 AM", DEMO_RECEIPT, "CXX4+65G, Akobo, Ibadan", "Iwo Road, Ibadan", 0.65, 555, "Cash", Rider("Olaoluwa")))
     }
     val transactions = mutableStateListOf<WalletTx>()
-    // ------------------------------------------------------------------ heading out and heading home
-    /** The saved places and which one is on, and the place being chosen right now. */
-    var heading by mutableStateOf(HeadingState())
-    var headingPicking by mutableStateOf<HeadingKind?>(null)
-    var headingError by mutableStateOf<String?>(null)
+    // ------------------------------------------------------------------ Destination Mode (Preferred Route)
+    /** Whether Preferred Route is on, the uses left today, and whether the place is being chosen right now. */
+    var destinationMode by mutableStateOf(DestinationModeState())
+    var routePicking by mutableStateOf(false)
+    var routeError by mutableStateOf<String?>(null)
 
-    fun loadHeading() {
+    fun loadDestinationMode() {
         if (demo) return
-        viewModelScope.launch { runCatching { api.headingState() }.getOrNull()?.let { heading = it } }
+        viewModelScope.launch { runCatching { api.destinationMode() }.getOrNull()?.let { destinationMode = it } }
     }
 
-    /** A tap on one of the two places: switch it on or off, or choose the place first when none is saved. */
-    fun tapHeading(kind: HeadingKind) {
-        if (heading.spot(kind) == null) { headingError = null; headingPicking = kind } else setHeading(if (heading.active == kind) null else kind)
+    /** The Preferred Route button: turns it off when it is on, otherwise starts choosing a place (it needs the driver to be online, and a use left today). */
+    fun preferredRouteTapped() {
+        if (destinationMode.active != null) { stopPreferredRoute(); return }
+        if (destinationMode.usesLeft <= 0) return
+        if (!online) { say("Go online first", "Preferred Route works while you are online."); return }
+        routeError = null
+        routePicking = true
     }
 
-    fun changeHeadingPlace(kind: HeadingKind) { headingError = null; headingPicking = kind }
+    /** The driver picked a place: ask once, since this uses one of today's. */
+    fun choosePreferredRoute(place: com.ninejaride.core.data.Place) {
+        routePicking = false
+        val m = destinationMode
+        confirm("Use Preferred Route?", "You will get orders going to ${place.address.substringBefore(',')}. This uses 1 of your ${m.limit} for today (${m.usesLeft} left).", "Yes, use it", false) { startPreferredRoute(place) }
+    }
 
-    fun setHeading(kind: HeadingKind?) {
+    private fun startPreferredRoute(place: com.ninejaride.core.data.Place) {
         viewModelScope.launch {
-            try { heading = api.setHeadingActive(kind) }
-            catch (e: ApiException) { say("Could not change this", if (e.status >= 500) "Something went wrong. Please try again." else e.message) }
+            try { destinationMode = api.startPreferredRoute(place) }
+            catch (e: ApiException) { say("Preferred Route", if (e.status >= 500) "Something went wrong. Please try again." else e.message.ifBlank { "We could not turn it on. Please try again." }); loadDestinationMode() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { say("Could not change this", "Please check your connection and try again.") }
+            catch (e: Exception) { say("Preferred Route", "Please check your connection and try again.") }
         }
     }
 
-    /** The driver chose a place for one of the two: it is saved and switched on, since choosing it means they want orders there. */
-    fun saveHeading(kind: HeadingKind, place: com.ninejaride.core.data.Place) {
-        headingError = null
-        viewModelScope.launch {
-            try { api.saveHeading(kind, place); heading = api.setHeadingActive(kind); headingPicking = null }
-            catch (e: ApiException) { headingError = e.message.ifBlank { "We could not save that place. Please try again." } }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { headingError = "We could not save that place. Please try again." }
-        }
+    fun stopPreferredRoute() {
+        viewModelScope.launch { runCatching { api.stopPreferredRoute() }.getOrNull()?.let { destinationMode = it } }
     }
 
     // ------------------------------------------------------------------ trip audio
@@ -1131,7 +1134,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         // the service stops itself; the screen must show offline too, with the reason, not stay "online".
         viewModelScope.launch {
             androidx.compose.runtime.snapshotFlow { LocationStatus.stoppedReason }.collect { reason ->
-                if (reason != null) { online = false; heading = heading.copy(active = null); offerJob?.cancel(); say("You are offline", reason); LocationStatus.stoppedReason = null }
+                if (reason != null) { online = false; destinationMode = destinationMode.copy(active = null); offerJob?.cancel(); say("You are offline", reason); LocationStatus.stoppedReason = null }
             }
         }
         // Answered on the incoming-booking screen (over the lock screen): follow it here.
@@ -1201,7 +1204,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (on) stopDeviceLocation()
         }
         online = on
-        if (!on) heading = heading.copy(active = null) // the server ends it too when the driver goes offline
+        if (!on) destinationMode = destinationMode.copy(active = null) // the server ends it too when the driver goes offline
         if (on && demo) scheduleOffer(6)
         if (on && !demo) startRealRideLoop()
         if (!on) { pollJob?.cancel(); rideEventsJob?.cancel() }

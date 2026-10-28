@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseInterceptors } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsBooleanString, IsDate, IsIn, IsInt, Matches, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested,
@@ -9,31 +9,22 @@ import { AssetTypesService } from '../catalog/asset-types.service';
 import { IdempotencyKey } from '../common/idempotency-key';
 import { ChatService } from './chat.service';
 import { DestinationService } from './destination.service';
-import { HeadingService } from './heading.service';
+import { DestinationModeService } from './destination-mode.service';
 import { LocationService, MAX_BATCH } from './location.service';
 import { RidesService } from './rides.service';
 import { ScheduledRidesService } from './scheduled-rides.service';
 
 type Cat = string;
 
-function headingKind(k: string): 'out' | 'home' {
-  if (k !== 'out' && k !== 'home') throw new BadRequestException('the place is "out" or "home"');
-  return k;
-}
-
 class LatLng {
   @IsNumber() @Min(-90) @Max(90) lat!: number;
   @IsNumber() @Min(-180) @Max(180) lng!: number;
 }
 
-class HeadingSpotDto {
+class PreferredRouteDto {
   @IsString() @MinLength(1) @MaxLength(160) label!: string;
   @IsNumber() @Min(-90) @Max(90) lat!: number;
   @IsNumber() @Min(-180) @Max(180) lng!: number;
-}
-
-class HeadingActiveDto {
-  @IsOptional() @IsIn(['out', 'home']) kind?: 'out' | 'home' | null;
 }
 
 class QuoteDto {
@@ -153,7 +144,7 @@ export class RidesController {
     private readonly assetTypes: AssetTypesService,
     private readonly chat: ChatService,
     private readonly destination: DestinationService,
-    private readonly heading: HeadingService,
+    private readonly destinationMode: DestinationModeService,
   ) {}
 
   // ------------------------------------------------------------------ rider
@@ -289,23 +280,20 @@ export class RidesController {
   async offline(@CurrentUser() me: Principal, @Headers('x-device-id') device?: string) {
     const id = cleanDevice(device);
     if (id) await this.location.releaseDevice(me.id, id);
-    await this.heading.clear(me.id); // going offline ends "Heading out" / "Heading home"
+    await this.destinationMode.stop(me.id); // going offline ends Destination Mode
   }
 
-  // ---- "Heading out" and "Heading home": orders near a saved place instead of near the phone
+  // ---- Destination Mode ("Preferred Route"): only orders whose drop-off is the place the driver chose
 
-  @Roles('driver') @Get('driver/heading')
-  headingState(@CurrentUser() me: Principal) { return this.heading.state(me.id); }
+  @Roles('driver') @Get('driver/destination-mode')
+  destinationModeState(@CurrentUser() me: Principal) { return this.destinationMode.state(me.id); }
 
-  @Roles('driver') @Put('driver/heading/:kind')
-  saveHeading(@CurrentUser() me: Principal, @Param('kind') kind: string, @Body() dto: HeadingSpotDto) { return this.heading.save(me.id, headingKind(kind), dto); }
+  /** Turns Destination Mode on for a place. It uses one of the day's two; a new place while it is on uses another. */
+  @Roles('driver') @Post('driver/destination-mode/start') @HttpCode(200)
+  startDestinationMode(@CurrentUser() me: Principal, @Body() dto: PreferredRouteDto) { return this.destinationMode.start(me.id, dto); }
 
-  @Roles('driver') @Delete('driver/heading/:kind')
-  removeHeading(@CurrentUser() me: Principal, @Param('kind') kind: string) { return this.heading.remove(me.id, headingKind(kind)); }
-
-  /** Switches one saved place on (the other goes off), or both off with {"kind": null}. */
-  @Roles('driver') @Post('driver/heading/active') @HttpCode(200)
-  setHeading(@CurrentUser() me: Principal, @Body() dto: HeadingActiveDto) { return this.heading.setActive(me.id, dto.kind ?? null); }
+  @Roles('driver') @Post('driver/destination-mode/stop') @HttpCode(200)
+  stopDestinationMode(@CurrentUser() me: Principal) { return this.destinationMode.stop(me.id).then(() => this.destinationMode.state(me.id)); }
 
   /** The background-location upload: one or many timestamped readings, from the live stream or the offline queue. */
   @Roles('driver') @Post('driver/location/batch') @HttpCode(200)

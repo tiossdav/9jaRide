@@ -106,6 +106,7 @@ struct RootView: View {
         case .vehicleDetails: VehicleScreen(vm: vm)
         case .bonus: BonusScreen(vm: vm)
         case .help: HelpScreen(vm: vm)
+        case .settings: SettingsScreen(vm: vm)
         case .deleteAccount: DeleteAccountScreen(vm: vm)
         case .tripDetails(let code): TripDetailsScreen(vm: vm, code: code)
         }

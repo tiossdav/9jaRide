@@ -82,6 +82,7 @@ fun Txt(
         modifier = modifier,
         style = if (align != null) base.copy(textAlign = align) else base,
         maxLines = maxLines,
+        overflow = if (maxLines == Int.MAX_VALUE) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Ellipsis, // a limited line shows its cut with ...
     )
 }
 
