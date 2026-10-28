@@ -280,6 +280,7 @@ export class RidesController {
   /** The driver went online on this phone: it now holds the claim, and any other phone with this account is told to go offline. */
   @Roles('driver') @Post('driver/online') @HttpCode(204)
   async online(@CurrentUser() me: Principal, @Headers('x-device-id') device?: string) {
+    await this.location.markOnline(me.id);
     const id = cleanDevice(device);
     if (id) await this.location.claimDevice(me.id, id);
   }

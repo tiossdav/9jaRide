@@ -49,6 +49,11 @@ export class LocationService {
 
   private deviceKey = (driverId: string) => `driver:${driverId}:device`;
 
+  /** Keeps the first time a driver went online, which is what makes an approved driver an active one on the admin portal. */
+  async markOnline(driverId: string): Promise<void> {
+    await this.pool.query(`UPDATE users SET first_online_at = now() WHERE id = $1 AND first_online_at IS NULL`, [driverId]);
+  }
+
   /** Tells the server which phone the driver is online on. The phone that says so last takes over from any other. */
   async claimDevice(driverId: string, deviceId: string): Promise<void> {
     await this.redis.set(this.deviceKey(driverId), deviceId, 'EX', DEVICE_HOLD_SECONDS);
