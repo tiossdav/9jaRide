@@ -382,6 +382,7 @@ extension DriverViewModel {
                 self.paymentConfirmed = fare.paymentStatus == "PAID"
                 self.go(.collect)
                 self.loadAccount() // today's earnings, the trip list and the wallet now include this trip
+                self.destinationMode.active = nil; self.loadDestinationMode() // a finished trip ends Preferred Route: another use is needed for the next one
             }
         }
     }

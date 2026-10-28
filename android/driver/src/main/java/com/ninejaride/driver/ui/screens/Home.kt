@@ -111,14 +111,14 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                 drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
                 drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
             }
-            // SOS sits on the map, top right, as a plain button: a red-edged pill with the warning sign, so it reads as something to press; it still asks before sending
-            Row(
-                Modifier.align(Alignment.TopEnd).padding(10.dp).shadow(4.dp, RoundedCornerShape(999.dp)).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.94f))
-                    .border(1.5.dp, C.Red, RoundedCornerShape(999.dp)).tap({ vm.askSos() }, "SOS").padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            // SOS sits on the map, top right, as a plain button: a small red-edged square with the warning sign, so it reads as something to press; it still asks before sending
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(10.dp).shadow(3.dp).size(46.dp).background(Color.White.copy(alpha = 0.94f))
+                    .border(1.5.dp, C.Red).tap({ vm.askSos() }, "SOS"),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Icon24(Ic.Warning, C.RedText, 16.dp)
-                Txt("SOS", 14f, 800, C.RedText)
+                Icon24(Ic.Warning, C.RedText, 15.dp)
+                Txt("SOS", 11.5f, 800, C.RedText)
             }
         }
 

@@ -31,13 +31,13 @@ struct HomeScreen: View {
                         Circle().fill(C.green.opacity(0.16)).frame(width: 108, height: 108).allowsHitTesting(false)
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20))
-                    // SOS sits on the map, top right, as a plain button: a red-edged pill with the warning sign, so it reads as something to press; it still asks before sending
+                    // SOS sits on the map, top right, as a plain button: a small red-edged square with the warning sign, so it reads as something to press; it still asks before sending
                     .overlay(alignment: .topTrailing) {
                         Button { vm.askSos() } label: {
-                            HStack(spacing: 6) { Icon24(Ic.warning, C.redText, 16); Txt("SOS", 14, 800, color: C.redText) }
-                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                .background(Color.white.opacity(0.94), in: Capsule()).overlay(Capsule().stroke(C.red, lineWidth: 1.5))
-                                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                            VStack(spacing: 2) { Icon24(Ic.warning, C.redText, 15); Txt("SOS", 11.5, 800, color: C.redText) }
+                                .frame(width: 46, height: 46)
+                                .background(Color.white.opacity(0.94)).overlay(Rectangle().stroke(C.red, lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
                         }.buttonStyle(.plain).padding(10).accessibilityLabel("SOS")
                     }
                     .padding(.horizontal, 20)

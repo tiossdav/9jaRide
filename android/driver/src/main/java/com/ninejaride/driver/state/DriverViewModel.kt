@@ -1677,6 +1677,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             paymentConfirmed = fare.paymentStatus == "PAID"
             phase = Phase.Collect
             loadAccount() // today's earnings, the trip list and the wallet now include this trip
+            destinationMode = destinationMode.copy(active = null); loadDestinationMode() // a finished trip ends Preferred Route: another use is needed for the next one
         }
     }
 

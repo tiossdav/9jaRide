@@ -341,8 +341,10 @@ export class RidesController {
   }
 
   @Roles('driver') @Post('driver/rides/:id/complete') @HttpCode(200)
-  complete(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CompleteDto) {
-    return this.rides.complete(me.id, id, dto);
+  async complete(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CompleteDto) {
+    const done = await this.rides.complete(me.id, id, dto);
+    await this.destinationMode.stop(me.id); // a finished trip ends Destination Mode: another use is needed for the next one
+    return done;
   }
 }
 
