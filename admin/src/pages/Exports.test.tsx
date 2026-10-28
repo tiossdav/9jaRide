@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,21 @@ describe('exporting the lists', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Suspended' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
     await waitFor(() => expect(api.download).toHaveBeenLastCalledWith('/admin/console/drivers.csv?status=suspended', 'drivers.csv'));
+  });
+
+  it('has a filter for each stage of a driver, and the export follows whichever is on', async () => {
+    api.get.mockResolvedValue(drivers);
+    const { container } = render(<MemoryRouter><Drivers /></MemoryRouter>);
+    await screen.findByText('Tunde Bello');
+    const filters = within(container.querySelector('.seg') as HTMLElement);
+    for (const name of ['Onboarding', 'Waiting for review', 'Approved', 'Active', 'Suspended']) expect(filters.getByRole('button', { name })).toBeInTheDocument();
+    await userEvent.click(filters.getByRole('button', { name: 'Waiting for review' }));
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(expect.stringContaining('status=submitted')));
+    await userEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(api.download).toHaveBeenLastCalledWith('/admin/console/drivers.csv?status=submitted', 'drivers.csv'));
+    await userEvent.click(filters.getByRole('button', { name: 'Onboarding' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(api.download).toHaveBeenLastCalledWith('/admin/console/drivers.csv?status=onboarding', 'drivers.csv'));
   });
 
   it('shows a long email cut to fit, with the whole address on hover, and keeps the "not verified" note', async () => {

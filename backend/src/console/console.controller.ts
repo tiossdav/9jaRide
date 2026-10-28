@@ -19,7 +19,7 @@ class TripsQuery {
 
 class PeopleQuery {
   @IsOptional() @IsString() @MaxLength(60) search?: string;
-  @IsOptional() @IsIn(['active', 'suspended']) status?: string;
+  @IsOptional() @IsIn(['active', 'suspended', 'onboarding', 'submitted', 'approved']) status?: string; // the last three are driver stages
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }

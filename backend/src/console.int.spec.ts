@@ -278,4 +278,32 @@ suite('admin console endpoints', () => {
     const n = (await h.pool.query(`SELECT count(*)::int AS n FROM staff_audit_log WHERE staff_id = $1 AND (path LIKE '/admin/console/drivers.csv%' OR path LIKE '/admin/console/customers.csv%')`, [support.id])).rows[0].n;
     expect(n).toBeGreaterThanOrEqual(2);
   });
+
+  it('separates drivers by stage: filling in, waiting for review, approved but never online, and active once they have gone online', async () => {
+    const support = await h.staff('support');
+    const tag = `Stage${Date.now().toString(36)}`;
+    const mk = async (label: string) => h.login('driver', `${tag} ${label}`);
+    const apply = (id: string, status: 'SUBMITTED' | 'APPROVED') => h.pool.query(
+      `INSERT INTO driver_applications (driver_id, status, vehicle_category, vehicle_make, vehicle_colour, vehicle_plate, email, nin, address, next_of_kin_name, next_of_kin_phone, next_of_kin_address,
+                                        contact_preference, reviewed_by, reviewed_at, approved_category, category_confirmed_by, category_confirmed_at)
+       VALUES ($1, $2, 'regular', 'Toyota', 'Black', $3, 'a@example.com', '12345678901', '1 Test Road', 'Kin', '+2348000000000', '2 Test Road', 'email',
+               $4, CASE WHEN $2 = 'APPROVED' THEN now() END, CASE WHEN $2 = 'APPROVED' THEN 'regular' END, $4, CASE WHEN $2 = 'APPROVED' THEN now() END)`,
+      [id, status, uniquePlate(), status === 'SUBMITTED' ? null : support.id]);
+    const filling = await mk('Filling');
+    const waiting = await mk('Waiting'); await apply(waiting.id, 'SUBMITTED');
+    const approved = await mk('Approved'); await apply(approved.id, 'APPROVED');
+    const active = await mk('Active'); await apply(active.id, 'APPROVED');
+    await h.http().post('/driver/online').set(h.auth(active.token)).expect(204); // the first time online is what makes a driver active
+    const names = async (status: string) => ((await h.http().get('/admin/console/drivers').query(status ? { search: tag, status } : { search: tag }).set(h.auth(support.token)).expect(200)).body.items as { name: string }[]).map((i) => i.name.replace(`${tag} `, '')).sort();
+    expect(await names('onboarding')).toEqual(['Filling']);
+    expect(await names('submitted')).toEqual(['Waiting']);
+    expect(await names('approved')).toEqual(['Approved']);
+    expect(await names('active')).toEqual(['Active']);
+    expect(await names('')).toEqual(['Active', 'Approved', 'Filling', 'Waiting']);
+    const csv = await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'submitted' }).set(h.auth(support.token)).expect(200); // the export follows the filter
+    const lines = csv.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(`${tag} Waiting`);
+    void filling;
+  });
 });
