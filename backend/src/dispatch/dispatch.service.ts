@@ -69,7 +69,7 @@ export class DispatchService {
     const status = (await this.redis.exists(keys.driverRide(ping.driverId))) ? 'on_trip' : 'available';
     await this.redis
       .multi()
-      .geoadd(keys.geo(ping.category), ping.lng, ping.lat, ping.driverId)
+      .geoadd(keys.geo(ping.category), ping.matchLng ?? ping.lng, ping.matchLat ?? ping.lat, ping.driverId)
       .hset(stateKey, {
         status,
         category: ping.category,
