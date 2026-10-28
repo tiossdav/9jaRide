@@ -246,6 +246,13 @@ Android only (the apps are native Android, not React Native; there is no iOS app
 - **Who can hear it:** super-admins only, in the portal under Trip Recordings. Every play and download is written to the audit log (Activity Logs).
 - **The notice wording is a draft** (recordings.policy.ts). Have it reviewed under the Nigeria Data Protection Act 2023 before going live.
 
+## The booking ring (driver apps)
+
+A new booking rings from ONE place so it never sounds like two rings laid over each other: Android's looping alarm-volume ring (the pop-up notification is on a channel with no sound, still high priority so it lights the screen and opens over the lock screen), and on iPhone the app's own loop (the notification has no sound). The ring stops when the driver answers, when the offer runs out, or by itself a couple of seconds after the offer's time even if a stop was missed. If the loop cannot be played, the notification carries the sound instead.
+
+- **Try it (Android):** lock the phone, book a ride to this driver from a rider: the screen lights, the Accept / Decline screen opens over the lock screen, and ONE ring sounds. Let it run out: the ring stops with it. Book two in a row: no ring is left behind from the first.
+- **Try it (iPhone):** the same with the app open, with another app in front, and with the phone locked.
+
 ## Destination Mode ("Preferred Route")
 
 Driver app, Profile > **Settings** > Destination Mode. The driver goes online, taps **Preferred Route**, searches for a place (say Lekki) and confirms. While it is on, they are offered only rides whose drop-off is within about 2 km of that place; the pickup is still matched near where they really are. The Home status card says "Preferred Route: Lekki".

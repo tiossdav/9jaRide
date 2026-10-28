@@ -170,8 +170,10 @@ class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenter
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        Self.announce(notification.request.content.userInfo)
-        return [.banner, .sound]
+        let info = notification.request.content.userInfo
+        Self.announce(info)
+        // A booking offer with the app open is rung by the app itself (a loop); the notification's own copy of the same ring would be laid over it.
+        return (info["type"] as? String) == "offer" ? [.banner] : [.banner, .sound]
     }
 
     /// A push that arrives while the app is open (or wakes it in the background).

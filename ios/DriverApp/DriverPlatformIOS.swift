@@ -109,26 +109,29 @@ final class DriverPlatformIOS: NSObject, DriverPlatform, CLLocationManagerDelega
     private var ringer: AVAudioPlayer?
     private var ringTimer: Timer?
 
-    /// With the app in front: the ring plays on a loop (it plays even with the ring switch on silent, like an alarm) and a notification is shown too. With the app
-    /// behind another, the notification's own sound rings, and the server's push is what wakes the phone.
+    /// The ring plays on a loop (it plays even with the ring switch on silent, like an alarm) and a notification without a sound is shown with it, so there is one ring.
     func startBookingAlert(rideId: String, riderName: String, pickup: String, seconds: Int) {
         stopBookingAlert()
-        let content = UNMutableNotificationContent()
-        content.title = "New ride request"
-        content.body = "\(riderName) · \(pickup.components(separatedBy: ",").first ?? pickup)"
-        content.sound = UNNotificationSound(named: UNNotificationSoundName("booking_ring.wav"))
-        content.interruptionLevel = .timeSensitive
-        content.userInfo = ["type": "offer", "rideId": rideId]
-        let req = UNNotificationRequest(identifier: "offer-\(rideId)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.5, repeats: false))
-        UNUserNotificationCenter.current().add(req)
-
+        // The ring comes from ONE place: the app's own loop (it keeps going with the app behind another or the phone locked, the app has the audio background mode).
+        // The notification then carries no sound, so the same ring is never laid over itself; it has one only when the loop could not be started.
+        var looping = false
         if let url = Bundle.main.url(forResource: "booking_ring", withExtension: "wav") {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
             try? AVAudioSession.sharedInstance().setActive(true)
             ringer = try? AVAudioPlayer(contentsOf: url)
             ringer?.numberOfLoops = -1
-            ringer?.play()
+            looping = ringer?.play() ?? false
+            if !looping { ringer = nil }
         }
+        let content = UNMutableNotificationContent()
+        content.title = "New ride request"
+        content.body = "\(riderName) · \(pickup.components(separatedBy: ",").first ?? pickup)"
+        content.sound = looping ? nil : UNNotificationSound(named: UNNotificationSoundName("booking_ring.wav"))
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = ["type": "offer", "rideId": rideId]
+        let req = UNNotificationRequest(identifier: "offer-\(rideId)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.5, repeats: false))
+        UNUserNotificationCenter.current().add(req)
+
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         ringTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         // never rings longer than the offer lasts
