@@ -97,25 +97,23 @@ struct ProfileScreen: View {
     var body: some View {
         let p = vm.profile
         ScreenPage {
-            ScrollView {
-                VStack(spacing: 4) {
-                    Avatar(String(p.name.prefix(1)), size: 72, fontSize: 28, photo: vm.photo).padding(.top, 28)
-                    Txt(p.name, 20, 800).padding(.top, 6)
-                    Txt((p.vehicle?.category).flatMap { $0.isEmpty ? nil : "\($0) driver" } ?? p.gender, 13, 500, color: C.muted)
-                    HStack(spacing: 10) {
-                        stat(p.ratingText, "Rating", star: true); stat(p.vehicle?.plate ?? "None", "Vehicle"); stat(p.active ? "Active" : "Inactive", "Status", color: p.active ? C.greenAccent : C.red)
-                    }.padding(.top, 12)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Txt("MY DETAILS", 12, 600, color: C.muted, spacing: 1)
-                        MenuRow(Ic.user, "Personal details", detail: "Photo, contact, identity and next of kin") { vm.push(.personalDetails) }
-                        MenuRow(Ic.car, "Vehicle", detail: "Everything about your vehicle") { vm.push(.vehicleDetails) }
-                        MenuRow(Ic.gift, "Bonus eligibility", detail: "Daily bonus targets") { vm.push(.bonus) }
-                        MenuRow(Ic.help, "Help & support", detail: "Contact our team") { vm.push(.help) }
-                        MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
-                        MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
-                    }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
-                }.padding(.horizontal, 20).padding(.bottom, 36)
-            }
+            CollapsingProfile(title: "Profile", name: p.name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, header: {
+                Avatar(String(p.name.prefix(1)), size: 72, fontSize: 28, photo: vm.photo)
+                Txt(p.name, 20, 800).padding(.top, 6)
+                Txt((p.vehicle?.category).flatMap { $0.isEmpty ? nil : "\($0) driver" } ?? p.gender, 13, 500, color: C.muted)
+            }, body: {
+                HStack(spacing: 10) {
+                    stat(p.ratingText, "Rating", star: true); stat(p.vehicle?.plate ?? "None", "Vehicle"); stat(p.active ? "Active" : "Inactive", "Status", color: p.active ? C.greenAccent : C.red)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Txt("MY DETAILS", 12, 600, color: C.muted, spacing: 1)
+                    MenuRow(Ic.user, "Personal details", detail: "Photo, contact, identity and next of kin") { vm.push(.personalDetails) }
+                    MenuRow(Ic.car, "Vehicle", detail: "Everything about your vehicle") { vm.push(.vehicleDetails) }
+                    MenuRow(Ic.gift, "Bonus eligibility", detail: "Daily bonus targets") { vm.push(.bonus) }
+                    MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
+                    MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
+                }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+            })
         }
     }
     private func stat(_ value: String, _ label: String, star: Bool = false, color: Color = C.ink) -> some View {

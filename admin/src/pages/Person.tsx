@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { openFile, post } from '../api';
+import { post } from '../api';
 import { AdjustModal } from '../adjust';
 import { AddVehicleModal } from './VehicleDetail';
-import { NinChip, ReasonModal, Toast, kv, useAction } from '../bits';
+import { DocumentViewer, NinChip, ReasonModal, Toast, kv } from '../bits';
 import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, initials, Loading, naira, Stat, statusChip, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
 
@@ -119,7 +119,7 @@ function DriverDetails({ applicationId, name }: { applicationId: string | null; 
 
 function DriverDetailsFor({ applicationId, name }: { applicationId: string; name: string }) {
   const { data: a, error } = useLoad<Application>(`/admin/driver-applications/${applicationId}`);
-  const act = useAction();
+  const [viewing, setViewing] = useState<{ path: string; title: string } | null>(null);
   if (!a) return <div className="card"><h3>Driver details</h3><div className="note" style={{ marginTop: 8 }}>{error ? 'The application could not be loaded.' : 'Loading...'}</div></div>;
   const p = a.personal;
   const selfie = a.documents.find((d) => d.kind === 'selfie');
@@ -127,7 +127,6 @@ function DriverDetailsFor({ applicationId, name }: { applicationId: string; name
     <div className="card">
       <div className="cardhead"><div><h3>Driver details</h3><div className="note">As given when {name} applied</div></div>
         <Link to={`/onboarding/${a.id}`} className="btn ghost" style={{ height: 30 }}>Full application</Link></div>
-      {act.error && <div className="banner error" role="alert">{act.error}</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 10px' }}>
         {selfie?.fileId ? <AuthImage fileId={selfie.fileId} alt={`${name} photo`} size={72} /> : <span className="chip red">Driver photo missing</span>}
         <div><span className={'chip' + (a.status === 'APPROVED' ? '' : a.status === 'REJECTED' ? ' red' : '')}>{title(a.status)}</span>
@@ -146,8 +145,9 @@ function DriverDetailsFor({ applicationId, name }: { applicationId: string; name
       <div style={{ marginTop: 8 }}>
         {a.documents.map((d) => kv(documentLabel(d.kind), <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {d.number ?? ''}{d.expiresOn ? <span className="note">expires {d.expiresOn.slice(0, 10)}</span> : null}{d.expired && <span className="chip red">Expired</span>}
-          {d.fileId && <button className="btn ghost" style={{ minHeight: 26, padding: '2px 10px' }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span>))}
+          {d.fileId && <button className="btn ghost" style={{ minHeight: 26, padding: '2px 10px' }} onClick={() => setViewing({ path: `/files/${d.fileId}`, title: documentLabel(d.kind) })}>View</button>}</span>))}
       </div>
+      {viewing && <DocumentViewer path={viewing.path} title={viewing.title} onClose={() => setViewing(null)} />}
     </div>
   );
 }

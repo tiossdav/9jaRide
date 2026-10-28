@@ -10,8 +10,17 @@ import RiderKit
     return ["REQUESTED", "SEARCHING_DRIVER", "DRIVER_ASSIGNED", "DRIVER_ARRIVED", "IN_TRANSIT"].contains(s)
 }
 
+/// The height of the ride card's content, so the card is exactly as tall as what is in it (and scrolls only when that is more than the screen allows).
+private struct CardContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct RideOverlay: View {
     @Bindable var vm: RiderViewModel
+    @State private var audioInfo = false
+    @State private var tripDetails = false
+    @State private var cardContentHeight: CGFloat = 0
 
     var body: some View {
         if let done = vm.tripDone { TripCompleteScreen(vm: vm, ride: done) }
@@ -34,14 +43,11 @@ struct RideOverlay: View {
             C.bg.ignoresSafeArea()
             // the map keeps clear of the card below so the pins and the car are never hidden behind it
             MapPanel(center: r.pickup, zoom: 15, markers: markers, lines: route.isEmpty ? [] : [MapLine(route)], fit: searching ? [] : (route.isEmpty ? [r.pickup, r.dropoff] + (vm.driverPoint.map { [$0] } ?? []) : route + [r.pickup, r.dropoff]),
-                     bottomInset: searching ? 300 : 420, interactive: false)
+                     bottomInset: searching ? 300 : 380, interactive: false)
                 .ignoresSafeArea()
             VStack {
                 HStack(alignment: .top) {
-                    if let notice = r.audioRecordingNotice {
-                        VStack(alignment: .leading, spacing: 2) { Txt("Trip audio is recorded for safety", 12.5, 800); Txt(notice, 11, 500, color: C.muted, maxLines: 4) }
-                            .padding(.horizontal, 12).padding(.vertical, 9).background(C.surface, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border))
-                    }
+                    if r.audioRecordingNotice != nil { audioChip }
                     Spacer(minLength: 8)
                     if ["IN_TRANSIT", "DRIVER_ASSIGNED", "DRIVER_ARRIVED"].contains(r.status) { sosButton }
                 }.padding(16)
@@ -56,8 +62,39 @@ struct RideOverlay: View {
                 }
             }.padding(12)
             if vm.sosOpen { sosOverlay }
+            if audioInfo, let notice = r.audioRecordingNotice { SheetOverlay(onDismiss: { audioInfo = false }) { audioInfoSheet(notice) } }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "rider") { vm.destination.dismiss() } } }
         }
+    }
+
+    // MARK: trip audio
+
+    /// The rider is told, in the open, that the trip's audio is recorded for safety: a small chip says so, and the words are behind its (i).
+    private var audioChip: some View {
+        Button { audioInfo = true } label: {
+            HStack(spacing: 8) {
+                Circle().fill(C.red).frame(width: 8, height: 8)
+                Txt("Trip recorded", 12, 700)
+                Icon24(Ic.info, C.muted, 18)
+            }
+            .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 8)
+            .background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border))
+        }.buttonStyle(.plain).accessibilityLabel("About trip recording")
+    }
+
+    /// What "Trip recorded" means, said once and briefly. The first paragraph is the server's notice, so its wording lives in one place.
+    private func audioInfoSheet(_ notice: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) { RoundIconTile(Ic.info, tint: C.greenAccent, bg: C.greenTint, size: 46); Txt("Trip recording", 17, 800); Spacer(minLength: 0) }
+            Txt(notice, 13.5, 500, color: C.muted)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(["Only authorised staff can listen, and every listen is logged", "Deleted automatically unless it is tied to a report"], id: \.self) { line in
+                    HStack(alignment: .top, spacing: 10) { Icon24(Ic.check, C.greenAccent, 18, stroke: 2.4); Txt(line, 13, 600) }
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+            Btn("Got it") { audioInfo = false }
+        }.padding(20).background(C.surface)
     }
 
     // MARK: SOS
@@ -96,30 +133,66 @@ struct RideOverlay: View {
                 Spacer()
                 if let e = r.estimate { Txt(fareRange(e.low, e.high), 13, 700) }
             }
-            RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off").padding(.top, 10)
+            RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Destination").padding(.top, 10)
             Btn("Cancel ride", kind: .outline) { vm.askCancel() }.padding(.top, 12)
         }
     }
 
     private func driverCard(_ r: RideView, _ title: String, _ subtitle: String, canCancel: Bool, progress: [(String, String)]?) -> some View {
         let d = r.driver
-        return CardBox {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Txt(title, 17, 800)
-                    Txt(subtitle, 13, 500, color: C.muted)
-                    if let progress {
-                        HStack(spacing: 12) { ForEach(progress.indices, id: \.self) { i in VStack(alignment: .leading, spacing: 0) { Txt(progress[i].1, 14.5, 800, color: C.greenAccent); Txt(progress[i].0, 11, 500, color: C.muted) }.frame(maxWidth: .infinity, alignment: .leading) } }
-                            .padding(.horizontal, 12).padding(.vertical, 10).background(C.greenTint, in: RoundedRectangle(cornerRadius: 12)).padding(.top, 10)
-                        liveBadge.padding(.top, 6)
-                    }
-                    HStack(spacing: 12) {
-                        Avatar(String((d?.name ?? "D").prefix(1)).uppercased(), size: 48, fontSize: 18)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Txt(d?.name ?? "Your driver", 15.5, 800)
-                            HStack(spacing: 4) { StarFilled(C.orangeIcon, 14); Txt(String(format: "%.1f", d?.rating ?? 5), 12.5, 600, color: C.muted) }
+        let inTransit = r.status == "IN_TRANSIT"
+        let place = r.dropoffAddress ?? "Destination"
+        let parts = place.components(separatedBy: ", ")
+        let left = vm.toDropM
+        let done = vm.tripTravelledM
+        let content = VStack(alignment: .leading, spacing: 0) {
+                    // what a rider wants at a glance sits on top; the route and the figures open under "Trip details"
+                    if inTransit {
+                        HStack(alignment: .lastTextBaseline, spacing: 0) {
+                            Txt(vm.tripEtaMin.map { "\($0) min" } ?? "In transit", 24, 800)
+                            if let left { Txt("  \u{00B7}  \(distanceText(left)) left", 13, 600, color: C.muted) }
+                            Spacer(minLength: 8)
+                            Chip("In transit")
                         }
-                        Spacer()
+                        if let left, done + left > 0 {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(C.greenTint)
+                                    Capsule().fill(C.green).frame(width: g.size.width * min(1, max(0.02, Double(done) / Double(done + left))))
+                                }
+                            }.frame(height: 6).padding(.top, 10)
+                        }
+                    } else {
+                        Txt(title, 17, 800)
+                        Txt(subtitle, 13, 500, color: C.muted)
+                    }
+                    // a car that has gone quiet is worth saying at once; when it is live the badge waits under "Trip details"
+                    if progress != nil && !vm.carLive { liveBadge.padding(.top, 6) }
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 2).fill(C.orange).frame(width: 10, height: 10)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Txt(parts.first ?? place, 14, 700, maxLines: 1)
+                            if parts.count > 1 { Txt(parts.dropFirst().joined(separator: ", "), 11.5, 500, color: C.muted, maxLines: 1) }
+                        }
+                        Spacer(minLength: 0)
+                        if r.canEditDestination {
+                            Button { vm.destination.picking = true } label: {
+                                HStack(spacing: 4) { Icon24(Ic.edit, C.greenAccent, 16); Txt("Edit", 12.5, 700, color: C.greenAccent) }.padding(.horizontal, 8).padding(.vertical, 6)
+                            }.buttonStyle(.plain).accessibilityLabel("Edit destination")
+                        }
+                    }.padding(.top, 12)
+                    DividerLine().padding(.top, 12)
+                    HStack(spacing: 12) {
+                        Avatar(String((d?.name ?? "D").prefix(1)).uppercased(), size: 44, fontSize: 16)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Txt(d?.name ?? "Your driver", 15, 800, maxLines: 1)
+                            HStack(spacing: 4) {
+                                StarFilled(C.orangeIcon, 13)
+                                Txt(String(format: "%.1f", d?.rating ?? 5) + "  \u{00B7}  " + ([d?.colour, d?.make].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ").nilIfEmpty ?? "Vehicle"), 12, 600, color: C.muted, maxLines: 1)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Txt(d?.plate ?? "", 13, 800, spacing: 1).padding(.horizontal, 10).padding(.vertical, 5).overlay(RoundedRectangle(cornerRadius: 8).stroke(C.ink, lineWidth: 1.5))
                     }.padding(.top, 12)
                     HStack(spacing: 10) {
                         if let phone = d?.phone, let url = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") {
@@ -127,21 +200,33 @@ struct RideOverlay: View {
                         }
                         commButton("Chat", Ic.chat, vm.chat.unread) { vm.chatOpen = true }
                     }.padding(.top, 10)
-                    if r.canEditDestination { EditDestinationButton(vm.destination).padding(.top, 8) }
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Txt([d?.colour, d?.make].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ").nilIfEmpty ?? "Vehicle", 14, 700)
-                            Txt(vm.categoryLabel(r.category), 12, 500, color: C.muted)
+                    Button { tripDetails.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Txt(tripDetails ? "Hide trip details" : "Trip details", 12.5, 700, color: C.muted)
+                            Icon24(tripDetails ? Ic.arrowUpIos : Ic.arrowDownIos, C.muted, 16, stroke: 2.6)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }.buttonStyle(.plain).padding(.top, 8).accessibilityLabel(tripDetails ? "Hide trip details" : "Show trip details")
+                    if tripDetails {
+                        RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Destination").padding(.top, 6)
+                        if let progress {
+                            HStack(spacing: 12) { ForEach(progress.indices, id: \.self) { i in VStack(alignment: .leading, spacing: 0) { Txt(progress[i].1, 14.5, 800, color: C.greenAccent); Txt(progress[i].0, 11, 500, color: C.muted) }.frame(maxWidth: .infinity, alignment: .leading) } }
+                                .padding(.horizontal, 12).padding(.vertical, 10).background(C.greenTint, in: RoundedRectangle(cornerRadius: 12)).padding(.top, 10)
+                            if vm.carLive { liveBadge.padding(.top, 6) }
                         }
-                        Spacer()
-                        Txt(d?.plate ?? "", 14, 800, spacing: 1).padding(.horizontal, 10).padding(.vertical, 5).overlay(RoundedRectangle(cornerRadius: 8).stroke(C.ink, lineWidth: 1.5))
-                    }.padding(14).background(C.raised, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 12)
-                    RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off").padding(.top, 10)
+                        Txt(vm.categoryLabel(r.category), 12, 500, color: C.muted).padding(.top, 10)
+                    }
                     if canCancel { Btn("Cancel ride", kind: .outline) { vm.askCancel() }.padding(.top, 12) }
-                }
-            }
-            .frame(maxHeight: 400)
         }
+        // as tall as the content when it fits, and a scroll only when it does not
+        return CardBox {
+            ScrollView {
+                content.background(GeometryReader { g in Color.clear.preference(key: CardContentHeightKey.self, value: g.size.height) })
+            }
+            .onPreferenceChange(CardContentHeightKey.self) { cardContentHeight = $0 }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: cardContentHeight > 0 ? min(cardContentHeight, 470) : 470)
+        }
+        .animation(.easeInOut(duration: 0.2), value: tripDetails)
     }
 
     private func commButton(_ label: String, _ icon: [String], _ badge: Int, _ action: @escaping () -> Void) -> some View {

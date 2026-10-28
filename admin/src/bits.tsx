@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError } from './api';
+import { ApiError, fetchFile } from './api';
 import { Modal, formatPlate, plateInput, useAnyLoading } from './ui';
 
 /** Page n of m with Previous and Next, and the "Showing 1 to 20 of 62 results" line from the design. */
@@ -51,6 +51,39 @@ export function useAction() {
     try { await fn(); after?.(); } catch (e) { setError((e as ApiError).message ?? 'Something went wrong.'); } finally { setBusy(false); }
   }
   return { busy, error, run, clear: () => setError(null) };
+}
+
+/** A private document (a photo or a PDF) shown in a centred pop-up on the page itself, instead of in another tab. */
+export function DocumentViewer({ path, title, onClose }: { path: string; title: string; onClose: () => void }) {
+  const [file, setFile] = useState<{ url: string; type: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true; let made: string | null = null;
+    fetchFile(path).then((f) => { made = f.url; if (live) setFile(f); else URL.revokeObjectURL(f.url); }).catch((e) => live && setError((e as ApiError).message ?? 'The file could not be opened.'));
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [path]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const isImage = file?.type.startsWith('image/');
+  const isPdf = file?.type === 'application/pdf';
+  return (
+    <Modal onClose={onClose} wide>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <h3 style={{ margin: 0, flex: 1 }}>{title}</h3>
+        <button className="btn" onClick={onClose} aria-label="Close">Close</button>
+      </div>
+      <div className="docview" aria-busy={!file && !error}>
+        {error ? <div className="note" role="alert">{error}</div>
+          : !file ? <div className="note">Loading…</div>
+          : isImage ? <img src={file.url} alt={title} />
+          : isPdf ? <iframe src={file.url} title={title} />
+          : <div className="note">This file cannot be shown here. <a href={file.url} download>Download it</a>.</div>}
+      </div>
+    </Modal>
+  );
 }
 
 /** Asks for a written reason (the backend requires 3 to 500 characters for anything that changes an account or money). */

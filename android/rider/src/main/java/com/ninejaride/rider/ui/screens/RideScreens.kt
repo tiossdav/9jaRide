@@ -3,6 +3,7 @@ package com.ninejaride.rider.ui.screens
 import com.ninejaride.core.ui.components.softScroll
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +84,7 @@ fun RideOverlay(vm: RiderViewModel) {
         com.ninejaride.core.ui.components.DestinationPicker(vm.destination, r.dropoff, r.dropoffAddress ?: "your destination", vm.location.point ?: vm.driverPoint) { vm.destination.picking = false }
         return
     }
+    var audioInfo by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         val markers = buildList {
             add(MapMarker(r.pickup, MarkerKind.Pickup))
@@ -85,21 +94,18 @@ fun RideOverlay(vm: RiderViewModel) {
         val searching = r.status == "REQUESTED" || r.status == "SEARCHING_DRIVER"
         MapPanel(
             // the map keeps clear of the card below so the pins and the car are never hidden behind it
-            Modifier.fillMaxSize().padding(bottom = if (searching) 300.dp else 420.dp), markers = markers,
+            Modifier.fillMaxSize().padding(bottom = if (searching) 300.dp else 380.dp), markers = markers,
             route = when (r.status) { "IN_TRANSIT" -> vm.tripRoute; "DRIVER_ASSIGNED" -> vm.pickupRoute; else -> emptyList() },
             fit = !searching, center = r.pickup, zoom = 15.0, interactive = false, fitBorderDp = 60,
         )
         if (r.status == "IN_TRANSIT" || r.status == "DRIVER_ASSIGNED" || r.status == "DRIVER_ARRIVED") {
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)) { SosButton(vm) }
         }
-        // The rider is told, in the open, that the trip's audio is recorded for safety (only shown when the server has recording switched on).
+        // The rider is told, in the open, that the trip's audio is recorded for safety (only shown when the server has recording switched on):
+        // a small chip says so, and the words are behind its (i).
         r.audioRecordingNotice?.let { notice ->
-            Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 16.dp, end = 96.dp)) {
-                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Txt("Trip audio is recorded for safety", 12.5f, 800)
-                    Txt(notice, 11f, 500, C.Muted, maxLines = 4)
-                }
-            }
+            Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 16.dp)) { AudioChip { audioInfo = true } }
+            if (audioInfo) AudioInfoSheet(notice) { audioInfo = false }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp).navigationBarsPadding()) {
             when (r.status) {
@@ -116,6 +122,39 @@ fun RideOverlay(vm: RiderViewModel) {
         Dialog.CancelRide -> CancelSheet(vm)
         Dialog.Notice -> com.ninejaride.rider.ui.screens.NoticeSheet(vm)
         else -> {}
+    }
+}
+
+@Composable
+private fun AudioChip(onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(999.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(999.dp)).tap(onClick, "About trip recording").padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(C.Red))
+        Txt("Trip recorded", 12f, 700)
+        Icon24(Ic.Info, C.Muted, 18.dp)
+    }
+}
+
+/** What "Trip recorded" means, said once and briefly. The first paragraph is the server's notice, so its wording lives in one place. */
+@Composable
+private fun AudioInfoSheet(notice: String, onClose: () -> Unit) {
+    SheetOverlay(onDismiss = onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Info, C.GreenAccent, 24.dp) }
+            Txt("Trip recording", 17f, 800, modifier = Modifier.weight(1f))
+        }
+        Txt(notice, 13.5f, 500, C.Muted)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Raised).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("Only authorised staff can listen, and every listen is logged", "Deleted automatically unless it is tied to a report").forEach { line ->
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon24(Ic.Check, C.GreenAccent, 18.dp, 2.4f)
+                    Txt(line, 13f, 600, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Btn("Got it", onClose, Modifier.fillMaxWidth())
     }
 }
 
@@ -168,48 +207,90 @@ private fun SearchingCard(vm: RiderViewModel, r: RideView) {
 private fun DriverCard(vm: RiderViewModel, r: RideView, title: String, subtitle: String, canCancel: Boolean, progress: List<Pair<String, String>>? = null) {
     val d = r.driver
     val ctx = LocalContext.current
-    Card {
-        Txt(title, 17f, 800)
-        Txt(subtitle, 13f, 500, C.Muted)
-        if (progress != null) {
-            Gap(10.dp)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.GreenTint).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                progress.forEach { (label, value) -> Column(Modifier.weight(1f)) { Txt(value, 14.5f, 800, C.GreenAccent); Txt(label, 11f, 500, C.Muted) } }
+    val inTransit = r.status == "IN_TRANSIT"
+    // what a rider wants at a glance sits on top; the route and the figures open under "Trip details"
+    var open by remember { mutableStateOf(false) }
+    Card(Modifier.animateContentSize()) {
+        Column(Modifier.heightIn(max = 470.dp).softScroll()) {
+            if (inTransit) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Txt(vm.tripEtaMin?.let { "$it min" } ?: "In transit", 24f, 800)
+                    vm.toDropM?.let { Txt("  \u00B7  ${com.ninejaride.core.format.distanceText(it)} left", 13f, 600, C.Muted, Modifier.padding(bottom = 3.dp)) }
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.GreenTint).padding(horizontal = 11.dp, vertical = 5.dp)) { Txt("In transit", 12f, 700, C.GreenAccent) }
+                }
+                val left = vm.toDropM
+                val done = vm.tripTravelledM
+                if (left != null && done + left > 0) {
+                    Gap(10.dp)
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(C.GreenTint)) {
+                        Box(Modifier.fillMaxWidth((done.toFloat() / (done + left)).coerceIn(0.02f, 1f)).height(6.dp).background(C.Green))
+                    }
+                }
+            } else {
+                Txt(title, 17f, 800)
+                Txt(subtitle, 13f, 500, C.Muted)
             }
-            Gap(6.dp)
-            LiveBadge(vm)
-        }
-        Gap(12.dp)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar((d?.name ?: "D").take(1).uppercase(), 48.dp, 18f)
-            Column(Modifier.weight(1f)) {
-                Txt(d?.name ?: "Your driver", 15.5f, 800)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    StarFilled(C.OrangeIcon, 14.dp)
-                    Txt("%.1f".format(d?.rating ?: 5.0), 12.5f, 600, C.Muted)
+            // a car that has gone quiet is worth saying at once; when it is live the badge waits under "Trip details"
+            if (progress != null && !vm.carLive) { Gap(6.dp); LiveBadge(vm) }
+            Gap(12.dp)
+            val place = r.dropoffAddress ?: "Drop-off"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(C.Orange))
+                Column(Modifier.weight(1f)) {
+                    Txt(place.substringBefore(", "), 14f, 700, maxLines = 1)
+                    place.substringAfter(", ", "").takeIf { it.isNotBlank() }?.let { Txt(it, 11.5f, 500, C.Muted, maxLines = 1) }
+                }
+                if (r.canEditDestination) {
+                    Row(Modifier.clip(RoundedCornerShape(10.dp)).tap({ vm.destination.picking = true }, "Edit destination").padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon24(Ic.Edit, C.GreenAccent, 16.dp)
+                        Txt("Edit", 12.5f, 700, C.GreenAccent)
+                    }
                 }
             }
-        }
-        // Talking to the driver: the phone's own dialler (the number is never shown), and the trip chat.
-        Gap(10.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            d?.phone?.let { phone ->
-                CommButton("Call", Ic.Phone, 0, Modifier.weight(1f)) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+            Gap(12.dp)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.Border))
+            Gap(12.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar((d?.name ?: "D").take(1).uppercase(), 44.dp, 16f)
+                Column(Modifier.weight(1f)) {
+                    Txt(d?.name ?: "Your driver", 15f, 800, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        StarFilled(C.OrangeIcon, 13.dp)
+                        Txt("%.1f".format(d?.rating ?: 5.0) + "  \u00B7  " + listOfNotNull(d?.colour?.ifBlank { null }, d?.make?.ifBlank { null }).joinToString(" ").ifEmpty { "Vehicle" }, 12f, 600, C.Muted, maxLines = 1)
+                    }
+                }
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.5.dp, C.Ink, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(d?.plate ?: "", 13f, 800, letterSpacing = 1f) }
             }
-            CommButton("Chat", Ic.Chat, vm.chat.unread, Modifier.weight(1f)) { vm.chatOpen = true }
-        }
-        if (r.canEditDestination) { Gap(8.dp); com.ninejaride.core.ui.components.EditDestinationButton(vm.destination, Modifier.fillMaxWidth()) }
-        Gap(12.dp)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Raised).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Txt(listOfNotNull(d?.colour?.ifBlank { null }, d?.make?.ifBlank { null }).joinToString(" ").ifEmpty { "Vehicle" }, 14f, 700)
+            // Talking to the driver: the phone's own dialler (the number is never shown), and the trip chat.
+            Gap(10.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                d?.phone?.let { phone ->
+                    CommButton("Call", Ic.Phone, 0, Modifier.weight(1f)) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                }
+                CommButton("Chat", Ic.Chat, vm.chat.unread, Modifier.weight(1f)) { vm.chatOpen = true }
+            }
+            Gap(8.dp)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).tap({ open = !open }, if (open) "Hide trip details" else "Show trip details").padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Txt(if (open) "Hide trip details" else "Trip details", 12.5f, 700, C.Muted)
+                Gap(4.dp)
+                Icon24(if (open) Ic.ArrowUpIos else Ic.ArrowDownIos, C.Muted, 16.dp, 2.6f)
+            }
+            if (open) {
+                Gap(6.dp)
+                com.ninejaride.core.ui.components.RouteBlock(r.pickupAddress ?: "Pickup", r.dropoffAddress ?: "Drop-off")
+                if (progress != null) {
+                    Gap(10.dp)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.GreenTint).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        progress.forEach { (label, value) -> Column(Modifier.weight(1f)) { Txt(value, 14.5f, 800, C.GreenAccent); Txt(label, 11f, 500, C.Muted) } }
+                    }
+                    if (vm.carLive) { Gap(6.dp); LiveBadge(vm) }
+                }
+                Gap(10.dp)
                 Txt(categoryLabel(r.category), 12f, 500, C.Muted)
             }
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.5.dp, C.Ink, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(d?.plate ?: "", 14f, 800, letterSpacing = 1f) }
+            if (canCancel) { Gap(12.dp); Btn("Cancel ride", vm::askCancel, Modifier.fillMaxWidth(), kind = BtnKind.Outline) }
         }
-        Gap(10.dp)
-        com.ninejaride.core.ui.components.RouteBlock(r.pickupAddress ?: "Pickup", r.dropoffAddress ?: "Drop-off")
-        if (canCancel) { Gap(12.dp); Btn("Cancel ride", vm::askCancel, Modifier.fillMaxWidth(), kind = BtnKind.Outline) }
     }
 }
 

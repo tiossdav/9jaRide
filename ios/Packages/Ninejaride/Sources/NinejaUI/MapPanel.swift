@@ -182,7 +182,7 @@ public struct MapPanel: UIViewRepresentable {
             let r = ImageRenderer(content: content.environment(\.colorScheme, .light))
             r.scale = UIScreen.main.scale
             view.image = r.uiImage
-            view.accessibilityLabel = ["pickup": "Pick-up", "dropoff": "Drop-off", "car": "Your driver", "me": "You"]["\(a.kind)"]
+            view.accessibilityLabel = ["pickup": "Pickup", "dropoff": "Destination", "car": "Your driver", "me": "You"]["\(a.kind)"]
             return view
         }
 

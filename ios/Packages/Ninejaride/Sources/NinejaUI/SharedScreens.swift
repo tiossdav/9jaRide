@@ -92,7 +92,7 @@ public struct DestinationPicker: View {
     public var body: some View {
         ScreenPage {
             VStack(alignment: .leading, spacing: 12) {
-                ScreenHeader("Change drop-off", onBack: onClose)
+                ScreenHeader("Edit destination", onBack: onClose)
                 VStack(alignment: .leading, spacing: 12) {
                     if let current { Txt("Now going to: \(current)", 13, 500, color: C.muted) }
                     InputField(text: $query, placeholder: "Where to instead?")
@@ -131,7 +131,7 @@ public struct DestinationPicker: View {
     }
 }
 
-/// "The drop-off changed" notice shown to both sides, with the new fare effect.
+/// "The destination changed" notice shown to both sides, with the new fare effect.
 public struct DestinationNotice: View {
     let change: DestinationChange
     let audience: String // "rider" or "driver"
@@ -139,8 +139,8 @@ public struct DestinationNotice: View {
     public init(change: DestinationChange, audience: String, onClose: @escaping () -> Void) { self.change = change; self.audience = audience; self.onClose = onClose }
     public var body: some View {
         VStack(spacing: 12) {
-            Txt("Drop-off changed", 19, 800, align: .center)
-            Txt(change.newAddress ?? "A new drop-off", 14.5, 700, align: .center)
+            Txt("Destination changed", 19, 800, align: .center)
+            Txt(change.newAddress ?? "A new destination", 14.5, 700, align: .center)
             Txt("\(distanceText(change.remainingDistanceM)) · about \(max(1, change.remainingDurationS / 60)) min left\(change.estimated ? " (estimate)" : "")", 13, 500, color: C.muted, align: .center)
             if audience == "rider" && change.deltaExpectedKobo != 0 {
                 Txt(change.deltaExpectedKobo > 0 ? "The expected fare goes up by \(naira(change.deltaExpectedKobo))." : "The expected fare goes down by \(naira(-change.deltaExpectedKobo)).", 13, 600, color: C.muted, align: .center)
@@ -160,13 +160,13 @@ public struct ChatBadge: View {
     }
 }
 
-/// "Change drop-off" button; opens the picker held by the controller.
+/// "Edit destination" button; opens the picker held by the controller.
 public struct EditDestinationButton: View {
     let controller: DestinationController
     public init(_ controller: DestinationController) { self.controller = controller }
     public var body: some View {
         Button { controller.picking = true } label: {
-            HStack(spacing: 8) { Icon24(Ic.edit, C.greenAccent, 18); Txt("Change drop-off", 14, 700, color: C.greenAccent) }
+            HStack(spacing: 8) { Icon24(Ic.edit, C.greenAccent, 18); Txt("Edit destination", 14, 700, color: C.greenAccent) }
                 .frame(maxWidth: .infinity).padding(.vertical, 11).background(C.greenTint, in: RoundedRectangle(cornerRadius: 14))
         }.buttonStyle(.plain)
     }

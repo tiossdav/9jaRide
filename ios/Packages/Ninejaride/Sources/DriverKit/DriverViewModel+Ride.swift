@@ -112,7 +112,7 @@ extension DriverViewModel {
     func showRealOffer(_ o: ServerOffer) {
         realRideId = o.rideId
         offer = RideOffer(code: o.code, category: o.category, payment: o.paymentMethod == "wallet" ? "Wallet" : "Cash", pickupKm: o.pickupKm ?? 0, pickupMin: kmToMinutes(o.pickupKm), fare: o.expectedKobo ?? 0,
-                          pickup: o.pickupAddress ?? "Pickup point", dropoff: o.dropoffAddress ?? "Drop-off point", rider: Rider(name: o.riderName), rideId: o.rideId)
+                          pickup: o.pickupAddress ?? "Pickup point", dropoff: o.dropoffAddress ?? "Destination", rider: Rider(name: o.riderName), rideId: o.rideId)
         pickupPoint = o.pickup; dropoffPoint = o.dropoff
         carPoint = devicePoint
         offerSeconds = o.secondsLeft
@@ -138,7 +138,7 @@ extension DriverViewModel {
     func restoreRide(_ r: ServerRide) {
         realRideId = r.rideId
         offer = RideOffer(code: r.code, category: r.category, payment: r.paymentMethod == "wallet" ? "Wallet" : "Cash", pickupKm: 0, pickupMin: 0, fare: r.expectedKobo ?? 0,
-                          pickup: r.pickupAddress ?? "Pickup point", dropoff: r.dropoffAddress ?? "Drop-off point", rider: Rider(name: r.riderName), rideId: r.rideId)
+                          pickup: r.pickupAddress ?? "Pickup point", dropoff: r.dropoffAddress ?? "Destination", rider: Rider(name: r.riderName), rideId: r.rideId)
         pickupPoint = r.pickup; dropoffPoint = r.dropoff
         Task { [weak self] in
             guard let self else { return }

@@ -157,7 +157,7 @@ extension RiderViewModel {
         }
     }
 
-    /// The drop-off changed (by this rider, or seen from the server): redraw the route and the fare at once.
+    /// The destination changed (by this rider, or seen from the server): redraw the route and the fare at once.
     func destinationChanged() {
         etaAt = .distantPast
         refreshRideNow()
@@ -232,7 +232,7 @@ extension RiderViewModel {
     public func retryAfterNoDriver() {
         dialog = nil
         let a = ride.map { Place(address: $0.pickupAddress ?? "Pickup", point: $0.pickup) }
-        let b = ride.map { Place(address: $0.dropoffAddress ?? "Drop-off", point: $0.dropoff) }
+        let b = ride.map { Place(address: $0.dropoffAddress ?? "Destination", point: $0.dropoff) }
         endRide()
         if let a, let b { pickup = a; dropoff = b; pickupText = a.address; dropoffText = b.address; push(.whereTo); goToRideSelection() }
     }

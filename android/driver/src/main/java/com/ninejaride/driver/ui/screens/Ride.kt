@@ -23,6 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +44,9 @@ import com.ninejaride.core.format.clock
 import com.ninejaride.core.format.naira
 import com.ninejaride.core.format.nairaMinus
 import com.ninejaride.core.format.nairaSigned
+import com.ninejaride.core.ui.components.Avatar
 import com.ninejaride.core.ui.components.Btn
+import com.ninejaride.core.ui.components.SheetOverlay
 import com.ninejaride.core.ui.components.BtnKind
 import com.ninejaride.core.ui.components.FeedbackThanks
 import com.ninejaride.core.ui.components.CarDot
@@ -87,7 +93,7 @@ private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, o
             val note = com.ninejaride.driver.recording.RecordingStatus.note
             if (com.ninejaride.driver.recording.RecordingStatus.active) {
                 Row(Modifier.clip(RoundedCornerShape(999.dp)).background(C.RedCard).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(C.RedText)); Txt("Recording trip audio", 12.5f, 700, C.RedText)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(C.RedText)); Txt("Trip is being recorded", 12.5f, 700, C.RedText)
                 }
             } else if (note != null) Txt(note, 12f, 500, C.Muted, modifier = Modifier.weight(1f), maxLines = 2)
             Box(Modifier.weight(1f))
@@ -238,22 +244,21 @@ fun WaitingScreen(vm: DriverViewModel) {
             ) {
                 Icon24(Ic.Pin, C.Orange, 20.dp)
                 Column(Modifier.weight(1f)) {
-                    Txt("Drop-off", 11f, 600, C.Muted)
+                    Txt("Destination", 11f, 600, C.Muted)
                     Txt(o.dropoff, 13.5f, 700, maxLines = 2)
                 }
             }
+            RiderRow(vm, o.rider.name, "Waiting ${clock(vm.waitingSeconds)} · charged after the free window")
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg)
+                    .tap({ vm.confirm("Rider did not show up?", "The trip ends and you go back to waiting for rides.", "Yes, no-show", true, vm::noShow) }, "Rider not here? No-show")
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon24(Ic.Clock, C.OrangeIcon, 30.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Txt(clock(vm.waitingSeconds), 26f, 800)
-                    Txt("Waiting time. Charged only after the free window.", 12.5f, 500, C.Muted)
-                }
+                Icon24(Ic.Clock, C.Muted, 18.dp)
+                Txt("Rider not here? No-show", 13.5f, 700, modifier = Modifier.weight(1f))
+                Icon24(Ic.Chevron, C.Faint, 18.dp)
             }
-            ContactRow(vm, noShow = true)
             Btn("Start trip", { vm.confirm("Start the trip?", "Only start once the rider is in the car.", "Yes, start trip", false, vm::startTrip) }, Modifier.fillMaxWidth())
         }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
@@ -265,6 +270,7 @@ fun WaitingScreen(vm: DriverViewModel) {
 fun InTripScreen(vm: DriverViewModel) {
     val o = vm.offer
     val ctx = LocalContext.current
+    var stopSheet by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
             Modifier.fillMaxWidth().fillMaxHeight(0.56f),
@@ -273,32 +279,81 @@ fun InTripScreen(vm: DriverViewModel) {
         )
         TopOverlay(vm, { if (vm.demo) DirectionBanner("Continue on Iwo Road", "1.1 km") else NavBanner(vm, "Continue to ${o.dropoff.substringBefore(',')}") })
         BottomSheetCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Txt(if (vm.atDestination) "You have arrived" else "${vm.etaMin ?: maxOf(1, 9 - vm.tripSeconds / 60)} min", 24f, 800, if (vm.atDestination) C.GreenAccent else C.Ink)
-                    Txt(if (vm.atDestination) "Tap End trip when the rider is out" else "to ${o.dropoff.substringBefore(',')}", 13f, 500, C.Muted)
+            if (vm.atDestination) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt("You have arrived", 24f, 800, C.GreenAccent)
+                    Txt("Tap End trip when the rider is out of the car", 13.5f, 500, C.Muted)
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Txt("Travelled", 12f, 500, C.Muted)
-                    Txt("%.2f km".format(vm.tripKm), 16f, 700)
-                    vm.remainingM?.let { Txt("${com.ninejaride.core.format.distanceText(it)} left", 12f, 600, C.Muted) }
+            } else {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt("${vm.etaMin ?: maxOf(1, 9 - vm.tripSeconds / 60)} min", 26f, 800)
+                    vm.remainingM?.let { Txt("· ${com.ninejaride.core.format.distanceText(it)} left", 13.5f, 600, C.Muted, modifier = Modifier.padding(bottom = 3.dp)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(C.Orange))
+                    Txt(o.dropoff.substringBefore(','), 14f, 700, modifier = Modifier.weight(1f), maxLines = 1)
+                    Txt("%.1f km travelled".format(vm.tripKm), 12f, 500, C.Muted)
+                }
+                Divider()
+            }
+            RiderRow(vm, o.rider.name, "${o.payment} · ${naira(o.fare)} estimate")
+            if (!vm.atDestination) {
+                // the four reasons are only needed when the car has stopped, so they sit behind one row
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).tap({ stopSheet = true }, "Stopped? Tell us why").padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon24(Ic.Clock, C.Muted, 18.dp)
+                    Txt(vm.stopReason?.let { "Stopped: $it" } ?: "Stopped? Tell us why", 13.5f, 700, modifier = Modifier.weight(1f))
+                    Icon24(Ic.Chevron, C.Faint, 18.dp)
                 }
             }
-            ContactRow(vm, noShow = false)
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Txt("Stopped? Tell us why", 14f, 700)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    STOP_REASONS.take(3).forEach { r -> ReasonChip(r, vm.stopReason == r) { vm.stopReason = r } }
-                }
-                ReasonChip(STOP_REASONS[3], vm.stopReason == STOP_REASONS[3], danger = true) { vm.stopReason = STOP_REASONS[3] }
-                Txt("Your reason is saved with the trip. It helps protect you if a stop is questioned.", 12f, 500, C.Muted)
-            }
-            Btn("End trip", { vm.confirm("End the trip?", "Do this at the drop-off point. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
+            Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
         }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
+        if (stopSheet) StopReasonSheet(vm) { stopSheet = false }
+    }
+}
+
+/** Why the car stopped. Saved with the trip, so it can protect the driver if a stop is questioned. */
+@Composable
+private fun StopReasonSheet(vm: DriverViewModel, onClose: () -> Unit) {
+    SheetOverlay(onDismiss = onClose) {
+        Txt("Why did you stop?", 18f, 800)
+        Txt("Saved with the trip. It helps protect you if a stop is questioned.", 13f, 500, C.Muted)
+        STOP_REASONS.forEachIndexed { i, r ->
+            val danger = i == 3
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (danger) C.RedCard else C.Bg).tap({ vm.stopReason = r; onClose() }, r).padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Txt(r, 14.5f, 700, if (danger) C.RedText else C.Ink, modifier = Modifier.weight(1f))
+                if (vm.stopReason == r) Icon24(Ic.Check, C.GreenAccent, 18.dp, 2.4f)
+            }
+        }
+        Btn("Close", onClose, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+    }
+}
+
+/**
+ * The rider, with Call and Chat as round buttons beside the name. Call opens the phone's own dialler (the number is never shown); Chat shows a count
+ * when messages are waiting.
+ */
+@Composable
+private fun RiderRow(vm: DriverViewModel, name: String, detail: String) {
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Avatar(name.take(1), 44.dp, 16f)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Txt(name, 15f, 800)
+            Txt(detail, 12f, 500, C.Muted, maxLines = 2)
+        }
+        val phone = vm.riderPhone
+        if (phone != null || vm.demo) Box(Modifier.size(46.dp).clip(CircleShape).background(C.GreenTint).tap({ ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.orEmpty()}"))) }, "Call"), contentAlignment = Alignment.Center) { Icon24(Ic.Phone, C.GreenAccent, 22.dp) }
+        if (!vm.demo) Box {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(C.GreenTint).tap({ vm.chatOpen = true }, "Chat"), contentAlignment = Alignment.Center) { Icon24(Ic.Chat, C.GreenAccent, 22.dp) }
+            com.ninejaride.core.ui.components.ChatBadge(vm.chat.unread, Modifier.align(Alignment.TopEnd))
+        }
     }
 }
 
@@ -318,15 +373,6 @@ private fun ContactRow(vm: DriverViewModel, noShow: Boolean) {
         }
         if (noShow) Btn("No-show", { vm.confirm("Rider did not show up?", "The trip ends and you go back to waiting for rides.", "Yes, no-show", true, vm::noShow) }, Modifier.weight(1f), kind = BtnKind.Outline, height = 46.dp)
     }
-}
-
-@Composable
-private fun ReasonChip(text: String, selected: Boolean, danger: Boolean = false, onClick: () -> Unit) {
-    val bg = if (danger) C.RedCard else C.GreenTint
-    val fg = if (danger) C.RedText else C.Green
-    Box(
-        Modifier.clip(RoundedCornerShape(999.dp)).background(if (selected) fg else bg).tap(onClick, text).padding(horizontal = 11.dp, vertical = 5.dp),
-    ) { Txt(text, 12.5f, 600, if (selected) (if (danger) C.RedCard else Color.White) else fg) }
 }
 
 @Composable

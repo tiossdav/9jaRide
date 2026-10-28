@@ -15,7 +15,7 @@ export const DRIVER_RECORDING_POLICY = [
 ].join('\n\n');
 
 export const RIDER_RECORDING_NOTICE =
-  'For your safety, the audio of this trip is recorded from the time your driver confirms arrival at the pickup point until the trip ends. Recordings are private, encrypted, and only used by authorised 9jaRide Pro staff to investigate safety incidents.';
+  'This trip is recorded (audio only) from the time your driver confirms arrival until the trip ends, only to investigate safety incidents. Recordings are private and encrypted.';
 
 /** Recording is only on when the server has an encryption key; without one nothing is recorded and no notice is shown. */
 export const recordingsEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => parseKey(env.RECORDINGS_ENCRYPTION_KEY) !== null;
