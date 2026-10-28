@@ -14,7 +14,8 @@ struct HomeScreen: View {
             ScrollView {
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        Avatar(String(vm.profile.name.prefix(1)), photo: vm.photo)
+                        // the picture opens Profile, where the settings are
+                        Button { vm.selectTab(.account) } label: { Avatar(String(vm.profile.name.prefix(1)), photo: vm.photo) }.buttonStyle(.plain).accessibilityLabel("Open my profile and settings")
                         VStack(alignment: .leading, spacing: 0) {
                             Txt("Hello", 12, 500, color: C.muted)
                             Txt(vm.profile.name.split(separator: " ").first.map(String.init) ?? "", 17, 800)

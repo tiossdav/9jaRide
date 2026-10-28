@@ -8,7 +8,7 @@ struct SplashScreen: View {
         ZStack {
             Color(hex: 0x0B7A0A).ignoresSafeArea()
             // the 9 mark alone, white on the logo green
-            Image("brand_mark_white").resizable().scaledToFit().frame(width: 68, height: 102).accessibilityLabel("9jaRide Pro")
+            Image("brand_mark_white").resizable().scaledToFit().frame(width: 58, height: 87).accessibilityLabel("9jaRide Pro")
         }
         .lightStatusBar()
     }

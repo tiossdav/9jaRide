@@ -83,7 +83,8 @@ fun HomeScreen(vm: DriverViewModel) {
     val mapHeight = (maxHeight - 530.dp + 5.dp).coerceIn(101.dp, 175.dp)
 Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(vm.profile.name.take(1), photo = vm.photo)
+            // the picture opens Profile, where the settings are
+            Box(Modifier.clip(CircleShape).tap({ vm.selectTab(com.ninejaride.core.ui.components.Tab.Profile) }, "Open my profile and settings")) { Avatar(vm.profile.name.take(1), photo = vm.photo) }
             Column(Modifier.weight(1f)) {
                 Txt("Hello", 12f, 500, C.Muted)
                 Txt(vm.profile.name.substringBefore(' '), 17f, 800)

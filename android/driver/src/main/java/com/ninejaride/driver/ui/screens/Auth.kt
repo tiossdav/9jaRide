@@ -63,7 +63,7 @@ fun SplashScreen() {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B7A0A)), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(com.ninejaride.core.R.drawable.brand_mark_white), contentDescription = "9jaRide Pro",
-            Modifier.size(width = 68.dp, height = 102.dp),
+            Modifier.size(width = 58.dp, height = 87.dp),
         )
     }
 }
