@@ -111,10 +111,10 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                 drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
                 drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
             }
-            // SOS sits on the map, top right, as a plain button: a small red-edged square with the warning sign, so it reads as something to press; it still asks before sending
+            // SOS sits on the map, top right, as a plain button: a small square with a clear red border, no fill, and the warning sign, so it reads as something to press; it still asks before sending
             Column(
-                Modifier.align(Alignment.TopEnd).padding(10.dp).shadow(3.dp).size(46.dp).background(Color.White.copy(alpha = 0.94f))
-                    .border(1.5.dp, C.Red).tap({ vm.askSos() }, "SOS"),
+                Modifier.align(Alignment.TopEnd).padding(10.dp).size(46.dp).border(2.dp, C.Red) // no fill: the map shows through; the border is what says it is a button
+                    .tap({ vm.askSos() }, "SOS"),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon24(Ic.Warning, C.RedText, 15.dp)

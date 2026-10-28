@@ -258,7 +258,7 @@ Driver app, Home screen, under the Online card. The driver goes online, taps **P
 
 ## Home screen, profile and inbox (driver and rider apps)
 
-- Tapping the picture on Home opens the Account page (riders) or Profile (drivers). The driver Home has no "Last trip" card, and SOS is a small red-edged square "SOS" button with a warning sign on the top right of the map (it still asks before sending).
+- Tapping the picture on Home opens the Account page (riders) or Profile (drivers). The driver Home has no "Last trip" card, and SOS is a small square "SOS" button with a clear red border, no fill, and a warning sign on the top right of the map (it still asks before sending).
 - The profile header collapses to the name only as the page scrolls, over the scrolling the page really has: it does not collapse on a page that fits the screen.
 - Inbox messages show their first two lines; tap one to open the whole message ("Read more" / "Show less"), which also marks it read.
 
