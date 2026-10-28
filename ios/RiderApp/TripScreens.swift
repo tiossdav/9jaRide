@@ -63,7 +63,7 @@ struct TripRow: View {
         Button(action: action) {
             CardBox(padding: 14) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 1) { Txt(whenText(t.createdAt), 12.5, 600, color: C.muted); Txt(t.dropoffAddress ?? "Drop-off", 15, 800, maxLines: 1) }
+                    VStack(alignment: .leading, spacing: 1) { Txt(whenText(t.createdAt), 12.5, 600, color: C.muted); Txt(t.dropoffAddress ?? "Destination", 15, 800, maxLines: 1) }
                     Spacer()
                     Txt(t.fareKobo.map { naira($0) } ?? "", 15.5, 800)
                 }
@@ -87,7 +87,7 @@ struct ScheduleCard: View {
                 Txt(vm.categoryLabel(s.category), 12, 600, color: C.muted); Spacer()
                 Txt("\(upcoming.count) upcoming", 12, 600, color: C.muted)
             }
-            RouteBlock(from: s.pickupAddress ?? "Pickup", to: s.dropoffAddress ?? "Drop-off").padding(.top, 10)
+            RouteBlock(from: s.pickupAddress ?? "Pickup", to: s.dropoffAddress ?? "Destination").padding(.top, 10)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(upcoming.prefix(3).enumerated()), id: \.offset) { _, r in Txt(whenText(r.scheduledFor), 13.5, 700) }
                 if upcoming.count > 3 { Txt("+ \(upcoming.count - 3) more", 12.5, 500, color: C.muted) }
@@ -125,7 +125,7 @@ struct TripDetailsScreen: View {
                         VStack(spacing: 14) {
                             CardBox {
                                 HStack { Txt(whenText(r.createdAt), 13, 600, color: C.muted); Spacer(); StatusChip(status: r.status) }
-                                RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off").padding(.top, 10)
+                                RouteBlock(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Destination").padding(.top, 10)
                             }
                             CardBox {
                                 VStack(spacing: 10) {
@@ -169,11 +169,11 @@ struct ReceiptScreen: View {
             let lines = rc.lines.map { ReceiptView.Line($0.label.isEmpty ? $0.kind : $0.label, naira($0.amountKobo)) }
             let status = ["PAID": "Paid", "REFUNDED": "Refunded", "HELD": "Payment held"][r.paymentStatus] ?? (wallet ? "Unpaid" : "Pay your driver in cash")
             VStack(spacing: 0) {
-                ReceiptView(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Drop-off", whenText: whenText(r.statusChangedAt ?? r.createdAt),
+                ReceiptView(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Destination", whenText: whenText(r.statusChangedAt ?? r.createdAt),
                             lines: lines, payable: naira(rc.payableKobo), discount: rc.discountKobo > 0 ? "-" + naira(rc.discountKobo) : nil,
                             paidWith: "\(wallet ? "Wallet" : "Cash") · \(status)", onBack: { vm.pop() })
                 HStack(spacing: 10) {
-                    ShareLink(item: "9jaRide receipt \(r.shortCode)\n\(r.pickupAddress ?? "Pickup") to \(r.dropoffAddress ?? "Drop-off")\nTotal: \(naira(rc.payableKobo))\nPaid with: \(wallet ? "Wallet" : "Cash") · \(status)", subject: Text("9jaRide receipt \(r.shortCode)")) {
+                    ShareLink(item: "9jaRide receipt \(r.shortCode)\n\(r.pickupAddress ?? "Pickup") to \(r.dropoffAddress ?? "Destination")\nTotal: \(naira(rc.payableKobo))\nPaid with: \(wallet ? "Wallet" : "Cash") · \(status)", subject: Text("9jaRide receipt \(r.shortCode)")) {
                         Txt("Share receipt", 16, 700, align: .center).frame(maxWidth: .infinity).frame(height: 52).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border, lineWidth: 1.5))
                     }
                     Btn("Done") { vm.pop() }

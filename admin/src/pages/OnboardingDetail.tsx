@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { openFile, post } from '../api';
-import { ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
+import { post } from '../api';
+import { DocumentViewer, ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
 import type { LicenceCheck } from '../bits';
 import { VerifyButton } from './Verification';
 import type { VerificationState } from './Verification';
@@ -45,6 +45,7 @@ export default function OnboardingDetail() {
   const [approving, setApproving] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ path: string; title: string } | null>(null);
   const act = useAction();
   if (!a) return <Loading error={error} retry={reload} />;
   const open = a.status === 'SUBMITTED';
@@ -90,7 +91,7 @@ export default function OnboardingDetail() {
               <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'nowrap' }}>
                 {d.expiresOn && <span className="note">expires {d.expiresOn.slice(0, 10)}</span>}
                 {d.expired ? <span className="chip red" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>Expired</span> : <span className="chip" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>On file</span>}
-                {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px', flexShrink: 0 }} onClick={() => act.run(() => openFile(`/files/${d.fileId}`))}>View</button>}</span></span>))}
+                {d.fileId && <button className="btn ghost" style={{ height: 26, padding: '0 10px', flexShrink: 0 }} onClick={() => setViewing({ path: `/files/${d.fileId}`, title: documentLabel(d.kind) })}>View</button>}</span></span>))}
             {a.missingDocuments.map((m) => kv(title(m), <span className="chip red">Missing</span>))}</div>
           {open ? (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -112,6 +113,7 @@ export default function OnboardingDetail() {
       {planning && <PaymentPlanModal app={a} isAdmin={me?.role === 'admin'} onClose={() => setPlanning(false)} onDone={() => { setToast('Driver approved. The plan starts when the driver accepts it.'); reload(); }} />}
       {confirm.node}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
+      {viewing && <DocumentViewer path={viewing.path} title={viewing.title} onClose={() => setViewing(null)} />}
     </>
   );
 }

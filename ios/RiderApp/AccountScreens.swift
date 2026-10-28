@@ -13,30 +13,27 @@ struct AccountTab: View {
         let scheduled = vm.schedules.reduce(0) { $0 + $1.rides.filter { $0.status == "SCHEDULED" }.count }
         let privacy = AmountPrivacy.shared
         ScreenPage {
-            ScrollView {
-                VStack(spacing: 4) {
-                    Avatar(String(name.prefix(1)).uppercased(), size: 72, fontSize: 28, photo: vm.photo).padding(.top, 28)
-                    Txt(name, 20, 800).padding(.top, 6)
-                    Txt(vm.profile?.phone ?? "", 13, 500, color: C.muted)
-                    HStack(spacing: 10) {
-                        stat(String(vm.tripCount), "Trips")
-                        stat(vm.wallet.map { privacy.shown(naira($0.availableKobo)) } ?? "-", "Wallet")
-                        stat(String(scheduled), "Scheduled")
-                    }.padding(.top, 12)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Txt("MY DETAILS", 12, 600, color: C.muted, spacing: 1)
-                        MenuRow(Ic.user, "Personal details", detail: "Photo, name and phone") { vm.push(.personalDetails) }
-                        MenuRow(Ic.wallet, "Wallet", detail: vm.wallet.map { privacy.shown(naira($0.availableKobo)) + " available" } ?? "Top up and pay for trips") { vm.refreshWallet(); vm.push(.wallet) }
-                        MenuRow(Ic.bell, "Inbox", detail: vm.unreadMessages > 0 ? "\(vm.unreadMessages) new" : "Messages from 9jaRide") { vm.push(.inbox) }
-                        MenuRow(Ic.gift, "Refer a friend", detail: "Share 9jaRide") { vm.push(.refer) }
-                        MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
-                        MenuRow(Ic.help, "Help & support", detail: "Contact our team") { vm.push(.help) }
-                        MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
-                        MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
-                        Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
-                    }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
-                }.padding(.horizontal, 20).padding(.bottom, 36)
-            }
+            CollapsingProfile(title: "Account", name: name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, header: {
+                Avatar(String(name.prefix(1)).uppercased(), size: 72, fontSize: 28, photo: vm.photo)
+                Txt(name, 20, 800).padding(.top, 6)
+                Txt(vm.profile?.phone ?? "", 13, 500, color: C.muted)
+            }, body: {
+                HStack(spacing: 10) {
+                    stat(String(vm.tripCount), "Trips")
+                    stat(vm.wallet.map { privacy.shown(naira($0.availableKobo)) } ?? "-", "Wallet")
+                    stat(String(scheduled), "Scheduled")
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Txt("MY DETAILS", 12, 600, color: C.muted, spacing: 1)
+                    MenuRow(Ic.user, "Personal details", detail: "Photo, name and phone") { vm.push(.personalDetails) }
+                    MenuRow(Ic.wallet, "Wallet", detail: vm.wallet.map { privacy.shown(naira($0.availableKobo)) + " available" } ?? "Top up and pay for trips") { vm.refreshWallet(); vm.push(.wallet) }
+                    MenuRow(Ic.gift, "Refer a friend", detail: "Share 9jaRide") { vm.push(.refer) }
+                    MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
+                    MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
+                    MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
+                    Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
+                }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+            })
         }
     }
     private func stat(_ value: String, _ label: String) -> some View {
@@ -245,6 +242,7 @@ struct HelpScreen: View {
         ReportForm(tripLabel: nil, sending: vm.reportSending, notice: vm.reportNotice, reports: vm.reports,
                    onSend: { topic, message in vm.sendReport(topic: topic, message: message) }, onBack: { vm.pop() })
             .footer(VStack(alignment: .leading, spacing: 8) {
+                MenuRow(Ic.bell, "Messages from 9jaRide", detail: vm.unreadMessages > 0 ? "\(vm.unreadMessages) new" : "Notices and updates") { vm.push(.inbox) }
                 MenuRow(Ic.mail, "Email support", detail: supportEmail) { if let u = URL(string: "mailto:\(supportEmail)") { openURL(u) } }
                 MenuRow(Ic.warning, "Emergency (112)", detail: "Call the national emergency line", tint: C.redText) { if let u = URL(string: "tel:112") { openURL(u) } }
                 Txt("For a problem with a trip, include the trip code from Trips > Trip details.", 12.5, 500, color: C.muted)

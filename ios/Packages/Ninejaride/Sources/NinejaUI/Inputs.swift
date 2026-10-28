@@ -250,8 +250,8 @@ public struct RouteBlock: View {
                 RoundedRectangle(cornerRadius: 3).fill(C.orange).frame(width: 12, height: 12)
             }.padding(.top, 5)
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) { Txt("Pick-up", 11.5, 600, color: C.faint); Txt(from, 14.5, 600) }
-                VStack(alignment: .leading, spacing: 1) { Txt("Drop-off", 11.5, 600, color: C.faint); Txt(to, 14.5, 600) }
+                VStack(alignment: .leading, spacing: 1) { Txt("Pickup", 11.5, 600, color: C.faint); Txt(from, 14.5, 600) }
+                VStack(alignment: .leading, spacing: 1) { Txt("Destination", 11.5, 600, color: C.faint); Txt(to, 14.5, 600) }
             }
             Spacer(minLength: 0)
         }

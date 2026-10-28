@@ -178,12 +178,12 @@ struct WhereToScreen: View {
                 VStack(spacing: 12) {
                     HStack(spacing: 12) { CircleIconButton(Ic.back, "Back") { vm.pop() }; Txt("Plan your ride", 20, 800); Spacer() }
                     AddressInput(label: "Pickup", value: vm.pickupText, active: vm.activeField == 0, hint: "Pickup address", dot: C.green, onChange: { vm.onFieldText(0, $0) }, onFocused: { vm.focusField(0) }, focus: $focus, tag: 0)
-                    AddressInput(label: "Drop-off", value: vm.dropoffText, active: vm.activeField == 1, hint: "Where to?", dot: C.orange, onChange: { vm.onFieldText(1, $0) }, onFocused: { vm.focusField(1) }, focus: $focus, tag: 1)
+                    AddressInput(label: "Destination", value: vm.dropoffText, active: vm.activeField == 1, hint: "Where to?", dot: C.orange, onChange: { vm.onFieldText(1, $0) }, onFocused: { vm.focusField(1) }, focus: $focus, tag: 1)
                 }.padding(.horizontal, 20).padding(.vertical, 16)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let p = vm.location.point { PlaceRow(title: "Use my current location", sub: "Where you are right now") { vm.choosePlace(Place(address: "Current location", point: p)) } }
-                        PlaceRow(title: "Set \(vm.activeField == 0 ? "pickup" : "drop-off") on map", sub: "Move the map to place the pin") { vm.mapPinAddress = nil; vm.previewStart = nil; vm.push(.setOnMap) }
+                        PlaceRow(title: "Set \(vm.activeField == 0 ? "pickup" : "destination") on map", sub: "Move the map to place the pin") { vm.mapPinAddress = nil; vm.previewStart = nil; vm.push(.setOnMap) }
                         if vm.searching { Txt("Searching...", 13, 500, color: C.muted).padding(.vertical, 12) }
                         if let problem = vm.searchProblem { Txt(problem, 13, 600, color: C.redText).padding(.vertical, 12) }
                         if !vm.suggestions.isEmpty { Txt(vm.location.point != nil ? "NEARBY RESULTS" : "RESULTS", 11, 700, color: C.muted, spacing: 1.2).padding(.top, 14).padding(.bottom, 2) }
@@ -217,7 +217,7 @@ struct SetOnMapScreen: View {
                 HStack { CircleIconButton(Ic.back, "Back") { vm.previewStart = nil; vm.pop() }; Spacer() }.padding(16)
                 Spacer()
                 CardBox {
-                    Txt(vm.activeField == 0 ? "PICKUP" : "DROP-OFF", 11, 500, color: C.muted, spacing: 1)
+                    Txt(vm.activeField == 0 ? "PICKUP" : "DESTINATION", 11, 500, color: C.muted, spacing: 1)
                     Txt(vm.mapPinAddress?.components(separatedBy: ", ").first ?? "Move the map to choose a spot", 16, 800, maxLines: 2)
                     if let shown = vm.mapPinAddress, let rest = shown.range(of: ", ").map({ String(shown[$0.upperBound...]) }), !rest.isEmpty { Txt(rest, 12.5, 500, color: C.muted, maxLines: 2) }
                     Txt("Move the map to adjust the pin.", 11.5, 500, color: C.faint)
@@ -369,7 +369,7 @@ struct ScheduleFormScreen: View {
                             }
                         }.padding(4).background(C.raised, in: Capsule())
                         AddressInput(label: "Pickup", value: vm.pickupText, active: vm.activeField == 0, hint: "Pickup address", dot: C.green, onChange: { vm.onFieldText(0, $0) }, onFocused: { vm.focusField(0) }, focus: $focus, tag: 0)
-                        AddressInput(label: "Drop-off", value: vm.dropoffText, active: vm.activeField == 1, hint: "Drop-off address", dot: C.orange, onChange: { vm.onFieldText(1, $0) }, onFocused: { vm.focusField(1) }, focus: $focus, tag: 1)
+                        AddressInput(label: "Destination", value: vm.dropoffText, active: vm.activeField == 1, hint: "Destination address", dot: C.orange, onChange: { vm.onFieldText(1, $0) }, onFocused: { vm.focusField(1) }, focus: $focus, tag: 1)
                         ForEach(Array(vm.suggestions.enumerated()), id: \.offset) { _, p in
                             let parts = p.address.components(separatedBy: ", ")
                             PlaceRow(title: parts.first ?? p.address, sub: parts.dropFirst().joined(separator: ", ").isEmpty ? nil : parts.dropFirst().joined(separator: ", ")) {

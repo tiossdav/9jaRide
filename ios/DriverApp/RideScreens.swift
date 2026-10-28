@@ -39,7 +39,7 @@ private struct TopOverlay<Banner: View>: View {
                 // said openly: the driver can always see whether this trip's audio is being recorded, and why not when it is not
                 let rec = vm.recorder.status
                 if rec.active {
-                    HStack(spacing: 7) { Circle().fill(C.redText).frame(width: 8, height: 8); Txt("Recording trip audio", 12.5, 700, color: C.redText) }
+                    HStack(spacing: 7) { Circle().fill(C.redText).frame(width: 8, height: 8); Txt("Trip is being recorded", 12.5, 700, color: C.redText) }
                         .padding(.horizontal, 12).padding(.vertical, 8).background(C.redCard, in: Capsule())
                 } else if let n = rec.note { Txt(n, 12, 500, color: C.muted, maxLines: 2) }
                 Spacer()
@@ -175,14 +175,13 @@ struct WaitingScreen: View {
                 // where the rider is going, here too, so a change made while the driver waits is seen without starting the trip
                 HStack(spacing: 10) {
                     Icon24(Ic.pin, C.orange, 20)
-                    VStack(alignment: .leading, spacing: 0) { Txt("Drop-off", 11, 600, color: C.muted); Txt(o.dropoff, 13.5, 700, maxLines: 2) }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 0) { Txt("Destination", 11, 600, color: C.muted); Txt(o.dropoff, 13.5, 700, maxLines: 2) }.frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.horizontal, 12).padding(.vertical, 10).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
-                HStack(spacing: 14) {
-                    Icon24(Ic.clock, C.orangeIcon, 30)
-                    VStack(alignment: .leading, spacing: 1) { Txt(clock(vm.waitingSeconds), 26, 800); Txt("Waiting time. Charged only after the free window.", 12.5, 500, color: C.muted) }
-                    Spacer(minLength: 0)
-                }.padding(16).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
-                ContactRow(vm: vm, noShow: true)
+                RiderRow(vm: vm, name: o.rider.name, detail: "Waiting \(clock(vm.waitingSeconds)) · charged after the free window")
+                Button { vm.confirm(title: "Rider did not show up?", text: "The trip ends and you go back to waiting for rides.", label: "Yes, no-show", danger: true) { vm.noShow() } } label: {
+                    HStack(spacing: 10) { Icon24(Ic.clock, C.muted, 18); Txt("Rider not here? No-show", 13.5, 700).frame(maxWidth: .infinity, alignment: .leading); Icon24(Ic.chevron, C.faint, 18) }
+                        .padding(.horizontal, 14).padding(.vertical, 13).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain)
                 Btn("Start trip") { vm.confirm(title: "Start the trip?", text: "Only start once the rider is in the car.", label: "Yes, start trip") { vm.startTrip() } }
             }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
@@ -193,6 +192,7 @@ struct WaitingScreen: View {
 /// The trip is running. Stop reasons are saved with the trip to protect the driver.
 struct InTripScreen: View {
     @Bindable var vm: DriverViewModel
+    @State private var stopSheet = false
     var body: some View {
         let o = vm.offer
         ZStack {
@@ -203,27 +203,75 @@ struct InTripScreen: View {
             }.ignoresSafeArea()
             TopOverlay(vm: vm, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
             BottomSheetCard {
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Txt(vm.atDestination ? "You have arrived" : "\(vm.etaMin ?? max(1, 9 - vm.tripSeconds / 60)) min", 24, 800, color: vm.atDestination ? C.greenAccent : C.ink)
-                        Txt(vm.atDestination ? "Tap End trip when the rider is out" : "to \(firstPart(o.dropoff))", 13, 500, color: C.muted)
+                if vm.atDestination {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Txt("You have arrived", 24, 800, color: C.greenAccent)
+                        Txt("Tap End trip when the rider is out of the car", 13.5, 500, color: C.muted)
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Txt("Travelled", 12, 500, color: C.muted); Txt(String(format: "%.2f km", vm.tripKm), 16, 700)
-                        if let r = vm.remainingM { Txt("\(distanceText(r)) left", 12, 600, color: C.muted) }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Txt("\(vm.etaMin ?? max(1, 9 - vm.tripSeconds / 60)) min", 26, 800)
+                        if let r = vm.remainingM { Txt("· \(distanceText(r)) left", 13.5, 600, color: C.muted) }
                     }
+                    HStack(spacing: 10) {
+                        Rectangle().fill(C.orange).frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: 2))
+                        Txt(firstPart(o.dropoff), 14, 700, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
+                        Txt(String(format: "%.1f km travelled", vm.tripKm), 12, 500, color: C.muted)
+                    }
+                    DividerLine()
                 }
-                ContactRow(vm: vm, noShow: false)
-                VStack(alignment: .leading, spacing: 8) {
-                    Txt("Stopped? Tell us why", 14, 700)
-                    HStack(spacing: 8) { ForEach(stopReasons.prefix(3), id: \.self) { r in ReasonChip(text: r, selected: vm.stopReason == r) { vm.stopReason = r } } }
-                    ReasonChip(text: stopReasons[3], selected: vm.stopReason == stopReasons[3], danger: true) { vm.stopReason = stopReasons[3] }
-                    Txt("Your reason is saved with the trip. It helps protect you if a stop is questioned.", 12, 500, color: C.muted)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
-                Btn("End trip") { vm.confirm(title: "End the trip?", text: "Do this at the drop-off point. The fare is worked out when you end the trip.", label: "Yes, end trip") { vm.endTrip() } }
+                RiderRow(vm: vm, name: o.rider.name, detail: "\(o.payment) · \(naira(o.fare)) estimate")
+                if !vm.atDestination {
+                    // the four reasons are only needed when the car has stopped, so they sit behind one row
+                    Button { stopSheet = true } label: {
+                        HStack(spacing: 10) {
+                            Icon24(Ic.clock, C.muted, 18)
+                            Txt(vm.stopReason.map { "Stopped: \($0)" } ?? "Stopped? Tell us why", 13.5, 700).frame(maxWidth: .infinity, alignment: .leading)
+                            Icon24(Ic.chevron, C.faint, 18)
+                        }.padding(.horizontal, 14).padding(.vertical, 13).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain)
+                }
+                Btn("End trip") { vm.confirm(title: "End the trip?", text: "Do this at your destination. The fare is worked out when you end the trip.", label: "Yes, end trip") { vm.endTrip() } }
             }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
+            if stopSheet { SheetOverlay(onDismiss: { stopSheet = false }) { stopReasonSheet } }
+        }
+        .animation(.easeInOut(duration: 0.2), value: stopSheet)
+    }
+
+    /// Why the car stopped. Saved with the trip, so it can protect the driver if a stop is questioned.
+    private var stopReasonSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Txt("Why did you stop?", 18, 800)
+            Txt("Saved with the trip. It helps protect you if a stop is questioned.", 13, 500, color: C.muted)
+            ForEach(stopReasons, id: \.self) { r in
+                let danger = r == stopReasons[3]
+                Button { vm.stopReason = r; stopSheet = false } label: {
+                    HStack { Txt(r, 14.5, 700, color: danger ? C.redText : C.ink).frame(maxWidth: .infinity, alignment: .leading); if vm.stopReason == r { Icon24(Ic.check, C.greenAccent, 18, stroke: 2.4) } }
+                        .padding(.horizontal, 14).padding(.vertical, 14).background(danger ? C.redCard : C.bg, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain).accessibilityAddTraits(vm.stopReason == r ? .isSelected : [])
+            }
+            Btn("Close", kind: .outline) { stopSheet = false }
+        }.padding(20).background(C.surface)
+    }
+}
+
+/// The rider, with Call and Chat as round buttons beside the name. Call opens the phone's own dialler (the number is never shown); Chat shows a count when
+/// messages are waiting.
+private struct RiderRow: View {
+    @Bindable var vm: DriverViewModel
+    let name: String
+    let detail: String
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        HStack(spacing: 12) {
+            Avatar(String(name.prefix(1)), size: 44, fontSize: 16)
+            VStack(alignment: .leading, spacing: 1) { Txt(name, 15, 800); Txt(detail, 12, 500, color: C.muted, maxLines: 2) }.frame(maxWidth: .infinity, alignment: .leading)
+            if let phone = vm.riderPhone, let url = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") {
+                Button { openURL(url) } label: { RoundIconTile(Ic.phone, tint: C.greenAccent, bg: C.greenTint, size: 46, iconSize: 22) }.buttonStyle(.plain).accessibilityLabel("Call")
+            }
+            Button { vm.chatOpen = true } label: { RoundIconTile(Ic.chat, tint: C.greenAccent, bg: C.greenTint, size: 46, iconSize: 22) }.buttonStyle(.plain)
+                .overlay(alignment: .topTrailing) { ChatBadge(vm.chat.unread) }.accessibilityLabel("Chat")
         }
     }
 }
@@ -240,17 +288,6 @@ private struct ContactRow: View {
             Btn("Chat", kind: .outline, height: 46) { vm.chatOpen = true }.overlay(alignment: .topTrailing) { ChatBadge(vm.chat.unread).padding(.trailing, 6) }
             if noShow { Btn("No-show", kind: .outline, height: 46) { vm.confirm(title: "Rider did not show up?", text: "The trip ends and you go back to waiting for rides.", label: "Yes, no-show", danger: true) { vm.noShow() } } }
         }
-    }
-}
-
-private struct ReasonChip: View {
-    let text: String
-    let selected: Bool
-    var danger = false
-    let action: () -> Void
-    var body: some View {
-        let bg = danger ? C.redCard : C.greenTint, fg = danger ? C.redText : C.green
-        Button(action: action) { Txt(text, 12.5, 600, color: selected ? (danger ? C.redCard : .white) : fg).padding(.horizontal, 11).padding(.vertical, 5).background(selected ? fg : bg, in: Capsule()) }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

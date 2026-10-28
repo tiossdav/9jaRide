@@ -226,7 +226,7 @@ Codes go by **text** (Termii SMS API) or **email** (Termii Email Token API). The
 7. To test without spending anything, run `npm run test:int -- src/auth/otp` (the sender is replaced by a stand-in). To test for real, set the variables on the server, request one text and one email code for your own number and address, and check both arrive and sign you in.
 
 ## Welcome messages
-Each new rider and driver gets one welcome message in their in-app Inbox (and a push notification when Firebase is on and their phone has registered). It is created once, when sign-up succeeds, and never again, however many times they sign in or retry.
+Each new rider and driver gets one welcome message in their in-app Inbox (riders: Account > headset > Messages from 9jaRide; drivers: the bell on Home) (and a push notification when Firebase is on and their phone has registered). It is created once, when sign-up succeeds, and never again, however many times they sign in or retry.
 - **Where to paste the wording:** `backend/src/messages/welcome.templates.ts`, constants `DRIVER_WELCOME_MESSAGE_TEMPLATE` and `RIDER_WELCOME_MESSAGE_TEMPLATE` (titles beside them). Or set the same names as environment variables on the server, which win over the file and need only an API restart, no new app.
 - **Placeholders:** `{firstName}`, `{fullName}`.
 - Until you paste your text the messages say `[PLACEHOLDER ...]` on purpose.
@@ -241,7 +241,7 @@ The dashboard charts and cards read live data from `GET /admin/console/dashboard
 ## Trip audio recordings
 Android only (the apps are native Android, not React Native; there is no iOS app yet). Off until the server has `RECORDINGS_ENCRYPTION_KEY`.
 - **When it records:** only after the driver taps "I've arrived" (the server checks the ride's status history, not GPS), until the trip ends or is cancelled, in 10-minute pieces.
-- **Notices:** the driver must agree to the notice before they can go online (and again if its version changes); the rider sees "Trip audio is recorded for safety" on the ride screen; the driver sees a "Recording trip audio" mark while it runs, plus Android's own microphone indicator and a notification. A refused microphone permission never blocks the trip: the screen says it is not recording.
+- **Notices:** the driver must agree to the notice before they can go online (and again if its version changes); the rider sees a small "Trip recorded" chip on the ride, with an (i) that opens the short notice screen; the driver sees a "Recording trip audio" mark while it runs, plus Android's own microphone indicator and a notification. A refused microphone permission never blocks the trip: the screen says it is not recording.
 - **Storage:** AES-256-GCM encrypted files in a private folder (`RECORDINGS_DIR`), never in the database and never at a public address; HTTPS in transit. Audio is deleted after `RECORDINGS_RETENTION_DAYS` unless tied to an incident.
 - **Who can hear it:** super-admins only, in the portal under Trip Recordings. Every play and download is written to the audit log (Activity Logs).
 - **The notice wording is a draft** (recordings.policy.ts). Have it reviewed under the Nigeria Data Protection Act 2023 before going live.

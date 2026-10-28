@@ -60,15 +60,15 @@ fun AccountTab(vm: RiderViewModel) {
     val privacy = com.ninejaride.core.ui.components.AmountPrivacy
     val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
     val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        Txt("Account", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
-        Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
-            Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Avatar(name.take(1).uppercase(), 72.dp, 28f, vm.photo)
-                Gap(6.dp)
-                Txt(name, 20f, 800)
-                Txt(vm.profile?.phone ?: "", 13f, 500, C.Muted)
-            }
+    com.ninejaride.core.ui.components.CollapsingProfile(
+        title = "Account", name = name, onHelp = { vm.push(Dest.Help) }, helpDot = vm.unreadMessages > 0,
+        header = {
+            Avatar(name.take(1).uppercase(), 72.dp, 28f, vm.photo)
+            Gap(6.dp)
+            Txt(name, 20f, 800)
+            Txt(vm.profile?.phone ?: "", 13f, 500, C.Muted)
+        },
+        body = {
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountStat(vm.tripCount.toString(), "Trips", Modifier.weight(1f))
                 AccountStat(vm.wallet?.let { privacy.shown(naira(it.availableKobo)) } ?: "-", "Wallet", Modifier.weight(1.3f))
@@ -78,17 +78,15 @@ fun AccountTab(vm: RiderViewModel) {
                 Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
                 MenuRow(Ic.User, "Personal details", "Photo, name and phone", { vm.push(Dest.PersonalDetails) })
                 MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { privacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
-                MenuRow(Ic.Bell, "Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "Messages from 9jaRide", { vm.push(Dest.Inbox) })
                 MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
-                MenuRow(Ic.Help, "Help & support", "Contact our team", { vm.push(Dest.Help) })
                 Gap(6.dp)
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 Txt("9jaRide 0.1.0", 11.5f, 500, C.Faint, Modifier.padding(top = 8.dp))
             }
-        }
-    }
+        },
+    )
     when (vm.dialog) {
         Dialog.Appearance -> AppearanceSheet(vm)
         Dialog.Logout -> SheetOverlay(onDismiss = { vm.dialog = null }) {
@@ -268,6 +266,8 @@ fun HelpScreen(vm: RiderViewModel) {
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Help and support", onBack = vm::pop) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuRow(Ic.Bell, "Messages from 9jaRide", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "Notices and updates", { vm.push(Dest.Inbox) })
+            Gap(4.dp)
             com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice) { topic, message -> vm.sendReport(topic, message) }
             com.ninejaride.core.ui.components.MyReports(vm.reports)
             Gap(8.dp)

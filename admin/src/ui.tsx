@@ -252,8 +252,8 @@ export function Donut({ parts }: { parts: { label: string; value: number; color:
   );
 }
 
-export function Modal({ children, onClose }: { children: ReactNode; onClose: () => void }) {
-  return <div className="scrim" onClick={onClose}><div className="modal" onClick={(e) => e.stopPropagation()}>{children}</div></div>;
+export function Modal({ children, onClose, wide }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
+  return <div className="scrim" onClick={onClose}><div className={wide ? 'modal wide' : 'modal'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>{children}</div></div>;
 }
 
 export interface MapDot {

@@ -1,6 +1,7 @@
 package com.ninejaride.rider.data
 
 import com.ninejaride.core.data.ApiClient
+import com.ninejaride.core.data.ApiException
 import com.ninejaride.core.data.MapPoint
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

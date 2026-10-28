@@ -177,33 +177,31 @@ private fun Fact(label: String, value: String, modifier: Modifier) {
 fun ProfileScreen(vm: DriverViewModel) {
     val p = vm.profile
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Txt("Profile", 20f, 800, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 4.dp))
-            Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
-
-            Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        com.ninejaride.core.ui.components.CollapsingProfile(
+            title = "Profile", name = p.name, onHelp = { vm.push(Dest.Help) }, helpDot = vm.unreadMessages > 0,
+            header = {
                 Avatar(p.name.take(1), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
                 Txt(p.name, 20f, 800)
                 Txt(p.vehicle?.category?.takeIf { it.isNotBlank() }?.let { "$it driver" } ?: p.gender, 13f, 500, C.Muted)
-            }
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProfileStat(p.ratingText, "Rating", Modifier.weight(1f), star = true)
-                ProfileStat(p.vehicle?.plate ?: "None", "Vehicle", Modifier.weight(1.3f))
-                ProfileStat(if (p.active) "Active" else "Inactive", "Status", Modifier.weight(1f), color = if (p.active) C.GreenAccent else C.Red)
-            }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
-                MenuRow(Ic.User, "Personal details", "Photo, contact, identity and next of kin", { vm.push(Dest.PersonalDetails) })
-                MenuRow(Ic.Car, "Vehicle", "Everything about your vehicle", { vm.push(Dest.VehicleDetails) })
-                MenuRow(Ic.Gift, "Bonus eligibility", "Daily bonus targets", { vm.push(Dest.Bonus) })
-                MenuRow(Ic.Help, "Help & support", "Contact our team", { vm.push(Dest.Help) })
-                Gap(6.dp)
-                MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
-                MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)
-            }
-        }
-        }
+            },
+            body = {
+                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileStat(p.ratingText, "Rating", Modifier.weight(1f), star = true)
+                    ProfileStat(p.vehicle?.plate ?: "None", "Vehicle", Modifier.weight(1.3f))
+                    ProfileStat(if (p.active) "Active" else "Inactive", "Status", Modifier.weight(1f), color = if (p.active) C.GreenAccent else C.Red)
+                }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Txt("MY DETAILS", 12f, 600, C.Muted, letterSpacing = 1f)
+                    MenuRow(Ic.User, "Personal details", "Photo, contact, identity and next of kin", { vm.push(Dest.PersonalDetails) })
+                    MenuRow(Ic.Car, "Vehicle", "Everything about your vehicle", { vm.push(Dest.VehicleDetails) })
+                    MenuRow(Ic.Gift, "Bonus eligibility", "Daily bonus targets", { vm.push(Dest.Bonus) })
+                    Gap(6.dp)
+                    MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
+                    MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)
+                }
+            },
+        )
     }
 }
 
