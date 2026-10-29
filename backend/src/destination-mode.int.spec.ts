@@ -4,9 +4,10 @@ import { bootApp, uniquePlate } from './testing/harness.testing';
 
 // Destination Mode ("Preferred Route"): a driver who turns it on is offered only rides going to the place they chose, twice a day at most.
 const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
-const pickup = { lat: 6.5244, lng: 3.3792 };
-const lekki = { lat: 6.4474, lng: 3.5654 };
-const ikeja = { lat: 6.6018, lng: 3.3515 };
+// Far from Lagos on purpose: the other suites book rides around Lagos in the same database, and a ride from one of them must not take this driver's one open offer.
+const pickup = { lat: 9.0765, lng: 7.3986 };
+const placeA = { lat: 9.0579, lng: 7.4951 }; // the place the driver chooses
+const placeB = { lat: 9.15, lng: 7.32 };     // somewhere else
 
 suite('destination mode (preferred route)', () => {
   let h: Awaited<ReturnType<typeof bootApp>>;
@@ -34,8 +35,8 @@ suite('destination mode (preferred route)', () => {
       return (await h.http().post('/rides').set(h.auth(rider.token)).set('Idempotency-Key', h.key()).send({ quoteId: q.quoteId, category: 'package', paymentMethod: 'cash', pickup, dropoff, pickupAddress: 'Marina', dropoffAddress: 'Somewhere' }).expect(200)).body.rideId as string;
     };
     /** Runs the matching for a ride for a couple of seconds (the background sweeper runs it too, and only one runs at a time) and says whether this driver was offered it. */
-    const offeredTo = async (rideId: string) => {
-      for (let i = 0; i < 10; i++) {
+    const offeredTo = async (rideId: string, tries = 32) => { // up to about 8 seconds; a ride that must NOT be offered is given less
+      for (let i = 0; i < tries; i++) {
         await h.app.get(DispatchService).advance(rideId);
         if ((await h.pool.query(`SELECT 1 FROM ride_offers WHERE ride_id = $1 AND driver_id = $2`, [rideId, driver.id])).rowCount) return true;
         await new Promise((r) => setTimeout(r, 250));
@@ -49,32 +50,32 @@ suite('destination mode (preferred route)', () => {
     const { api, book, offeredTo } = await setup();
     expect((await api('get', '/driver/destination-mode').expect(200)).body).toEqual({ active: null, usesToday: 0, usesLeft: 2, limit: 2 });
 
-    const started = (await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...lekki }).expect(200)).body;
+    const started = (await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...placeA }).expect(200)).body;
     expect(started).toMatchObject({ active: { label: 'Lekki' }, usesToday: 1, usesLeft: 1 });
 
-    const toIkeja = await book(ikeja);
-    expect(await offeredTo(toIkeja)).toBe(false); // going somewhere else: skipped while the mode is on
+    const toB = await book(placeB);
+    expect(await offeredTo(toB, 8)).toBe(false); // going somewhere else: skipped while the mode is on
 
-    const nearLekki = { lat: lekki.lat + 0.01, lng: lekki.lng - 0.01 }; // about 1.5 km from the place: still "going there"
-    const toLekki = await book(nearLekki);
-    expect(await offeredTo(toLekki)).toBe(true);
-    await h.pool.query(`UPDATE ride_offers SET status = 'DECLINED', responded_at = now() WHERE ride_id = $1`, [toLekki]);
-    await h.app.get(DispatchService)['redis'].del(`driver:${(await h.pool.query(`SELECT driver_id FROM ride_offers WHERE ride_id = $1`, [toLekki])).rows[0].driver_id}:offer`);
+    const nearPlaceA = { lat: placeA.lat + 0.01, lng: placeA.lng - 0.01 }; // about 1.5 km from the place: still "going there"
+    const toA = await book(nearPlaceA);
+    expect(await offeredTo(toA)).toBe(true);
+    await h.pool.query(`UPDATE ride_offers SET status = 'DECLINED', responded_at = now() WHERE ride_id = $1`, [toA]);
+    await h.app.get(DispatchService)['redis'].del(`driver:${(await h.pool.query(`SELECT driver_id FROM ride_offers WHERE ride_id = $1`, [toA])).rows[0].driver_id}:offer`);
 
     await api('post', '/driver/destination-mode/stop').expect(200);
     expect((await api('get', '/driver/destination-mode').expect(200)).body.active).toBeNull();
-    expect(await offeredTo(toIkeja)).toBe(true); // the mode is off: the Ikeja ride reaches them like any other
+    expect(await offeredTo(toB)).toBe(true); // the mode is off: the Ikeja ride reaches them like any other
   });
 
   it('allows two uses a day, charges nothing for the same place again or for turning it off, and then refuses', async () => {
     const { api } = await setup();
     const start = (place: { lat: number; lng: number }, label: string) => api('post', '/driver/destination-mode/start').send({ label, ...place });
-    await start(lekki, 'Lekki').expect(200);
-    expect((await start(lekki, 'Lekki').expect(200)).body.usesToday).toBe(1); // the same place while it is on costs nothing
+    await start(placeA, 'Lekki').expect(200);
+    expect((await start(placeA, 'Lekki').expect(200)).body.usesToday).toBe(1); // the same place while it is on costs nothing
     await api('post', '/driver/destination-mode/stop').expect(200);
     expect((await api('get', '/driver/destination-mode').expect(200)).body).toMatchObject({ usesToday: 1, usesLeft: 1 }); // turning it off gives nothing back
-    expect((await start(ikeja, 'Ikeja').expect(200)).body).toMatchObject({ usesToday: 2, usesLeft: 0 });
-    const third = await start(lekki, 'Lekki').expect(409);
+    expect((await start(placeB, 'Ikeja').expect(200)).body).toMatchObject({ usesToday: 2, usesLeft: 0 });
+    const third = await start(placeA, 'Lekki').expect(409);
     expect(third.body.code).toBe('no_uses_left');
     expect((await api('get', '/driver/destination-mode').expect(200)).body.active).toMatchObject({ label: 'Ikeja' }); // a refused try changes nothing
   });
@@ -82,7 +83,7 @@ suite('destination mode (preferred route)', () => {
   it('refuses a place outside the service area, ends when the driver goes offline, and is for drivers only', async () => {
     const { api } = await setup();
     await api('post', '/driver/destination-mode/start').send({ label: 'London', lat: 51.5, lng: -0.12 }).expect(400);
-    await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...lekki }).expect(200);
+    await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...placeA }).expect(200);
     await api('post', '/driver/offline').expect(204);
     expect((await api('get', '/driver/destination-mode').expect(200)).body.active).toBeNull();
     const rider = await h.login('rider', 'Route Rider Two');
@@ -92,8 +93,8 @@ suite('destination mode (preferred route)', () => {
 
   it('ends after the trip is finished, and the use it took stays used', async () => {
     const { api, driver, book, offeredTo } = await setup();
-    await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...lekki }).expect(200);
-    const rideId = await book(lekki);
+    await api('post', '/driver/destination-mode/start').send({ label: 'Lekki', ...placeA }).expect(200);
+    const rideId = await book(placeA);
     expect(await offeredTo(rideId)).toBe(true);
     await api('post', `/driver/rides/${rideId}/accept`).expect(200);
     await api('post', `/driver/rides/${rideId}/arrive`).expect(204);
