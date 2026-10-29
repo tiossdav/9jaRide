@@ -19,6 +19,12 @@ suite('destination mode (preferred route)', () => {
       [randomUUID(), randomUUID()],
     );
   }, 60_000);
+  // Every test books rides from the same place. A ride one test leaves searching would be offered to the NEXT test's driver (it matches the same pickup, and sometimes
+  // the same chosen place) and take that driver's one open offer, so each test cancels the rides it made.
+  const riders: string[] = [];
+  afterEach(async () => {
+    await h.pool.query(`UPDATE rides SET status = 'CANCELLED_BY_SYSTEM', cancel_reason = 'test cleanup' WHERE rider_id = ANY($1::uuid[]) AND status = 'SEARCHING_DRIVER'`, [riders]);
+  });
   afterAll(async () => {
     await h.pool.query(`UPDATE rides SET status = 'CANCELLED_BY_SYSTEM', cancel_reason = 'test cleanup' WHERE status = 'SEARCHING_DRIVER'`);
     await h.close();
@@ -26,6 +32,7 @@ suite('destination mode (preferred route)', () => {
 
   async function setup() {
     const rider = await h.login('rider', 'Route Rider');
+    riders.push(rider.id);
     const driver = await h.login('driver', 'Route Driver');
     await h.pool.query(`INSERT INTO vehicles (driver_id, category, make, colour, plate) VALUES ($1, 'package', 'Toyota', 'Blue', $2)`, [driver.id, uniquePlate()]);
     await h.http().post('/driver/location').set(h.auth(driver.token)).send({ lat: pickup.lat + 0.002, lng: pickup.lng + 0.002, accuracyM: 8 }).expect(204);
