@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { DispatchService } from './dispatch/dispatch.service';
+import { keys } from './dispatch/dispatch.types';
 import { bootApp, uniquePlate } from './testing/harness.testing';
 
 // Destination Mode ("Preferred Route"): a driver who turns it on is offered only rides going to the place they chose, twice a day at most.
@@ -21,9 +22,15 @@ suite('destination mode (preferred route)', () => {
   }, 60_000);
   // Every test books rides from the same place. A ride one test leaves searching would be offered to the NEXT test's driver (it matches the same pickup, and sometimes
   // the same chosen place) and take that driver's one open offer, so each test cancels the rides it made.
+  // The same goes for the drivers: one a test pinged stays "available" in matching for 45 seconds, and a ride is offered to ONE driver at a time, so a leftover
+  // driver (tied on distance, not in the mode) could be offered the next test's ride first and hold it for the whole 15 second offer. Each test takes its drivers
+  // out of matching when it ends.
   const riders: string[] = [];
+  const drivers: string[] = [];
   afterEach(async () => {
     await h.pool.query(`UPDATE rides SET status = 'CANCELLED_BY_SYSTEM', cancel_reason = 'test cleanup' WHERE rider_id = ANY($1::uuid[]) AND status = 'SEARCHING_DRIVER'`, [riders]);
+    const redis = h.app.get(DispatchService)['redis'];
+    for (const id of drivers) await redis.multi().del(keys.driverState(id)).del(keys.driverOffer(id)).zrem(keys.geo('package'), id).exec();
   });
   afterAll(async () => {
     await h.pool.query(`UPDATE rides SET status = 'CANCELLED_BY_SYSTEM', cancel_reason = 'test cleanup' WHERE status = 'SEARCHING_DRIVER'`);
@@ -34,6 +41,7 @@ suite('destination mode (preferred route)', () => {
     const rider = await h.login('rider', 'Route Rider');
     riders.push(rider.id);
     const driver = await h.login('driver', 'Route Driver');
+    drivers.push(driver.id);
     await h.pool.query(`INSERT INTO vehicles (driver_id, category, make, colour, plate) VALUES ($1, 'package', 'Toyota', 'Blue', $2)`, [driver.id, uniquePlate()]);
     await h.http().post('/driver/location').set(h.auth(driver.token)).send({ lat: pickup.lat + 0.002, lng: pickup.lng + 0.002, accuracyM: 8 }).expect(204);
     const api = (m: 'get' | 'post', path: string) => h.http()[m](path).set(h.auth(driver.token));
