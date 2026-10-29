@@ -255,9 +255,9 @@ A new booking rings from ONE place so it never sounds like two rings laid over e
 
 ## Destination Mode ("Preferred Route")
 
-Driver app, Home screen, under the Online card. The driver goes online, taps **Preferred Route**, searches for a place (say Lekki) and confirms. While it is on, they are offered only rides whose drop-off is within about 2 km of that place; the pickup is still matched near where they really are. The Home status card says "Preferred Route: Lekki".
+Driver app, Home screen: the **Destination Mode** card at the very bottom (below the wallet and the red SOS card), with one row, **Preferred Route**. The driver goes online, taps **Set**, searches for a place (say Lekki) and confirms. While it is on, they are offered only rides whose drop-off is within about 2 km of that place; the pickup is still matched near where they really are. The Home status card says "Preferred Route: Lekki".
 
-- **Twice a day:** each time it is turned on counts as a use (a different place while it is on counts too; the same place again does not; turning it off early gives nothing back). The day ends at midnight Lagos time. "2 of 2 uses left today" shows under the button; after the second use the button is grey and says "Preferred Route used 2 of 2 today. Back tomorrow."
+- **Twice a day:** each time it is turned on counts as a use (a different place while it is on counts too; the same place again does not; turning it off early gives nothing back). The day ends at midnight Lagos time. "2 of 2 uses left today" shows under the row; after the second use Set is grey and the line says "Used 2 of 2 today. Back tomorrow."
 - **It ends** when the driver turns it off, goes offline, finishes a trip (the next trip needs another use), or after 8 hours.
 - **Try it:** two riders book from near the driver, one to the chosen place, one elsewhere. Only the first reaches the driver while the mode is on; turn it off and the other one does.
 - **Server rules:** the place must be inside the service area; a third use in a day is refused (409 `no_uses_left`); only drivers can use it. `DESTINATION_MODE_RADIUS_KM` and `DESTINATION_MODE_DAILY_USES` change the 2 km and the 2 uses.
@@ -265,7 +265,7 @@ Driver app, Home screen, under the Online card. The driver goes online, taps **P
 
 ## Home screen, profile and inbox (driver and rider apps)
 
-- Tapping the picture on Home opens the Account page (riders) or Profile (drivers). The driver Home has no "Last trip" card, and SOS is a small square "SOS" button with a clear red border, no fill, and a warning sign on the top right of the map (it still asks before sending).
+- Tapping the picture on Home opens the Account page (riders) or Profile (drivers). The driver Home has no "Last trip" card, and nothing on the map: the red Emergency SOS card sits above the Destination Mode card (it still asks before sending). The vehicle row (car, colour, plate) shows under the status when the driver has an active vehicle, and is left out when they have none.
 - The profile header collapses to the name only as the page scrolls, over the scrolling the page really has: it does not collapse on a page that fits the screen.
 - Inbox messages show their first two lines; tap one to open the whole message ("Read more" / "Show less"), which also marks it read.
 

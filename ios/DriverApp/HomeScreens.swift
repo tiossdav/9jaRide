@@ -31,18 +31,11 @@ struct HomeScreen: View {
                         Circle().fill(C.green.opacity(0.16)).frame(width: 108, height: 108).allowsHitTesting(false)
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20))
-                    // SOS sits on the map, top right, as a plain button: a small square with a clear red border, no fill, and the warning sign, so it reads as something to press; it still asks before sending
-                    .overlay(alignment: .topTrailing) {
-                        Button { vm.askSos() } label: {
-                            VStack(spacing: 2) { Icon24(Ic.warning, C.redText, 15); Txt("SOS", 11.5, 800, color: C.redText) }
-                                .frame(width: 46, height: 46)
-                                .overlay(Rectangle().stroke(C.red, lineWidth: 2)) // no fill: the map shows through; the border is what says it is a button
-                        }.buttonStyle(.plain).padding(10).accessibilityLabel("SOS")
-                    }
                     .padding(.horizontal, 20)
                     statusCard
-                    preferredRouteCard
                     walletGlance
+                    SosCard { vm.askSos() }
+                    preferredRouteCard
                 }.padding(.top, 12).padding(.bottom, 36)
             }
         }
@@ -53,21 +46,27 @@ struct HomeScreen: View {
         }
     }
 
-    /// Preferred Route: pick a place and be offered only the rides going there, twice a day. It greys out after the second use, and ends when the driver goes offline.
+    /// Destination Mode: one row, "Preferred Route". Set chooses the place and then the driver is offered only the rides going there, twice a day. It ends when the
+    /// driver finishes a trip or goes offline, and Set greys out once both uses are spent.
     private var preferredRouteCard: some View {
         let mode = vm.destinationMode
         let on = mode.active != nil
         let spent = mode.usesLeft == 0 && !on
         return CardBox {
-            VStack(alignment: .leading, spacing: 12) {
-                if let a = mode.active {
-                    HStack(spacing: 10) {
-                        Icon24(Ic.pin, C.orange, 20)
-                        Txt(a.label, 14, 700, maxLines: 2)
-                    }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 10) {
+                Txt("Destination Mode", 15, 800)
+                HStack(spacing: 12) {
+                    RoundIconTile(Ic.route, tint: on ? .white : C.greenAccent, bg: on ? C.greenAccent : C.greenTint, size: 40, iconSize: 20)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Txt("Preferred Route", 14.5, 700)
+                        Txt(mode.active?.label ?? "Choose a place", 12, 500, color: C.muted, maxLines: 1)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button { vm.preferredRouteTapped() } label: {
+                        if on { Txt("Turn off", 12.5, 700).padding(.horizontal, 14).padding(.vertical, 8).overlay(Capsule().stroke(C.border, lineWidth: 1.5)) }
+                        else { Txt("Set", 12.5, 700, color: spent ? C.faint : C.greenAccent).padding(.horizontal, 18).padding(.vertical, 8).background(spent ? C.raised : C.greenTint, in: Capsule()) }
+                    }.buttonStyle(.plain).disabled(spent).accessibilityLabel(on ? "Turn off Preferred Route" : "Set Preferred Route")
                 }
-                Btn(on ? "Turn off Preferred Route" : "Preferred Route", kind: on ? .outline : .primary, enabled: on || !spent) { vm.preferredRouteTapped() }
-                Txt(spent ? "Preferred Route used \(mode.limit) of \(mode.limit) today. Back tomorrow." : on ? "It ends when you go offline." : "\(mode.usesLeft) of \(mode.limit) uses left today.", 12.5, 500, color: spent ? C.redText : C.muted)
+                Txt(spent ? "Used \(mode.limit) of \(mode.limit) today. Back tomorrow." : on ? "\(mode.usesLeft) of \(mode.limit) uses left today. It ends when you finish a trip or go offline." : "\(mode.usesLeft) of \(mode.limit) uses left today.", 12.5, spent ? 600 : 500, color: spent ? C.redText : C.muted)
             }
         }.padding(.horizontal, 20)
     }
@@ -344,5 +343,18 @@ struct InboxScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
         InboxList(messages: vm.inbox, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
+    }
+}
+
+struct SosCard: View {
+    let action: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundIconTile(Ic.warning, tint: C.redText, bg: .white, size: 42, round: false, iconSize: 22)
+            VStack(alignment: .leading, spacing: 1) { Txt("Emergency SOS", 15, 800, color: C.redText); Txt("In danger? Alert the admin team.", 12, 500, color: C.redText, maxLines: 2) }
+            Spacer()
+            Btn("SOS", kind: .danger, height: 42, size: 14, fullWidth: false, action: action).fixedSize()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12).background(C.redCard, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.redBorder)).padding(.horizontal, 20)
     }
 }

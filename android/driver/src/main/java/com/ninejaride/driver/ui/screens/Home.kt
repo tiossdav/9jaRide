@@ -111,20 +111,12 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                 drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
                 drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
             }
-            // SOS sits on the map, top right, as a plain button: a small square with a clear red border, no fill, and the warning sign, so it reads as something to press; it still asks before sending
-            Column(
-                Modifier.align(Alignment.TopEnd).padding(10.dp).size(46.dp).border(2.dp, C.Red) // no fill: the map shows through; the border is what says it is a button
-                    .tap({ vm.askSos() }, "SOS"),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon24(Ic.Warning, C.RedText, 15.dp)
-                Txt("SOS", 11.5f, 800, C.RedText)
-            }
         }
 
         StatusCard(vm)
-        if (!vm.demo) PreferredRouteCard(vm)
         WalletGlance(vm)
+        SosCard(vm)
+        if (!vm.demo) PreferredRouteCard(vm)
     }
         }
         // choosing the place for Preferred Route takes the whole screen
@@ -139,7 +131,10 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
     }
 }
 
-/** Preferred Route: pick a place and be offered only the rides going there, twice a day. It greys out after the second use, and ends when the driver goes offline. */
+/**
+ * Destination Mode: one row, "Preferred Route". Set chooses the place and then the driver is offered only the rides going there, twice a day. It ends when the
+ * driver finishes a trip or goes offline, and Set greys out once both uses are spent.
+ */
 @Composable
 private fun PreferredRouteCard(vm: DriverViewModel) {
     val mode = vm.destinationMode
@@ -147,19 +142,43 @@ private fun PreferredRouteCard(vm: DriverViewModel) {
     val spent = mode.usesLeft <= 0 && !on
     Column(
         Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        mode.active?.let {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon24(Ic.Pin, C.Orange, 20.dp)
-                Txt(it.label, 14f, 700, maxLines = 2)
+        Txt("Destination Mode", 15f, 800)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoundIconTile(Ic.Route, if (on) Color.White else C.GreenAccent, if (on) C.GreenAccent else C.GreenTint, 40.dp, iconSize = 20.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Txt("Preferred Route", 14.5f, 700)
+                Txt(mode.active?.label ?: "Choose a place", 12f, 500, C.Muted, maxLines = 1)
+            }
+            if (on) {
+                Box(Modifier.clip(RoundedCornerShape(999.dp)).border(1.5.dp, C.Border, RoundedCornerShape(999.dp)).tap(vm::preferredRouteTapped, "Turn off Preferred Route").padding(horizontal = 14.dp, vertical = 8.dp)) { Txt("Turn off", 12.5f, 700) }
+            } else {
+                val set = Modifier.clip(RoundedCornerShape(999.dp)).background(if (spent) C.Raised else C.GreenTint)
+                Box((if (spent) set else set.tap(vm::preferredRouteTapped, "Set Preferred Route")).padding(horizontal = 18.dp, vertical = 8.dp)) { Txt("Set", 12.5f, 700, if (spent) C.Faint else C.GreenAccent) }
             }
         }
-        com.ninejaride.core.ui.components.Btn(if (on) "Turn off Preferred Route" else "Preferred Route", vm::preferredRouteTapped, Modifier.fillMaxWidth(), kind = if (on) com.ninejaride.core.ui.components.BtnKind.Outline else com.ninejaride.core.ui.components.BtnKind.Primary, enabled = on || !spent)
         Txt(
-            if (spent) "Preferred Route used ${mode.limit} of ${mode.limit} today. Back tomorrow." else if (on) "It ends when you go offline." else "${mode.usesLeft} of ${mode.limit} uses left today.",
-            12.5f, 500, if (spent) C.RedText else C.Muted,
+            if (spent) "Used ${mode.limit} of ${mode.limit} today. Back tomorrow." else if (on) "${mode.usesLeft} of ${mode.limit} uses left today. It ends when you finish a trip or go offline." else "${mode.usesLeft} of ${mode.limit} uses left today.",
+            12.5f, if (spent) 600 else 500, if (spent) C.RedText else C.Muted,
         )
+    }
+}
+
+@Composable
+fun SosCard(vm: DriverViewModel) {
+    Row(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.RedCard)
+            .border(1.dp, C.RedBorder, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RoundIconTile(Ic.Warning, C.RedText, Color.White, 42.dp, round = false, iconSize = 22.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Txt("Emergency SOS", 15f, 800, C.RedText)
+            Txt("In danger? Alert the admin team.", 12f, 500, C.RedText, maxLines = 2)
+        }
+        com.ninejaride.core.ui.components.Btn("SOS", vm::askSos, Modifier.width(70.dp), kind = com.ninejaride.core.ui.components.BtnKind.Danger, height = 42.dp, size = 14f)
     }
 }
 

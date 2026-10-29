@@ -156,6 +156,7 @@ suite('admin essentials', () => {
       await new Promise((r) => setTimeout(r, 300)); // the text goes after the answer; let it fail before the provider comes back
       Object.assign(h.channels, { failSms: false });
       expect((await h.pool.query(`SELECT d.status FROM message_deliveries d JOIN user_messages m ON m.id = d.message_id WHERE m.user_id = $1 AND m.kind = 'changes_requested' ORDER BY m.created_at DESC LIMIT 1`, [driver.id])).rows[0].status).toBe('FAILED'); // recorded, so it is retried
+      await h.pool.query(`UPDATE message_deliveries SET status = 'SENT' WHERE message_id IN (SELECT id FROM user_messages WHERE user_id = $1 AND kind = 'changes_requested')`, [driver.id]); // leave nothing failed behind for the retry test in another suite
       await h.http().post('/driver/application').set(h.auth(driver.token)).send(await application(driver.token)).expect(200);
       await h.http().post(`/admin/driver-applications/${first.body.id}/reject`).set(h.auth(support.token)).send({ reason: 'Licence is forged' }).expect(204);
       await new Promise((r) => setTimeout(r, 300));
