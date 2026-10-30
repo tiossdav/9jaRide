@@ -110,6 +110,13 @@ export class FareService {
     };
   }
 
+  /** What a trip in progress costs so far: the booking fee, daily tax and the distance and time fees on what has been driven, by the pricing the ride was booked under. */
+  async running(db: Pick<Pool, 'query'>, rideId: string, trip: { distanceM: number; durationS: number }): Promise<number | null> {
+    const { rows } = await db.query(`SELECT pv.* FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id WHERE r.id = $1`, [rideId]);
+    if (!rows[0]) return null;
+    return computeFare(ratesFromRow(rows[0]), { distanceM: trip.distanceM, durationS: trip.durationS, waitingS: 0 }).totalKobo;
+  }
+
   /** An indicative price for a trip that is not being booked right now (a scheduled ride). Stores nothing. */
   async preview(category: string, trip: { distanceM: number; durationS: number }, at = new Date()) {
     const version = await this.activeVersion(this.pool, category, at);

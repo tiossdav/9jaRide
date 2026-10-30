@@ -77,12 +77,6 @@ extension RiderViewModel {
         }
     }
 
-    /// A result of the search was tapped: show it on the map so the rider can nudge the pin, then confirm.
-    public func previewPlace(_ p: Place) {
-        mapPinPoint = p.point; mapPinAddress = p.address; previewStart = p.point
-        push(.setOnMap)
-    }
-
     public func choosePlace(_ p: Place) {
         suggestions = []
         if activeField == 0 { pickup = p; pickupText = p.address; activeField = 1 } else { dropoff = p; dropoffText = p.address }

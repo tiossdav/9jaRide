@@ -211,6 +211,8 @@ public final class RiderViewModel {
     /// Metres the driver has really driven (from their GPS): to the pickup, and with the rider.
     public var pickupTravelledM = 0
     public var tripTravelledM = 0
+    /// From the latest position answer; the ride itself carries the figure from when it was last fetched.
+    public var runningFareKobo: Kobo?
     /// When the driver's phone last reported, and the clock the screen compares it with. A reading older than 30 s is shown as not live.
     public var carAtMs: Int64 = 0
     public var nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)

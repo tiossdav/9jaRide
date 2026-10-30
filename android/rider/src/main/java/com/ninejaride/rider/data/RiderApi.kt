@@ -59,6 +59,8 @@ data class RideView(
     /** Distance the driver really drove (from their GPS), apart for the way to the pickup and the trip. Final once the trip is done. */
     val pickupTravelledM: Int = 0,
     val tripTravelledM: Int = 0,
+    /** What the trip in progress costs so far, by the fare rules the final price uses. Null when it is not in progress. */
+    val runningFareKobo: Long? = null,
     /** Changes of drop-off made during this trip, newest first. [dropoff] is always the current one; the pickup never changes. */
     val destinationChanges: List<com.ninejaride.core.data.DestinationChange> = emptyList(),
     /** Changes whenever the drop-off changes, so the held request knows to answer. */
@@ -73,7 +75,7 @@ data class RideView(
 class HomeCard(val id: String, val kind: String, val title: String, val body: String)
 
 /** Where the driver is, when that was reported, and how far they have driven. */
-class CarFix(val point: MapPoint, val atMs: Long, val pickupTravelledM: Int, val tripTravelledM: Int)
+class CarFix(val point: MapPoint, val atMs: Long, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long? = null)
 
 data class RideListItem(
     val id: String,
@@ -138,7 +140,7 @@ private fun ride(o: JsonObject): RideView {
         estimate = estimate(o.obj("estimate")), fareKobo = o.long("fareKobo"), discountKobo = o.long("discountKobo") ?: 0, payableKobo = o.long("payableKobo"), promoCode = o.str("promoCode"), distanceM = o.int("distanceM"), durationS = o.int("durationS"),
         myRating = o.int("myRating"), scheduledFor = o.str("scheduledFor"), statusChangedAt = o.str("statusChangedAt"),
         createdAt = o.str("createdAt"), cancelReason = o.str("cancelReason"),
-        pickupTravelledM = o.obj("tracking")?.int("pickupTravelledM") ?: 0, tripTravelledM = o.obj("tracking")?.int("tripTravelledM") ?: 0,
+        pickupTravelledM = o.obj("tracking")?.int("pickupTravelledM") ?: 0, tripTravelledM = o.obj("tracking")?.int("tripTravelledM") ?: 0, runningFareKobo = o.long("runningFareKobo"),
         destinationChanges = com.ninejaride.core.data.parseDestinationChanges(o["destinationChanges"] as? kotlinx.serialization.json.JsonArray), destinationVersion = o.str("destinationVersion") ?: "",
         canEditDestination = (o["canEditDestination"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
         audioRecordingNotice = o.str("audioRecordingNotice"),
@@ -219,7 +221,7 @@ class RiderApi(private val client: ApiClient) {
     suspend fun driverLocation(rideId: String): CarFix? {
         val o = client.call("GET", "/rides/$rideId/driver-location", auth = true)
         val lat = o.dbl("lat") ?: return null
-        return CarFix(MapPoint(lat, o.dbl("lng") ?: return null), o.long("at") ?: System.currentTimeMillis(), o.int("pickupTravelledM") ?: 0, o.int("tripTravelledM") ?: 0)
+        return CarFix(MapPoint(lat, o.dbl("lng") ?: return null), o.long("at") ?: System.currentTimeMillis(), o.int("pickupTravelledM") ?: 0, o.int("tripTravelledM") ?: 0, o.long("runningFareKobo"))
     }
 
     suspend fun cancel(rideId: String, reason: String?) {

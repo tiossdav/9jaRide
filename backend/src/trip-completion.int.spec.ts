@@ -61,7 +61,11 @@ suite('finishing a trip: the server holds the phone\'s numbers against its own r
   it('leaves an honest trip exactly as the driver\'s phone measured it, and does not flag it', async () => {
     const t = await tripInProgress(h, { method: 'cash', startedAgoS: 1200 });
     await t.complete(8000, 1100, 60).expect(200);
-    expect(await fare(h, t.rideId)).toMatchObject({ distance_m: 8000, duration_s: 1100, waiting_s: 60 });
+    // the distance and waiting are the phone's; the time is from the trip's start to its end by the server's clock (1200 s and the test's own running time)
+    const f = await fare(h, t.rideId);
+    expect(f).toMatchObject({ distance_m: 8000, waiting_s: 60 });
+    expect(f.duration_s).toBeGreaterThanOrEqual(1200);
+    expect(f.duration_s).toBeLessThanOrEqual(1205);
     expect(await check(h, t.rideId)).toMatchObject({ claimed_m: 8000, flagged: false });
   });
 
@@ -69,11 +73,13 @@ suite('finishing a trip: the server holds the phone\'s numbers against its own r
     const t = await tripInProgress(h, { method: 'cash', startedAgoS: 1200 });
     await t.complete(100_000, 20_000, 10_000).expect(200); // a 20-minute trip claimed as 100 km and 5.5 hours
     const f = await fare(h, t.rideId);
-    // the trip had been going 1200 s and a little over (the test's own running time), plus 3 minutes of room: at most a second or two over 1380
-    expect(f.duration_s).toBeGreaterThanOrEqual(1380);
-    expect(f.duration_s).toBeLessThanOrEqual(1385);
+    // the trip had been going 1200 s and a little over (the test's own running time): that is its time, whatever the phone says
+    expect(f.duration_s).toBeGreaterThanOrEqual(1200);
+    expect(f.duration_s).toBeLessThanOrEqual(1205);
     expect(f.waiting_s).toBe(f.duration_s); // waiting cannot be longer than the trip
-    expect(f.distance_m).toBe(Math.floor(f.duration_s * (100 / 3.6)) + 300); // and no faster than 100 km/h on average
+    // and no faster than 100 km/h on average over the time the clock allows (the trip's time plus 3 minutes of room for a late start)
+    expect(f.distance_m).toBeGreaterThanOrEqual(Math.floor((1200 + 180) * (100 / 3.6)) + 300);
+    expect(f.distance_m).toBeLessThanOrEqual(Math.floor((1205 + 180) * (100 / 3.6)) + 300);
     expect(f.distance_m).toBeLessThan(100_000);
     expect(await check(h, t.rideId)).toMatchObject({ claimed_m: 100_000, flagged: true });
     const staff = await h.staff('support');
@@ -101,6 +107,19 @@ suite('finishing a trip: the server holds the phone\'s numbers against its own r
     await stale.trail(14, 1, 1190, 600, 600); // the readings stopped ten minutes before the end
     await stale.complete(15_000, 1150).expect(200);
     expect((await fare(h, stale.rideId)).distance_m).toBe(15_000);
+  });
+
+  it('shows the rider what the trip costs so far, by the same fare rules, and nothing before the trip starts', async () => {
+    const t = await tripInProgress(h, { method: 'cash', startedAgoS: 720 }); // 12 minutes in
+    await h.pool.query(`INSERT INTO ride_tracking (ride_id, trip_m) VALUES ($1, 2000) ON CONFLICT (ride_id) DO UPDATE SET trip_m = 2000`, [t.rideId]); // and 2 km driven
+    const view = (await h.http().get(`/rides/${t.rideId}`).set(h.auth(t.rider.token)).expect(200)).body;
+    // booking fee 200 + 2 km at 120 + 12 minutes at 15 + daily tax 30 = 650 naira, to the nearest 10
+    expect(view.runningFareKobo).toBeGreaterThanOrEqual(65_000);
+    expect(view.runningFareKobo).toBeLessThanOrEqual(66_000);
+    await t.complete(2000, 720).expect(200);
+    const done = (await h.http().get(`/rides/${t.rideId}`).set(h.auth(t.rider.token)).expect(200)).body;
+    expect(done.runningFareKobo).toBeNull(); // the trip is over: the final fare is shown
+    expect(Number((await fare(h, t.rideId)).total_kobo)).toBeGreaterThanOrEqual(view.runningFareKobo);
   });
 
   it('prices a repeated completion on the first answer: nothing changes the second time', async () => {

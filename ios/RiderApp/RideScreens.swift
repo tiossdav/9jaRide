@@ -154,6 +154,7 @@ struct RideOverlay: View {
                             Spacer(minLength: 8)
                             Chip("In transit")
                         }
+                        if let fare = vm.runningFareKobo ?? r.runningFareKobo { Txt("\(naira(fare)) so far", 15, 700, color: C.greenAccent).padding(.top, 4) }
                         if let left, done + left > 0 {
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {

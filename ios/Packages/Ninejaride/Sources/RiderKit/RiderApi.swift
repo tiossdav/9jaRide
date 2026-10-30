@@ -47,6 +47,8 @@ public struct RideView: Equatable, Identifiable, Sendable {
     /// Distance the driver really drove (from their GPS), apart for the way to the pickup and the trip. Final once the trip is done.
     public var pickupTravelledM = 0
     public var tripTravelledM = 0
+    /// What the trip in progress costs so far, by the fare rules the final price uses. Nil when it is not in progress.
+    public var runningFareKobo: Kobo?
     /// Changes of drop-off made during this trip, newest first. `dropoff` is always the current one; the pickup never changes.
     public var destinationChanges: [DestinationChange] = []
     /// Changes whenever the drop-off changes, so the held request knows to answer.
@@ -61,7 +63,7 @@ public struct RideView: Equatable, Identifiable, Sendable {
 public struct HomeCard: Equatable, Identifiable, Sendable { public var id: String; public var kind: String; public var title: String; public var body: String }
 
 /// Where the driver is, when that was reported, and how far they have driven.
-public struct CarFix: Equatable, Sendable { public var point: MapPoint; public var atMs: Int64; public var pickupTravelledM: Int; public var tripTravelledM: Int }
+public struct CarFix: Equatable, Sendable { public var point: MapPoint; public var atMs: Int64; public var pickupTravelledM: Int; public var tripTravelledM: Int; public var runningFareKobo: Kobo? = nil }
 
 public struct RideListItem: Equatable, Identifiable, Sendable {
     public var id: String
@@ -122,7 +124,7 @@ public func parseRide(_ o: JSON) -> RideView? {
         discountKobo: o["discountKobo"]?.long ?? 0, payableKobo: o["payableKobo"]?.long, promoCode: o["promoCode"]?.string, distanceM: o["distanceM"]?.int, durationS: o["durationS"]?.int,
         myRating: o["myRating"]?.int, scheduledFor: o["scheduledFor"]?.string, statusChangedAt: o["statusChangedAt"]?.string, createdAt: o["createdAt"]?.string,
         cancelReason: o["cancelReason"]?.string, driver: driver,
-        pickupTravelledM: o["tracking"]?["pickupTravelledM"]?.int ?? 0, tripTravelledM: o["tracking"]?["tripTravelledM"]?.int ?? 0,
+        pickupTravelledM: o["tracking"]?["pickupTravelledM"]?.int ?? 0, tripTravelledM: o["tracking"]?["tripTravelledM"]?.int ?? 0, runningFareKobo: o["runningFareKobo"]?.long,
         destinationChanges: parseDestinationChanges(o["destinationChanges"]), destinationVersion: o["destinationVersion"]?.string ?? "",
         canEditDestination: o["canEditDestination"]?.bool == true || o["canEditDestination"]?.string == "true", audioRecordingNotice: o["audioRecordingNotice"]?.string)
 }
@@ -218,7 +220,7 @@ public final class RiderApi: @unchecked Sendable {
     public func driverLocation(_ rideId: String) async throws -> CarFix? {
         let o = try await client.call("GET", "/rides/\(rideId)/driver-location", auth: true)
         guard let lat = o["lat"]?.double, let lng = o["lng"]?.double else { return nil }
-        return CarFix(point: MapPoint(lat, lng), atMs: o["at"]?.long ?? Int64(Date().timeIntervalSince1970 * 1000), pickupTravelledM: o["pickupTravelledM"]?.int ?? 0, tripTravelledM: o["tripTravelledM"]?.int ?? 0)
+        return CarFix(point: MapPoint(lat, lng), atMs: o["at"]?.long ?? Int64(Date().timeIntervalSince1970 * 1000), pickupTravelledM: o["pickupTravelledM"]?.int ?? 0, tripTravelledM: o["tripTravelledM"]?.int ?? 0, runningFareKobo: o["runningFareKobo"]?.long)
     }
 
     public func cancel(_ rideId: String, reason: String?) async throws {
