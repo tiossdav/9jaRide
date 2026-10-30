@@ -214,8 +214,14 @@ struct WhereToScreen: View {
 
 struct SetOnMapScreen: View {
     @Bindable var vm: RiderViewModel
+    /// Fixed when the screen opens. Moving the map clears previewStart, and a start worked out again after that would fall back to the
+    /// rider's own location and pull the map away from the spot they were dragging to.
+    @State private var start: MapPoint?
+    init(vm: RiderViewModel) {
+        self.vm = vm
+        _start = State(initialValue: vm.previewStart ?? (vm.activeField == 0 ? vm.pickup?.point : vm.dropoff?.point) ?? vm.location.point)
+    }
     var body: some View {
-        let start = vm.previewStart ?? (vm.activeField == 0 ? vm.pickup?.point : vm.dropoff?.point) ?? vm.location.point
         ZStack {
             MapPanel(center: start ?? nigeriaCentre, zoom: start != nil ? 15.5 : nigeriaZoom, onCenterChange: { vm.onMapMoved($0) }).ignoresSafeArea()
             CenterPin()
