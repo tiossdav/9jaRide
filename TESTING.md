@@ -294,3 +294,11 @@ The website (`website-next`, page `/drive/apply/`) has the same step form as the
 - **Try it:** two test accounts, one entering the other's code, then finish a trip as the new rider. Two awards appear in Bonus Awards; fund the account, approve, and check each wallet.
 - **Fare so far:** during a trip the rider app shows "₦X so far" under the minutes left. It is worked out with the same fare rules as the final price, so it never ends above the final fare.
 - **Trip time:** a finished trip is priced on the time from its start to its end by the server's clock.
+
+## Taking one more ride near the end of a trip
+- **What happens:** a driver whose trip is in transit and who is within 1 km of where it ends may be offered one more ride. The offer appears as a "New trip request" sheet on the trip screen (with the booking alert), and **Accept** puts that ride behind the current trip: the trip screen then shows a "Next trip - starts after this one" card. Only one ride can wait.
+- **When the trip ends,** the waiting ride becomes the driver's current ride at once (they go straight to its pickup screen). The finished trip is priced exactly as before: nothing about the waiting ride touches its fare.
+- **If the waiting ride is cancelled** by its rider, the current trip carries on and another ride may be taken. If the current trip is cancelled or ends, the waiting ride is promoted the same way.
+- **The drop-off:** if the rider changes the destination mid-trip, the "1 km from the end" test follows the new place.
+- **Try it (two phones or the emulator):** start a trip with a test rider, drive (or use a mock location) to within 1 km of its drop-off, and book a second ride whose pickup is nearby from another rider account. The driver gets the sheet; accept it, finish the first trip, and check the second is now the current ride.
+- **Database:** migration 053 adds `rides.follows_ride_id` and relaxes "one active ride per driver" to "one current and one waiting". It carries the `-- contract: approved` marker the migration check asks for, because it replaces an index; it only widens what is allowed.

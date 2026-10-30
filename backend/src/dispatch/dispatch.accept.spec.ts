@@ -5,7 +5,9 @@ import { keys } from './dispatch.types';
 // real concurrent accepts need the integration test against Postgres + Valkey (see backend/README.md).
 function setup(opts: { offeredTo?: string | null; lockFree?: boolean; assignRows?: number; offerRows?: number; assignError?: any }) {
   const redis: any = {
-    get: jest.fn().mockResolvedValue(opts.offeredTo ?? null),
+    // only the ride's offer key holds a driver; a driver with no current trip has nothing under their own ride key
+    get: jest.fn((key: string) => Promise.resolve(key.endsWith(':offer') ? (opts.offeredTo ?? null) : null)),
+    hget: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(opts.lockFree === false ? null : 'OK'),
     del: jest.fn().mockResolvedValue(1),
     multi: jest.fn(() => ({ hset: () => redis._m, set: () => redis._m, del: () => redis._m, exec: jest.fn().mockResolvedValue([]) })),

@@ -275,7 +275,8 @@ public final class DriverApi: @unchecked Sendable {
             pickup: pt(r["pickup"]), pickupAddress: r["pickup"]?["address"]?.string, dropoff: pt(r["dropoff"]), dropoffAddress: r["dropoff"]?["address"]?.string,
             expectedKobo: r["expectedKobo"]?.long, riderName: r["rider"]?["name"]?.string ?? "Rider",
             pickupTravelledM: r["tracking"]?["pickupTravelledM"]?.int ?? 0, tripTravelledM: r["tracking"]?["tripTravelledM"]?.int ?? 0, riderPhone: r["rider"]?["phone"]?.string,
-            destinationVersion: r["destinationVersion"]?.string ?? "", destinationChange: parseDestinationChange(r["destinationChange"]))
+            destinationVersion: r["destinationVersion"]?.string ?? "", destinationChange: parseDestinationChange(r["destinationChange"]),
+            nextTrip: r["nextTrip"]?["rideId"]?.string.map { NextTripInfo(rideId: $0, code: r["nextTrip"]?["code"]?.string ?? "", pickupAddress: r["nextTrip"]?["pickup"]?["address"]?.string, dropoffAddress: r["nextTrip"]?["dropoffAddress"]?.string, riderName: r["nextTrip"]?["riderName"]?.string ?? "Rider") })
     }
 
     /// True when the ride is now this driver's; false when it was taken, timed out or cancelled.

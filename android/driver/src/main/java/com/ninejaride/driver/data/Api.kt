@@ -38,7 +38,12 @@ class ServerRide(val rideId: String, val code: String, val status: String, val c
                  val riderPhone: String? = null,
                  /** Changes whenever the rider changes the drop-off, and the newest change, so the app can follow the new route. */
                  val destinationVersion: String = "",
-                 val destinationChange: com.ninejaride.core.data.DestinationChange? = null)
+                 val destinationChange: com.ninejaride.core.data.DestinationChange? = null,
+                 /** The one ride accepted to start after this one, when there is one. */
+                 val nextTrip: NextTripInfo? = null)
+
+/** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
+class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
 
 class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null)
 
@@ -341,6 +346,7 @@ class Api(context: Context) {
             pt(o.obj("pickup")), o.obj("pickup")?.str("address"), pt(o.obj("dropoff")), o.obj("dropoff")?.str("address"), o.lng("expectedKobo"), o.obj("rider")?.str("name") ?: "Rider",
             (o.obj("tracking")?.lng("pickupTravelledM") ?: 0).toInt(), (o.obj("tracking")?.lng("tripTravelledM") ?: 0).toInt(),
             o.obj("rider")?.str("phone"), o.str("destinationVersion") ?: "", com.ninejaride.core.data.parseDestinationChange(o.obj("destinationChange")),
+            o.obj("nextTrip")?.let { n -> NextTripInfo(n.str("rideId") ?: return@let null, n.str("code") ?: "", n.obj("pickup")?.str("address"), n.str("dropoffAddress"), n.str("riderName") ?: "Rider") },
         )
     }
 

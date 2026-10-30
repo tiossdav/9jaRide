@@ -268,6 +268,12 @@ public final class DriverViewModel {
     public var receipt = FareReceipt.empty
     @ObservationIgnored var realRideId: String?
     public var offerSeconds = 15
+    /// A ride offered while the current trip is nearly over. It is answered on the trip screen and does not touch the current trip.
+    public var nextOffer: ServerOffer?
+    public var nextOfferSeconds = 0
+    /// The ride waiting behind the current trip, once accepted.
+    public var nextTrip: NextTripInfo?
+    @ObservationIgnored var nextOfferJob: Task<Void, Never>?
     public var waitingSeconds = 0
     public var tripSeconds = 0
     public var tripKm = 0.0

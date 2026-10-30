@@ -16,6 +16,7 @@ import {
   SEARCH_RADII_KM,
   DESTINATION_MODE_RADIUS_KM,
   distanceKm,
+  NEXT_TRIP_RADIUS_KM,
   SEARCH_WINDOW_SECONDS,
   keys,
 } from './dispatch.types';
@@ -68,7 +69,9 @@ export class DispatchService {
     if (ping.mockLocation) return; // spoofed positions never enter matching
     const stateKey = keys.driverState(ping.driverId);
     // A driver on a trip keeps pinging; that must not put them back into matching, even after a gap in signal.
-    const status = (await this.redis.exists(keys.driverRide(ping.driverId))) ? 'on_trip' : 'available';
+    const onTrip = await this.redis.exists(keys.driverRide(ping.driverId));
+    // 'finishing': on a trip that is within 1 km of its end with no next trip waiting yet; such a driver may be offered one more ride
+    const status = !onTrip ? 'available' : (await this.nearTripEnd(ping)) ? 'finishing' : 'on_trip';
     await this.redis
       .multi()
       .geoadd(keys.geo(ping.category), ping.lng, ping.lat, ping.driverId)
@@ -82,6 +85,14 @@ export class DispatchService {
       })
       .expire(stateKey, DRIVER_STATE_TTL_SECONDS)
       .exec();
+  }
+
+  private async nearTripEnd(ping: DriverPing): Promise<boolean> {
+    const [end, next] = await this.redis.mget(keys.driverRideEnd(ping.driverId), keys.driverNextRide(ping.driverId));
+    if (!end || next) return false;
+    const [lat, lng] = end.split(',').map(Number);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    return distanceKm({ lat: ping.lat, lng: ping.lng }, { lat, lng }) <= NEXT_TRIP_RADIUS_KM;
   }
 
   /** A busy flag for fare estimates: a category is busy when no driver is available inside the largest radius. */
@@ -224,7 +235,7 @@ export class DispatchService {
         await this.redis.zrem(keys.geo(category), driverId);
         continue;
       }
-      if (state.status !== 'available') continue;
+      if (state.status !== 'available' && state.status !== 'finishing') continue;
       const distanceKm = Number(dist);
       const score = Number(state.score ?? 1);
       out.push({ driverId, distanceKm, rank: distanceKm * (2 - score) + (await this.cancellationPenaltyKm(driverId)) });
@@ -279,13 +290,20 @@ export class DispatchService {
     const locked = await this.redis.set(lockKey, driverId, 'PX', ACCEPT_LOCK_MS, 'NX');
     if (!locked) return { ok: false, reason: 'ride_taken' };
 
+    // A driver still on a trip may take this ride only to start after it, and only while near its end: it waits behind the current one
+    const current = await this.redis.get(keys.driverRide(driverId));
+    if (current && (await this.redis.hget(keys.driverState(driverId), 'status')) !== 'finishing') {
+      await this.redis.del(lockKey);
+      return { ok: false, reason: 'driver_busy' };
+    }
+
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const assigned = await client.query(
-        `UPDATE rides SET driver_id = $1, status = 'DRIVER_ASSIGNED', updated_at = now()
+        `UPDATE rides SET driver_id = $1, status = 'DRIVER_ASSIGNED', follows_ride_id = $3, updated_at = now()
           WHERE id = $2 AND status = 'SEARCHING_DRIVER' RETURNING rider_id`,
-        [driverId, rideId],
+        [driverId, rideId, current ?? null],
       );
       if (assigned.rowCount === 0) {
         await client.query('ROLLBACK');
@@ -310,8 +328,13 @@ export class DispatchService {
       await client.query(`UPDATE ride_offers SET status = 'LOST', responded_at = now() WHERE ride_id = $1 AND status = 'OFFERED'`, [rideId]);
       await client.query('COMMIT');
 
-      // Driver is now on a ride: out of matching until they finish.
-      await this.redis.multi().hset(keys.driverState(driverId), 'status', 'on_trip').set(keys.driverRide(driverId), rideId, 'EX', 4 * 3600).del(keys.rideOffer(rideId)).del(keys.driverOffer(driverId)).exec();
+      if (current) {
+        // waiting behind the current trip: that one stays the driver's current ride, and no more offers come until it ends
+        await this.redis.multi().hset(keys.driverState(driverId), 'status', 'on_trip').set(keys.driverNextRide(driverId), rideId, 'EX', 4 * 3600).del(keys.rideOffer(rideId)).del(keys.driverOffer(driverId)).exec();
+      } else {
+        // Driver is now on a ride: out of matching until they finish.
+        await this.redis.multi().hset(keys.driverState(driverId), 'status', 'on_trip').set(keys.driverRide(driverId), rideId, 'EX', 4 * 3600).del(keys.rideOffer(rideId)).del(keys.driverOffer(driverId)).exec();
+      }
       await this.notifier.rideAssigned(assigned.rows[0].rider_id, driverId, rideId);
       return { ok: true, rideId };
     } catch (e: any) {

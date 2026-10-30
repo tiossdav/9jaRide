@@ -230,6 +230,17 @@ public struct ServerRide: Equatable, Sendable {
     /// Changes whenever the rider changes the drop-off, and the newest change, so the app can follow the new route.
     public var destinationVersion = ""
     public var destinationChange: DestinationChange?
+    /// The one ride accepted to start after this one, when there is one.
+    public var nextTrip: NextTripInfo?
+}
+
+/// A ride waiting behind the current trip: who and where, so the driver knows what comes next.
+public struct NextTripInfo: Equatable, Sendable {
+    public var rideId: String
+    public var code: String
+    public var pickupAddress: String?
+    public var dropoffAddress: String?
+    public var riderName: String
 }
 
 public struct ServerFare: Equatable, Sendable {
