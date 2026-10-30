@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Segmented, SearchBox, Toast, useAction, useConfirm, go } from '../bits';
 import { Icon, Loading, Modal, Pill, Stat, dateTime, initials, title, useLoad } from '../ui';
+import { words } from '../capitalize';
 
 export type StaffRole = 'support' | 'finance' | 'admin';
 interface Member { id: string; name: string; email: string; phone: string | null; role: StaffRole; active: boolean; pendingFirstLogin: boolean; lastLoginAt: string | null; createdAt: string; invitedBy: string | null }
@@ -42,8 +43,8 @@ function InviteModal({ onClose, onDone }: { onClose: () => void; onDone: (who: s
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Invite team member</h3>
       <div className="grid g2">
-        <div className="field"><label htmlFor="fn">First name</label><input id="fn" className="input" placeholder="Ada" value={first} onChange={(e) => setFirst(e.target.value)} autoFocus /></div>
-        <div className="field"><label htmlFor="ln">Last name</label><input id="ln" className="input" placeholder="Okonkwo" value={last} onChange={(e) => setLast(e.target.value)} /></div>
+        <div className="field"><label htmlFor="fn">First name</label><input id="fn" className="input" placeholder="Ada" value={first} onChange={(e) => setFirst(words(e.target.value))} autoFocus /></div>
+        <div className="field"><label htmlFor="ln">Last name</label><input id="ln" className="input" placeholder="Okonkwo" value={last} onChange={(e) => setLast(words(e.target.value))} /></div>
       </div>
       <div className="field"><label htmlFor="em">Email address</label><input id="em" className="input" type="email" placeholder="name@9jaridepro.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       <div className="grid g2">

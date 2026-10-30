@@ -5,6 +5,8 @@ import { NotificationBell, NotificationStack, SosIndicator, useNotifications } f
 import { useConfirm } from './bits';
 import { ChangePassword } from './ChangePassword';
 import { Icon, IconName } from './ui';
+import logoOnDark from './assets/logo-on-dark.png';
+import logoOnLight from './assets/logo-on-light.png';
 
 type Role = 'support' | 'finance' | 'admin' | 'business';
 interface Child { label: string; icon: IconName; to?: string; roles?: Role[] }
@@ -111,7 +113,10 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
     <div className="shell">
       <aside className={'side' + (collapsed ? ' collapsed' : '')}>
         <div className="brand">
-          <span className="logo">9<i>ja</i>Ride<sup>Pro</sup></span>
+          <span className="logo" role="img" aria-label="9jaRide Pro">
+            <img className="on-dark" src={logoOnDark} alt="" />
+            <img className="on-light" src={logoOnLight} alt="" />
+          </span>
           <span className="role">{me?.role === 'admin' ? 'SuperAdmin' : roleLabel(me?.role)}</span>
         </div>
         <nav className="menu">
