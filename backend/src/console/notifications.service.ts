@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { Role } from '../auth/auth.types';
 import { PG_POOL } from '../common/infra.module';
 
-export type NoticeType = 'sos' | 'booking' | 'driver' | 'rider' | 'verification' | 'payment' | 'vehicle' | 'support';
+export type NoticeType = 'sos' | 'booking' | 'driver' | 'rider' | 'verification' | 'payment' | 'vehicle' | 'support' | 'bonus';
 export interface Notice {
   id: string; // stable, so the portal never shows the same event twice
   type: NoticeType;
@@ -15,7 +15,7 @@ export interface Notice {
 }
 
 /** Which kinds of event each team sees. Money events go to finance and admin; the operational ones to support and admin. */
-const MONEY: NoticeType[] = ['payment'];
+const MONEY: NoticeType[] = ['payment', 'bonus'];
 const OPERATIONS: NoticeType[] = ['sos', 'booking', 'driver', 'rider', 'verification', 'vehicle', 'support'];
 const sees = (role: Role): NoticeType[] => (role === 'admin' ? [...OPERATIONS, ...MONEY] : role === 'finance' ? MONEY : OPERATIONS);
 
@@ -83,6 +83,11 @@ export class NotificationsService {
       for (const a of await this.q(
         `SELECT a.id, a.kind, a.amount_kobo, a.created_at, u.full_name FROM ledger_adjustments a JOIN users u ON u.id = a.user_id WHERE a.status = 'PENDING_APPROVAL' AND a.created_at > $1 ORDER BY a.created_at DESC LIMIT 20`, [since],
       )) add({ id: `adjust:${a.id}`, type: 'payment', severity: 'info', title: 'Adjustment waiting for approval', text: `${a.kind} of ${naira(a.amount_kobo)} for ${a.full_name}.`, at: a.created_at, link: '/finances/adjustments' });
+    }
+    if (allowed.has('bonus')) {
+      for (const b of await this.q(
+        `SELECT b.id, b.kind, b.amount_kobo, b.created_at, u.full_name FROM bonus_awards b JOIN users u ON u.id = b.user_id WHERE b.status = 'PENDING' AND b.created_at > $1 ORDER BY b.created_at DESC LIMIT 20`, [since],
+      )) add({ id: `bonus:${b.id}`, type: 'bonus', severity: 'info', title: 'Bonus waiting for approval', text: `${b.kind === 'maintenance' ? 'Maintenance bonus' : 'Referral bonus'} of ${naira(b.amount_kobo)} for ${b.full_name}.`, at: b.created_at, link: '/setup/bonus-awards' });
     }
 
     items.sort((a, b) => +new Date(b.at) - +new Date(a.at));

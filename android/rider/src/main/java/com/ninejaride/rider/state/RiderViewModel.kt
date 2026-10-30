@@ -96,6 +96,8 @@ val DEFAULT_HOME_CARDS = listOf(
 class RiderViewModel(app: Application) : AndroidViewModel(app) {
     private val client = ApiClient(app, BuildConfig.API_BASE_URL, BuildConfig.VERSION_NAME)
     val api = RiderApi(client)
+    /** The shared client, for screens that call the server themselves (the referral panel). */
+    val apiClient get() = client
     init { com.ninejaride.core.data.MapsGateway.client = client } // place search, addresses and routes go through the server
     val location = DeviceLocation(app)
     private val prefs = app.getSharedPreferences("rider_state", Context.MODE_PRIVATE)

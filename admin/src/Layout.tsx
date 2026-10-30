@@ -7,7 +7,7 @@ import { ChangePassword } from './ChangePassword';
 import { Icon, IconName } from './ui';
 
 type Role = 'support' | 'finance' | 'admin' | 'business';
-interface Child { label: string; icon: IconName; to?: string; roles?: Role[] }
+interface Child { label: string; icon: IconName; to?: string; roles?: Role[]; badge?: 'bonus' }
 interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean }
 const OPS: Role[] = ['support', 'admin'];
 const MONEY: Role[] = ['finance', 'admin'];
@@ -56,11 +56,11 @@ const NAV: { group: string; items: Item[] }[] = [
         label: 'Setup', icon: 'gear', roles: ['support', 'finance', 'admin'],
         children: [
           { label: 'Asset Type', icon: 'layers', to: '/setup/asset-types' }, { label: 'Trip Fees', icon: 'link', to: '/pricing', roles: OPS }, { label: 'Revenue Setup', icon: 'pie', to: '/setup/revenue' },
-          { label: 'Rider home content', icon: 'layers', to: '/setup/home-cards' }, { label: 'Bonus Rules', icon: 'gift' }, { label: 'Bonus Awards', icon: 'award' }, { label: 'Cancellation Policy', icon: 'ban', to: '/setup/cancellation' }, { label: 'Operating Area', icon: 'map', to: '/setup/operating-area' }, { label: 'Vehicle Savings Share', icon: 'pie', to: '/setup/vehicle-savings' }, { label: 'Driver reminders', icon: 'clock', to: '/setup/reminders' },
+          { label: 'Rider home content', icon: 'layers', to: '/setup/home-cards' }, { label: 'Bonus Rules', icon: 'gift', to: '/setup/bonus-rules', roles: ['finance', 'admin'] }, { label: 'Bonus Awards', icon: 'award', to: '/setup/bonus-awards', roles: ['finance', 'admin'], badge: 'bonus' }, { label: 'Cancellation Policy', icon: 'ban', to: '/setup/cancellation' }, { label: 'Operating Area', icon: 'map', to: '/setup/operating-area' }, { label: 'Vehicle Savings Share', icon: 'pie', to: '/setup/vehicle-savings' }, { label: 'Driver reminders', icon: 'clock', to: '/setup/reminders' },
         ],
       },
       { label: 'Team', icon: 'user', roles: ['admin'], children: [{ label: 'Members', icon: 'users', to: '/team' }, { label: 'Roles', icon: 'shield', to: '/team/roles' }] },
-      { label: 'Referrals', icon: 'share', roles: ['admin'] },
+      { label: 'Referrals', icon: 'share', to: '/referrals', roles: ['finance', 'admin'] },
       { label: 'Activity Logs', icon: 'activity', to: '/activity', roles: ['admin'] },
     ],
   },
@@ -70,7 +70,7 @@ const NAV: { group: string; items: Item[] }[] = [
 const CRUMBS: [string, string[]][] = [
   ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
-  ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
+  ['/setup/bonus-rules', ['Setup', 'Bonus Rules']], ['/setup/bonus-awards', ['Setup', 'Bonus Awards']], ['/referrals', ['Referrals']], ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
   ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
   ['/people', ['Users', 'Profile']], ['/vehicles', ['Vehicles']], ['/finances/wallet', ['Finances', 'Wallet']], ['/finances/payouts', ['Finances', 'Driver payouts']], ['/finances/debts', ['Finances', 'Driver debts']], ['/finances/vehicle-plans', ['Finances', 'Vehicle plans']], ['/finances/vehicle-savings', ['Finances', 'Vehicle savings']], ['/setup/vehicle-savings', ['Setup', 'Vehicle Savings Share']], ['/fleet/businesses', ['Fleet', 'Businesses']], ['/fleet', ['Fleet']],
   ['/finances/adjustments', ['Finances', 'Adjustments']], ['/finances/reconciliation', ['Finances', 'Reconciliation']], ['/activity', ['Activity Logs']], ['/team/roles', ['Team', 'Roles']], ['/team', ['Team', 'Members']],
@@ -98,6 +98,15 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
   const nav = useNavigate();
   const loc = useLocation();
   useEffect(() => { get('/me').then(setMe).catch(() => undefined); }, []);
+  // awards waiting for approval, shown beside "Bonus Awards" in the menu (only those who can approve ask)
+  const [pendingBonus, setPendingBonus] = useState(0);
+  useEffect(() => {
+    if (me?.role !== 'finance' && me?.role !== 'admin') return;
+    const load = () => get('/admin/bonus/summary').then((s) => setPendingBonus(s?.pendingCount ?? 0)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, [me?.role, loc.pathname]);
   const [, newMinute] = useState(0);
   useEffect(() => { const t = setInterval(() => newMinute((n) => n + 1), 60_000); return () => clearInterval(t); }, []); // the date in the header moves on at midnight
   // Finance staff have no dashboard: send them to the money overview.
@@ -131,7 +140,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
                       {expanded && !collapsed && (
                         <div className="sub-nav">
                           {i.children.filter((c) => !c.roles || !me || c.roles.includes(me.role as Role)).map((c) => c.to
-                            ? <NavLink key={c.label} to={c.to} className={({ isActive }) => 'nav sub' + (isActive ? ' on' : '')}><Icon name={c.icon} size={16} /><span>{c.label}</span></NavLink>
+                            ? <NavLink key={c.label} to={c.to} className={({ isActive }) => 'nav sub' + (isActive ? ' on' : '')}><Icon name={c.icon} size={16} /><span>{c.label}</span>{c.badge === 'bonus' && pendingBonus > 0 && <span className="nav-count" aria-label={`${pendingBonus} waiting`}>{pendingBonus}</span>}</NavLink>
                             : <Soon key={c.label} icon={c.icon} label={c.label} sub />)}
                         </div>
                       )}

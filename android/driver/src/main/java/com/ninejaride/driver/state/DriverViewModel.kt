@@ -90,6 +90,8 @@ val STOP_REASONS = listOf("Traffic", "Vehicle issue", "Rider request", "Security
  */
 class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private val api = Api(app)
+    /** The shared client, for screens that call the server themselves (the referral panel). */
+    val apiClient get() = api.client
     val demo = BuildConfig.DEMO_MODE
 
     // ------------------------------------------------------------------ navigation

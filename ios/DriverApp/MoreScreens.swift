@@ -267,6 +267,8 @@ struct BonusScreen: View {
                             Txt("Stay available for requests", 14.5, 800)
                             Txt("Declining or ignoring trip requests, or cancelling trips after accepting them, could affect how often you receive requests.", 12.5, 500, color: C.muted)
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.orangeTint, in: RoundedRectangle(cornerRadius: 18))
+                        Txt("REFER A DRIVER OR RIDER", 12, 600, color: C.muted, spacing: 1).padding(.top, 6)
+                        ReferralPanel(client: vm.client) { code in "Join 9jaRide Pro. Use my referral code \(code) when you sign up. https://9jaridepro.com" }
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
             }

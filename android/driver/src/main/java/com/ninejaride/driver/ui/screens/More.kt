@@ -362,6 +362,8 @@ fun BonusScreen(vm: DriverViewModel) {
                 Txt("Stay available for requests", 14.5f, 800)
                 Txt("Declining or ignoring trip requests, or cancelling trips after accepting them, could affect how often you receive requests.", 12.5f, 500, C.Muted)
             }
+            Txt("REFER A DRIVER OR RIDER", 12f, 600, C.Muted, letterSpacing = 1f)
+            com.ninejaride.core.ui.components.ReferralPanel(vm.apiClient) { code -> "Join 9jaRide Pro. Use my referral code $code when you sign up. https://9jaridepro.com" }
         }
     }
 }
