@@ -34,7 +34,7 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /**
  * Two bonuses, both paid by a staff member approving them (so none is paid by surprise) out of one separate account, platform:bonus_fund, that is topped up
  * outside the apps:
- *  - maintenance: a driver's qualifying distance (the way to each pickup plus the trip, from the GPS the server kept) reaches 3,500 km, then every 3,500 km after.
+ *  - maintenance: once, when a driver's qualifying distance (the way to each pickup plus the trip, from the GPS the server kept) reaches 3,500 km. No more after that.
  *  - referral: a person brought in with someone's code finishes their first trip; both get the amount.
  */
 @Injectable()
@@ -60,18 +60,17 @@ export class BonusService {
     return (await this.pool.query(`SELECT amount_kobo, threshold_km, active FROM bonus_rules WHERE kind = $1`, [kind])).rows[0] as { amount_kobo: string; threshold_km: number | null; active: boolean } | undefined;
   }
 
-  /** Awards every 3,500 km milestone the driver has reached and not been given yet. Nothing is awarded while the amount is 0 or the rule is off; the milestones are caught up once it is set. */
+  /** Awards the one maintenance bonus once the driver has reached the distance. Nothing is awarded while the amount is 0 or the rule is off; it is awarded on their next finished trip once an amount is set. */
   async maintenance(driverId: string): Promise<void> {
     const rule = await this.rule('maintenance');
     if (!rule || !rule.active || !rule.threshold_km || Number(rule.amount_kobo) <= 0) return;
     const { rows } = await this.pool.query(
       `SELECT COALESCE(sum(t.pickup_leg_m + t.trip_m), 0)::bigint AS m FROM ride_tracking t JOIN rides r ON r.id = t.ride_id WHERE r.driver_id = $1 AND r.status = 'TRIP_COMPLETED'`, [driverId]);
-    const reached = Math.floor(Number(rows[0].m) / (rule.threshold_km * 1000));
-    for (let n = 1; n <= reached; n++) {
-      await this.pool.query(
-        `INSERT INTO bonus_awards (kind, user_id, milestone, amount_kobo, note) VALUES ('maintenance', $1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [driverId, n, rule.amount_kobo, `Maintenance bonus: ${(n * rule.threshold_km).toLocaleString('en-NG')} km`]);
-    }
+    if (Number(rows[0].m) < rule.threshold_km * 1000) return;
+    // one award per driver, ever: the unique index on (user, milestone) makes a repeat do nothing
+    await this.pool.query(
+      `INSERT INTO bonus_awards (kind, user_id, milestone, amount_kobo, note) VALUES ('maintenance', $1, 1, $2, $3) ON CONFLICT DO NOTHING`,
+      [driverId, rule.amount_kobo, `Maintenance bonus: ${rule.threshold_km.toLocaleString('en-NG')} km reached`]);
   }
 
   private async qualifyReferral(userId: string, rideId: string): Promise<void> {

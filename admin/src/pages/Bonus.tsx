@@ -41,7 +41,7 @@ export function BonusRules() {
             <tr key={r.kind}>
               <td><b>{r.kind === 'maintenance' ? 'Maintenance bonus' : 'Referral bonus'}</b></td>
               <td>{r.kind === 'maintenance'
-                ? <>A driver whose qualifying distance reaches {r.thresholdKm?.toLocaleString('en-NG')} km, and again every {r.thresholdKm?.toLocaleString('en-NG')} km after<div className="note">Counts the way to each pickup plus the trip itself, once the trip is finished.</div></>
+                ? <>A driver whose qualifying distance reaches {r.thresholdKm?.toLocaleString('en-NG')} km, once<div className="note">Counts the way to each pickup plus the trip itself, once the trip is finished.</div></>
                 : <>Both people: the one who brought someone in, and the new rider or driver, after the new person&apos;s first finished trip</>}</td>
               <td>{r.amountKobo > 0 ? naira(r.amountKobo) : <span className="note">Not set: nothing is awarded</span>}</td>
               <td><Pill tone={r.active && r.amountKobo > 0 ? 'green' : 'grey'}>{r.active && r.amountKobo > 0 ? 'On' : 'Off'}</Pill></td>

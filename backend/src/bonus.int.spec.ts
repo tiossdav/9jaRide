@@ -110,7 +110,7 @@ suite('bonuses and referrals', () => {
     expect(listed.items.map((i: { id: string }) => i.id)).toContain(forRider.id);
   });
 
-  it('awards the maintenance bonus at 3,500 km (pickup distance and trip distance together), then again at 7,000, once each', async () => {
+  it('awards the maintenance bonus once, at 3,500 km (pickup distance and trip distance together), and never again', async () => {
     await h.http().put('/admin/bonus/rules/maintenance').set(h.auth(admin.token)).send({ amountKobo: 1_000_000, thresholdKm: 3500, active: true }).expect(204);
     const driver = await newDriver(h, 'Long Distance');
     const rider = await h.login('rider', 'Regular Rider');
@@ -120,11 +120,11 @@ suite('bonuses and referrals', () => {
     expect(await awardsOf(h, driver.id)).toMatchObject([{ kind: 'maintenance', milestone: 1, status: 'PENDING', amount_kobo: '1000000' }]);
     await finishTrip(h, rider, driver, 100_000);
     expect(await awardsOf(h, driver.id)).toHaveLength(1); // still the first
-    await finishTrip(h, rider, driver, 3_400_000); // past 7,000 km
-    expect((await awardsOf(h, driver.id)).map((a) => a.milestone)).toEqual([1, 2]);
+    await finishTrip(h, rider, driver, 3_400_000); // past 7,000 km: still only the one
+    expect((await awardsOf(h, driver.id)).map((a) => a.milestone)).toEqual([1]);
   });
 
-  it('awards nothing while the maintenance amount is 0, and catches the milestones up once it is set', async () => {
+  it('awards nothing while the maintenance amount is 0, and awards it on the next trip once it is set', async () => {
     await h.pool.query(`UPDATE bonus_rules SET amount_kobo = 0 WHERE kind = 'maintenance'`);
     const driver = await newDriver(h, 'Waiting Driver');
     const rider = await h.login('rider', 'Another Rider');
