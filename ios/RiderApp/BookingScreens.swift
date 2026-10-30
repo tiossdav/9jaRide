@@ -168,7 +168,7 @@ struct AddressInput: View {
     }
 
     @ViewBuilder private var field: some View {
-        let tf = TextField(hint, text: $text).font(appFont(14.5, 600)).foregroundStyle(C.ink).submitLabel(.search).autocorrectionDisabled()
+        let tf = TextField(hint, text: $text).font(appFont(14.5, 600)).foregroundStyle(C.ink).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.words)
         if let focus { tf.focused(focus, equals: tag).onChange(of: focus.wrappedValue) { _, f in if f == tag { onFocused() } } }
         else { tf }
     }

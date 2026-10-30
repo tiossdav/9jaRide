@@ -39,6 +39,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
@@ -98,7 +99,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, hint: String
         Txt(label, 12.5f, 600, C.Muted)
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = if (keyboard == KeyboardType.Text && !phone) KeyboardCapitalization.Words else KeyboardCapitalization.None),
             textStyle = type(15f, 500, C.Ink),
             cursorBrush = SolidColor(C.GreenAccent),
             modifier = Modifier.fillMaxWidth(),

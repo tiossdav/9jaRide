@@ -231,7 +231,7 @@ private fun AddressInput(label: String, value: String, active: Boolean, hint: St
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         BasicTextField(
             value = field, onValueChange = { field = it; if (it.text != value) { echoes.addLast(it.text); if (echoes.size > 12) echoes.removeFirst(); onChange(it.text) } }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
             textStyle = type(14.5f, 600, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
             modifier = Modifier.weight(1f).let { if (focus != null) it.focusRequester(focus) else it }
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() },
