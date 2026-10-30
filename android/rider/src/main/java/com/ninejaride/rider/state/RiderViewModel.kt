@@ -576,6 +576,14 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** From the latest position answer; the ride itself carries the figure from when it was last fetched. */
     var runningFareKobo by mutableStateOf<Long?>(null)
     private var lastSharedAtMs = 0L
+    /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
+    var safetyCheckOpen by mutableStateOf(false)
+    fun answerSafety(ok: Boolean) {
+        val id = ride?.id ?: return
+        safetyCheckOpen = false
+        viewModelScope.launch { runCatching { api.answerSafetyCheck(id, ok) } }
+        if (!ok) say("We have told the team you need help. If you are in danger, use the SOS button now.")
+    }
     private suspend fun shareMyLocation(rideId: String) {
         val now = System.currentTimeMillis()
         if (now - lastSharedAtMs < 45_000) return
@@ -678,6 +686,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                         ans.fix?.let { fix -> carAtMs = fix.atMs; followRoad(r, fix.point) }
                         // The driver's phone has stopped reporting: the rider's phone reports its own position every 45 seconds, until the driver's is back
                         if (ans.shareYourLocation) shareMyLocation(id)
+                        safetyCheckOpen = ans.safetyCheckOpen
                     }
                     nowMs = System.currentTimeMillis()
                     runCatching { updateEtas(r) }

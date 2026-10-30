@@ -323,6 +323,7 @@ fun InTripScreen(vm: DriverViewModel) {
         }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
         if (stopSheet) StopReasonSheet(vm) { stopSheet = false }
+        if (vm.safetyCheckOpen) com.ninejaride.core.ui.components.SafetyCheckSheet(onFine = { vm.answerSafety(true) }, onNeedHelp = { vm.answerSafety(false) })
         vm.nextOffer?.let { n ->
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).navigationBarsPadding().padding(20.dp),

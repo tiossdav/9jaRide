@@ -279,6 +279,8 @@ public final class DriverViewModel {
     public var tripKm = 0.0
     /// True while the End trip tap could not be sent: the trip is over, and the phone keeps trying with the tap's own time, so a bad network never adds to the fare.
     public var endPending = false
+    /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
+    public var safetyCheckOpen = false
     @ObservationIgnored var endTappedAt: Int64 = 0
     @ObservationIgnored var endAttempts: [Int64] = []
     @ObservationIgnored var endRetryJob: Task<Void, Never>?

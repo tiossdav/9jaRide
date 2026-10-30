@@ -5,9 +5,9 @@
  *  1. arrival: the moment the driver's GPS first reached the destination (the reading's own time, so a batch sent late is right). Waiting there because
  *     End trip would not send is not the rider's cost;
  *  2. the driver's own tap on End trip, when the phone saved it offline and sent it later (never earlier than the start, never in the future);
- *  3. the last reading the server saw, plus the idle limit, when the phone went quiet and never arrived;
- *  4. otherwise now.
- * From that, the time the car stood still for longer than the idle limit away from the destination is taken off.
+ *  3. otherwise now.
+ * A car standing in traffic is billed like any other minute: the rider is in it. Silent phones do not shorten the trip either (the ride may still be on);
+ * what they leave out of the DISTANCE is bridged separately (see rides.service bridgeGaps).
  */
 export interface TimingInput {
   nowMs: number;
@@ -16,34 +16,15 @@ export interface TimingInput {
   endedAtMs?: number;
   /** When the GPS first reached the destination. */
   arrivedMs?: number | null;
-  /** The last kept reading, and the latest reading showing the car had not moved from it. */
-  anchor?: { atMs: number; stillMs?: number } | null;
-  /** Standing-still time already taken off, in seconds. */
-  idleS: number;
-  idleLimitMs: number;
 }
 
-export type EndSource = 'arrival' | 'driver_tap' | 'last_signal' | 'now';
-export interface Timing { endMs: number; source: EndSource; billableS: number; idleS: number }
+export type EndSource = 'arrival' | 'driver_tap' | 'now';
+export interface Timing { endMs: number; source: EndSource; billableS: number }
 
 export function billableTime(i: TimingInput): Timing {
   let endMs = i.nowMs;
   let source: EndSource = 'now';
   if (i.endedAtMs != null && i.endedAtMs >= i.startMs && i.endedAtMs <= i.nowMs + 60_000) { endMs = Math.min(i.endedAtMs, i.nowMs); source = 'driver_tap'; }
-
-  const arrived = i.arrivedMs != null && i.arrivedMs >= i.startMs && i.arrivedMs <= endMs ? i.arrivedMs : null;
-  if (arrived != null) { endMs = arrived; source = 'arrival'; }
-  else if (i.anchor && i.anchor.atMs >= i.startMs) {
-    const lastMs = Math.max(i.anchor.atMs, i.anchor.stillMs ?? 0);
-    if (endMs - lastMs > i.idleLimitMs) { endMs = lastMs + i.idleLimitMs; source = 'last_signal'; }
-  }
-
-  let idleS = i.idleS;
-  // the car is still standing where it stopped, away from the destination: the part beyond the limit is not billed either
-  if (arrived == null && i.anchor && i.anchor.atMs >= i.startMs) {
-    const stood = Math.min(endMs, Math.max(i.anchor.atMs, i.anchor.stillMs ?? 0)) - i.anchor.atMs;
-    if (stood > i.idleLimitMs) idleS += Math.round((stood - i.idleLimitMs) / 1000);
-  }
-  const billableS = Math.max(0, Math.round((endMs - i.startMs) / 1000) - idleS);
-  return { endMs, source, billableS, idleS };
+  if (i.arrivedMs != null && i.arrivedMs >= i.startMs && i.arrivedMs <= endMs) { endMs = i.arrivedMs; source = 'arrival'; }
+  return { endMs, source, billableS: Math.max(0, Math.round((endMs - i.startMs) / 1000)) };
 }

@@ -276,12 +276,14 @@ public final class DriverApi: @unchecked Sendable {
             expectedKobo: r["expectedKobo"]?.long, riderName: r["rider"]?["name"]?.string ?? "Rider",
             pickupTravelledM: r["tracking"]?["pickupTravelledM"]?.int ?? 0, tripTravelledM: r["tracking"]?["tripTravelledM"]?.int ?? 0, riderPhone: r["rider"]?["phone"]?.string,
             destinationVersion: r["destinationVersion"]?.string ?? "", destinationChange: parseDestinationChange(r["destinationChange"]),
-            nextTrip: r["nextTrip"]?["rideId"]?.string.map { NextTripInfo(rideId: $0, code: r["nextTrip"]?["code"]?.string ?? "", pickupAddress: r["nextTrip"]?["pickup"]?["address"]?.string, dropoffAddress: r["nextTrip"]?["dropoffAddress"]?.string, riderName: r["nextTrip"]?["riderName"]?.string ?? "Rider") })
+            nextTrip: r["nextTrip"]?["rideId"]?.string.map { NextTripInfo(rideId: $0, code: r["nextTrip"]?["code"]?.string ?? "", pickupAddress: r["nextTrip"]?["pickup"]?["address"]?.string, dropoffAddress: r["nextTrip"]?["dropoffAddress"]?.string, riderName: r["nextTrip"]?["riderName"]?.string ?? "Rider") }, safetyCheckOpen: r["safetyCheck"]?.object != nil)
     }
 
     /// True when the ride is now this driver's; false when it was taken, timed out or cancelled.
     public func accept(_ rideId: String) async throws -> Bool { try await client.call("POST", "/driver/rides/\(rideId)/accept", body: [:], auth: true)["ok"]?.bool == true }
     public func decline(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/decline", body: [:], auth: true) }
+    /// Answers "are you okay?" for the trip. Not okay tells the team at once.
+    public func answerSafetyCheck(_ rideId: String, ok: Bool) async throws { _ = try await client.call("POST", "/rides/\(rideId)/safety-check", body: ["ok": .bool(ok)], auth: true) }
     public func arrive(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/arrive", body: [:], auth: true) }
     public func startTrip(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/start", body: [:], auth: true) }
     public func cancelRide(_ rideId: String, reason: String?) async throws { try await client.call("POST", "/driver/rides/\(rideId)/cancel", body: reason.map { ["reason": .string($0)] } ?? [:], auth: true) }

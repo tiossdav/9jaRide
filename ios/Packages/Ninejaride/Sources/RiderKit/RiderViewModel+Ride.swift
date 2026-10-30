@@ -83,6 +83,7 @@ extension RiderViewModel {
                         if let fix = ans.fix { self.carAtMs = fix.atMs; await self.followRoad(r, fix.point) }
                         // The driver's phone has stopped reporting: the rider's phone reports its own position every 45 seconds, until the driver's is back
                         if ans.shareYourLocation { await self.shareMyLocation(id) }
+                        self.safetyCheckOpen = ans.safetyCheckOpen
                     }
                     self.nowMs = Int64(Date().timeIntervalSince1970 * 1000)
                     await self.updateEtas(r)
@@ -109,6 +110,13 @@ extension RiderViewModel {
     func legKey(_ r: RideView) -> String { "\(r.id):\(r.status):\(r.dropoff.lat),\(r.dropoff.lng)" }
 
     /// Fetches the road from the car to where it is heading: when the leg starts, after the driver leaves it, and every 30 s for traffic.
+    public func answerSafety(ok: Bool) {
+        guard let id = ride?.id else { return }
+        safetyCheckOpen = false
+        Task { [api] in try? await api.answerSafetyCheck(id, ok: ok) }
+        if !ok { say("We have told the team you need help. If you are in danger, use the SOS button now.") }
+    }
+
     /// At most one reading every 45 seconds, and only because the server asked for it.
     func shareMyLocation(_ rideId: String) async {
         guard Date().timeIntervalSince(lastSharedAt) >= 45, let here = location.point else { return }

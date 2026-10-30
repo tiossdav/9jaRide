@@ -40,7 +40,9 @@ class ServerRide(val rideId: String, val code: String, val status: String, val c
                  val destinationVersion: String = "",
                  val destinationChange: com.ninejaride.core.data.DestinationChange? = null,
                  /** The one ride accepted to start after this one, when there is one. */
-                 val nextTrip: NextTripInfo? = null)
+                 val nextTrip: NextTripInfo? = null,
+                 /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
+                 val safetyCheckOpen: Boolean = false)
 
 /** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
 class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
@@ -347,12 +349,15 @@ class Api(context: Context) {
             (o.obj("tracking")?.lng("pickupTravelledM") ?: 0).toInt(), (o.obj("tracking")?.lng("tripTravelledM") ?: 0).toInt(),
             o.obj("rider")?.str("phone"), o.str("destinationVersion") ?: "", com.ninejaride.core.data.parseDestinationChange(o.obj("destinationChange")),
             o.obj("nextTrip")?.let { n -> NextTripInfo(n.str("rideId") ?: return@let null, n.str("code") ?: "", n.obj("pickup")?.str("address"), n.str("dropoffAddress"), n.str("riderName") ?: "Rider") },
+            o.obj("safetyCheck") != null,
         )
     }
 
     /** True when the ride is now this driver's; false when it was taken, timed out or cancelled. */
     suspend fun accept(rideId: String): Boolean = client.call("POST", "/driver/rides/$rideId/accept", "{}", auth = true)["ok"]?.jsonPrimitive?.booleanOrNull == true
     suspend fun decline(rideId: String) { client.call("POST", "/driver/rides/$rideId/decline", "{}", auth = true) }
+    /** Answers "are you okay?" for the trip. Not okay tells the team at once. */
+    suspend fun answerSafetyCheck(rideId: String, ok: Boolean) { client.call("POST", "/rides/$rideId/safety-check", buildJsonObject { put("ok", ok) }.toString(), auth = true) }
     suspend fun arrive(rideId: String) { client.call("POST", "/driver/rides/$rideId/arrive", "{}", auth = true) }
     suspend fun startTrip(rideId: String) { client.call("POST", "/driver/rides/$rideId/start", "{}", auth = true) }
     suspend fun cancelRide(rideId: String, reason: String?) {

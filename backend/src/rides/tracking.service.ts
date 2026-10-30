@@ -4,9 +4,10 @@ import { PG_POOL } from '../common/infra.module';
 import { Anchor, Fix, haversineM, step, trackingConfig } from './tracking';
 
 const CLOCK_ROOM_MS = 30_000;
-/** A car that stands still longer than this away from the destination is not billed for the rest of the wait (seconds, from TRIP_IDLE_LIMIT_S). */
-const IDLE_LIMIT_MS = (Number(process.env.TRIP_IDLE_LIMIT_S) > 0 ? Number(process.env.TRIP_IDLE_LIMIT_S) : 300) * 1000;
-/** The kept anchor, with the time of the latest reading that showed the car had not moved from it. */
+/** A silence this long, with the car having moved on meanwhile, is a gap in the record: the phone was off or had no GPS. It is bridged by road at settlement. */
+const GAP_MS = 120_000;
+const GAP_MIN_M = 300;
+/** The kept anchor, with the time of the latest reading that showed the car had not moved from it (used to tell when a car has stood still). */
 type StoredAnchor = Anchor & { stillMs?: number };
 
 export interface RideProgress {
@@ -60,7 +61,7 @@ export class TrackingService {
       let pAnchor: Anchor | null = t.pickup_anchor;
       let tAnchor: StoredAnchor | null = t.trip_anchor;
       let destAt: number | null = t.destination_arrived_at ? new Date(t.destination_arrived_at).getTime() : null;
-      let idleS: number = t.idle_s;
+      const gaps: unknown[] = Array.isArray(t.trip_gaps) ? [...t.trip_gaps] : [];
       let pJumps: number = t.pickup_jumps;
       let tJumps: number = t.trip_jumps;
       let accepted = 0;
@@ -80,11 +81,11 @@ export class TrackingService {
           const r = step(tAnchor, tJumps, p, this.cfg);
           tripM += r.addM; tAnchor = r.anchor; tJumps = r.jumps;
           count(r.outcome);
-          // Standing still is remembered with the anchor. When the car moves again after standing longer than the limit (and not at the destination), the extra is not billed.
+          // Standing still is remembered with the anchor, so a car that has not moved for 5 minutes can be asked if all is well.
           if (r.outcome === 'noise' && tAnchor) tAnchor = { ...tAnchor, stillMs: p.atMs };
-          if (r.outcome === 'added' && before && destAt == null) {
-            const stood = (before.stillMs ?? before.atMs) - before.atMs;
-            if (stood > IDLE_LIMIT_MS) idleS += Math.round((stood - IDLE_LIMIT_MS) / 1000);
+          // The car moved a long way after a long silence: nobody saw that stretch. It is written down and bridged by road when the trip is priced.
+          if (r.outcome === 'added' && before && p.atMs - Math.max(before.atMs, before.stillMs ?? 0) > GAP_MS && r.addM > GAP_MIN_M) {
+            gaps.push({ from: { lat: before.lat, lng: before.lng, atMs: Math.max(before.atMs, before.stillMs ?? 0) }, to: { lat: p.lat, lng: p.lng, atMs: p.atMs }, straightM: Math.round(r.addM) });
           }
           // arrival at the destination is the reading's own time: the first good one within the radius, forgotten if the car then drives well away
           if (p.accuracyM == null || p.accuracyM <= this.cfg.maxAccuracyM) {
@@ -104,10 +105,10 @@ export class TrackingService {
         `UPDATE ride_tracking SET pickup_leg_m = $2, trip_m = $3, pickup_anchor = $4, trip_anchor = $5, pickup_jumps = $6, trip_jumps = $7,
                 accepted_points = accepted_points + $8, ignored_points = ignored_points + $9, updated_at = now(),
                 noise_points = noise_points + $10, inaccurate_points = inaccurate_points + $11, jump_points = jump_points + $12, duplicate_points = duplicate_points + $13,
-                destination_arrived_at = $14, idle_s = $15
+                destination_arrived_at = $14, trip_gaps = $15::jsonb
           WHERE ride_id = $1`,
         [rideId, Math.round(pickupM), Math.round(tripM), pAnchor, tAnchor, pJumps, tJumps, accepted, ignored.noise + ignored.inaccurate + ignored.jump + ignored.duplicate,
-         ignored.noise, ignored.inaccurate, ignored.jump, ignored.duplicate, destAt == null ? null : new Date(destAt), idleS],
+         ignored.noise, ignored.inaccurate, ignored.jump, ignored.duplicate, destAt == null ? null : new Date(destAt), JSON.stringify(gaps)],
       );
 
       // The newest good reading within the arrival radius of the pickup moves the booking to "arrived" by itself.

@@ -136,6 +136,8 @@ class RiderPointDto {
   @IsOptional() @IsInt() @Min(1) atMs?: number;
 }
 
+class SafetyAnswerDto { @IsBoolean() ok!: boolean; }
+
 class ResolveDto { @IsString() @MinLength(3) @MaxLength(500) note!: string; }
 class ReviewsQuery { @IsOptional() @IsIn(['open', 'all']) status?: 'open' | 'all'; }
 
@@ -265,6 +267,12 @@ export class RidesController {
     if (!q.waitFor || first.status !== q.waitFor) return first;
     const changed = await this.rides.waitForStatusChange(id, q.waitFor, q.wait ?? 20, q.dest);
     return changed ? this.rides.get(me, id) : first;
+  }
+
+  /** "Are you okay?": either person on the trip answers when the car has not moved for 5 minutes. Fine closes it; not okay goes straight to staff. */
+  @Roles('rider', 'driver') @Post('rides/:id/safety-check') @HttpCode(204)
+  async answerSafetyCheck(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SafetyAnswerDto) {
+    await this.safety.answerCheck(me.id, me.role as 'rider' | 'driver', id, dto.ok);
   }
 
   /** The rider's phone reports its position every 45 s, but only when the server has asked (the driver's own phone is silent). Anything else is ignored. */

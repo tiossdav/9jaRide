@@ -76,7 +76,7 @@ class HomeCard(val id: String, val kind: String, val title: String, val body: St
 
 /** Where the driver is, when that was reported, and how far they have driven. */
 /** What the server says about the driver's phone: where it is (null when it is silent), whether the rider's phone is asked to report, and the trip's figures so far. */
-class DriverAnswer(val fix: CarFix?, val shareYourLocation: Boolean, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long?)
+class DriverAnswer(val fix: CarFix?, val shareYourLocation: Boolean, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long?, val safetyCheckOpen: Boolean = false)
 class CarFix(val point: MapPoint, val atMs: Long, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long? = null)
 
 data class RideListItem(
@@ -225,7 +225,12 @@ class RiderApi(private val client: ApiClient) {
         val lat = o.dbl("lat"); val lng = o.dbl("lng")
         val pickupM = o.int("pickupTravelledM") ?: 0; val tripM = o.int("tripTravelledM") ?: 0; val fare = o.long("runningFareKobo")
         val fix = if (lat != null && lng != null) CarFix(MapPoint(lat, lng), o.long("at") ?: System.currentTimeMillis(), pickupM, tripM, fare) else null
-        return DriverAnswer(fix, (o["shareYourLocation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pickupM, tripM, fare)
+        return DriverAnswer(fix, (o["shareYourLocation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pickupM, tripM, fare, o.obj("safetyCheck") != null)
+    }
+
+    /** Answers "are you okay?" for the trip. Not okay tells the team at once. */
+    suspend fun answerSafetyCheck(rideId: String, ok: Boolean) {
+        client.call("POST", "/rides/$rideId/safety-check", buildJsonObject { put("ok", ok) }.toString(), auth = true)
     }
 
     /** The rider's own position, sent only when the server says the driver's phone has gone quiet; it keeps the trip's distance and end on record. */

@@ -109,6 +109,7 @@ struct RootView: View {
     }
 
     @ViewBuilder private var dialogs: some View {
+        if vm.safetyCheckOpen { SafetyCheckSheet(onFine: { vm.answerSafety(ok: true) }, onNeedHelp: { vm.answerSafety(ok: false) }) }
         switch vm.dialog {
         case .otpDone:
             SheetOverlay {

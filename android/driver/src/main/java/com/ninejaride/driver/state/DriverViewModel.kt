@@ -1382,7 +1382,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r)
                 }
             }
-            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r); nextTrip = r.nextTrip }
+            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen }
             else -> {}
         }
     }
@@ -1414,6 +1414,15 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private fun kmToMinutes(km: Double?) = if (km == null) 0 else Math.max(1, Math.round(km / 25.0 * 60).toInt())
 
     /** A ride offered while the current trip is nearly over. It is answered on the trip screen, and does not touch the current trip. */
+    /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
+    var safetyCheckOpen by mutableStateOf(false)
+    fun answerSafety(ok: Boolean) {
+        val id = realRideId ?: return
+        safetyCheckOpen = false
+        viewModelScope.launch { runCatching { api.answerSafetyCheck(id, ok) } }
+        if (!ok) say("The team has been told", "We have been told you need help. If you are in danger, use the SOS button now.")
+    }
+
     var nextOffer by mutableStateOf<com.ninejaride.driver.data.ServerOffer?>(null)
     var nextOfferSeconds by mutableIntStateOf(0)
     /** The ride waiting behind the current trip, once accepted. */
@@ -1729,6 +1738,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun sendEnd(id: String, km: Int, secs: Int, wait: Int) {
+        com.ninejaride.driver.location.LocationService.sendSavedReadings() // the whole route first, then the end of the trip
         val fare = api.completeTrip(id, km, secs, wait, endTappedAt, endAttempts.toList())
         endPending = false; endRetryJob?.cancel(); forgetPendingEnd()
         rideJob?.cancel()

@@ -214,6 +214,8 @@ public final class RiderViewModel {
     @ObservationIgnored var lastSharedAt: Date = .distantPast
     /// From the latest position answer; the ride itself carries the figure from when it was last fetched.
     public var runningFareKobo: Kobo?
+    /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
+    public var safetyCheckOpen = false
     /// When the driver's phone last reported, and the clock the screen compares it with. A reading older than 30 s is shown as not live.
     public var carAtMs: Int64 = 0
     public var nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)

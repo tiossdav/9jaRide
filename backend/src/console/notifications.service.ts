@@ -87,7 +87,7 @@ export class NotificationsService {
     }
     if (allowed.has('trip')) {
       for (const v of await this.q(
-        `SELECT v.id, v.kind, v.created_at, r.short_code FROM trip_reviews v JOIN rides r ON r.id = v.ride_id WHERE v.resolved_at IS NULL AND v.created_at > $1 ORDER BY v.created_at DESC LIMIT 20`, [since],
+        `SELECT v.id, v.kind, v.created_at, r.short_code FROM trip_reviews v JOIN rides r ON r.id = v.ride_id WHERE v.resolved_at IS NULL AND v.kind = ANY($2) AND v.created_at > $1 ORDER BY v.created_at DESC LIMIT 20`, [since, (Object.keys(REVIEW_TEXT) as ReviewKind[]).filter((k) => REVIEW_TEXT[k].level === 'alert')],
       )) {
         const t = REVIEW_TEXT[v.kind as ReviewKind];
         add({ id: `review:${v.id}`, type: 'trip', severity: t.severity, title: t.title, text: `Trip ${v.short_code}.`, at: v.created_at, link: '/trip-reviews' });

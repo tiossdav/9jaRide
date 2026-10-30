@@ -254,6 +254,16 @@ public final class OnlineSharing {
         onStopped(reason)
     }
 
+    /// Sends the readings kept on the phone now, if the network allows, so the server has the whole route before it prices a trip. Gives up quietly after 6 seconds.
+    public func sendSavedReadings() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await self.flush() }
+            group.addTask { try? await Task.sleep(nanoseconds: 6_000_000_000) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func flush() async throws {
         let cutoff = now() - LocationQueue.maxAgeMs + 60_000
         while true {

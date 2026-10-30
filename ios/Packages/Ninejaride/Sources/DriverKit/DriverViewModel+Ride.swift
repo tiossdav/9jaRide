@@ -100,7 +100,7 @@ extension DriverViewModel {
                 say("Ride cancelled", "The rider cancelled this ride.")
             }
         case .inTrip:
-            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip }
+            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen }
         default: break
         }
     }
@@ -112,6 +112,13 @@ extension DriverViewModel {
     }
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
+
+    public func answerSafety(ok: Bool) {
+        guard let id = realRideId else { return }
+        safetyCheckOpen = false
+        Task { [api] in try? await api.answerSafetyCheck(id, ok: ok) }
+        if !ok { say("The team has been told", "We have been told you need help. If you are in danger, use the SOS button now.") }
+    }
 
     func showNextOffer(_ o: ServerOffer) {
         nextOffer = o; nextOfferSeconds = o.secondsLeft
@@ -446,6 +453,7 @@ extension DriverViewModel {
     }
 
     private func sendEnd(_ id: String, _ distance: Int, _ secs: Int, _ waiting: Int) async throws {
+            await self.sharing.sendSavedReadings() // the whole route first, then the end of the trip
             let fare = try await self.api.completeTrip(id, distanceM: distance, durationS: secs, waitingS: waiting, endedAt: endTappedAt, attempts: endAttempts)
             await MainActor.run {
                 self.endPending = false; self.endRetryJob?.cancel(); self.defaults.removeObject(forKey: "pending_end")

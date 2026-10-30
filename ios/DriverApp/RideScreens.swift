@@ -246,6 +246,7 @@ struct InTripScreen: View {
             }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
             if stopSheet { SheetOverlay(onDismiss: { stopSheet = false }) { stopReasonSheet } }
+            if vm.safetyCheckOpen { SafetyCheckSheet(onFine: { vm.answerSafety(ok: true) }, onNeedHelp: { vm.answerSafety(ok: false) }) }
             if let n = vm.nextOffer {
                 SheetOverlay(onDismiss: {}) {
                     VStack(alignment: .leading, spacing: 8) {

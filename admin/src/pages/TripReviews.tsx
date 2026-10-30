@@ -5,12 +5,13 @@ import { Segmented, Toast, useAction } from '../bits';
 import { Loading, Modal, Pill, dateTime, useLoad } from '../ui';
 
 interface Review {
-  id: string; kind: string; title: string; severity: 'critical' | 'warning' | 'info'; detail: Record<string, unknown>; createdAt: string; resolvedAt: string | null; resolution: string | null;
+  id: string; kind: string; title: string; severity: 'critical' | 'warning' | 'info'; level: 'log' | 'page' | 'alert'; detail: Record<string, unknown>; createdAt: string; resolvedAt: string | null; resolution: string | null;
   trip: { id: string; code: string; status: string }; driver: { name: string; phone: string } | null; rider: { name: string; phone: string };
 }
 
 const TONE: Record<Review['severity'], 'red' | 'amber' | 'blue'> = { critical: 'red', warning: 'amber', info: 'blue' };
-const FILTERS = [['open', 'Waiting'], ['all', 'All']] as const;
+const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+const FILTERS = [['open', 'Waiting'], ['all', 'All, with what the system settled']] as const;
 
 /** What the server proved, in plain words, for the staff member who has to settle it. */
 function facts(r: Review): string[] {
@@ -18,7 +19,9 @@ function facts(r: Review): string[] {
   const t = (v?: string) => (v ? dateTime(v) : '');
   const out: string[] = [];
   if (d.silentSince) out.push(`No reading from the driver's phone since ${t(d.silentSince)}.`);
-  if (d.stoppedAt) out.push(`The car stopped at ${t(d.stoppedAt)} and has not moved.`);
+  if (d.askedAt) out.push(`The car had not moved for 5 minutes. Both phones were asked at ${t(d.askedAt)} if all is well, and nobody answered.`);
+  if (d.by) out.push(`The ${d.by} said they are not okay.`);
+  if (d.addedM != null) out.push(`${d.gaps} stretch${d.gaps === 1 ? '' : 'es'} nobody recorded ${d.gaps === 1 ? 'was' : 'were'} added by road distance: ${km(d.addedM)} more, ${km(d.bridgedDistanceM)} in all (quoted ${km(d.quotedDistanceM)}).`);
   if (d.arrivedAt) out.push(`The driver's GPS reached the destination at ${t(d.arrivedAt)}${d.savedAt ? `; End trip was saved at ${t(d.savedAt)}` : ' and has not ended the trip'}.`);
   if (d.endedAt) out.push(`The driver tapped End trip at ${t(d.endedAt)}; it reached the server at ${t(d.savedAt)}.`);
   if (Array.isArray(d.failedAttempts) && d.failedAttempts.length) out.push(`End trip could not be sent at: ${d.failedAttempts.map((a: string) => t(a)).join(', ')}.`);
@@ -35,7 +38,7 @@ export default function TripReviews() {
   const [toast, setToast] = useState<string | null>(null);
   return (
     <>
-      <div className="head"><div><h1>Trip Reviews</h1><div className="sub">Trips where the phones went quiet, the car stopped, a driver could not end the trip, or a fare was held. Settle each from what the server recorded, then resolve it with a note.</div></div></div>
+      <div className="head"><div><h1>Trip Reviews</h1><div className="sub">Only what needs a person: someone who is not okay, a car that stopped and nobody answered, nobody's phone reporting, or a fare held. The system settles the rest by itself and keeps it on the trip: choose All to see it. Resolve each with a note.</div></div></div>
       <div style={{ marginBottom: 14 }}><Segmented options={FILTERS} value={status} onChange={setStatus} /></div>
       {!data ? <Loading error={error} retry={reload} /> : (
         <div className="card" style={{ padding: 0 }}>
@@ -43,9 +46,9 @@ export default function TripReviews() {
             <table><thead><tr><th>What happened</th><th>Trip</th><th>People</th><th>Raised</th><th /></tr></thead><tbody>
               {data.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ maxWidth: 420 }}><Pill tone={TONE[r.severity]}>{r.severity === 'critical' ? 'Urgent' : 'Check'}</Pill> <b>{r.title}</b>
+                  <td style={{ maxWidth: 420 }}><Pill tone={r.level === 'log' ? 'grey' : TONE[r.severity]}>{r.level === 'log' ? 'Recorded' : r.severity === 'critical' ? 'Urgent' : 'Check'}</Pill> <b>{r.title}</b>
                     {facts(r).map((f) => <div key={f} className="note">{f}</div>)}
-                    {r.resolvedAt && <div className="note">Resolved {dateTime(r.resolvedAt)}: {r.resolution}</div>}</td>
+                    {r.resolvedAt && <div className="note">{r.level === 'log' ? 'Recorded by the system' : `Resolved ${dateTime(r.resolvedAt)}: ${r.resolution}`}</div>}</td>
                   <td><Link to={`/trips/${r.trip.id}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>{r.trip.code}</Link><div className="note">{r.trip.status.replace(/_/g, ' ').toLowerCase()}</div></td>
                   <td>{r.driver ? <>{r.driver.name}<div className="note">{r.driver.phone}</div></> : '-'}<div className="note">Rider: {r.rider.name} · {r.rider.phone}</div></td>
                   <td className="note">{dateTime(r.createdAt)}</td>

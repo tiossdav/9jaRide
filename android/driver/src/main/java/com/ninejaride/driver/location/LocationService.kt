@@ -72,6 +72,7 @@ class LocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
+        live = this
         super.onCreate()
         queue = LocationQueue(this)
         api = ApiClient(this, BuildConfig.API_BASE_URL, BuildConfig.VERSION_NAME)
@@ -293,6 +294,7 @@ class LocationService : Service() {
     }
 
     override fun onDestroy() {
+        if (live === this) live = null
         listener?.let { getSystemService(LocationManager::class.java)?.removeUpdates(it) }
         listener = null
         scope.cancel()
@@ -302,6 +304,14 @@ class LocationService : Service() {
     }
 
     companion object {
+        @Volatile private var live: LocationService? = null
+
+        /** Sends the readings kept on the phone now, if the network allows, so the server has the whole route before it prices a trip. Gives up quietly. */
+        suspend fun sendSavedReadings() {
+            val service = live ?: return
+            try { kotlinx.coroutines.withTimeoutOrNull(6_000L) { service.flush() } } catch (e: Exception) { /* no network: they go with the next try */ }
+        }
+
         private const val CHANNEL = "online"
         private const val NOTIFICATION_ID = 41
         private const val ACTION_STOP = "com.ninejaride.driver.STOP_LOCATION"
