@@ -359,8 +359,14 @@ class Api(context: Context) {
         client.call("POST", "/driver/rides/$rideId/cancel", buildJsonObject { reason?.let { put("reason", it) } }.toString(), auth = true)
     }
 
-    suspend fun completeTrip(rideId: String, distanceM: Int, durationS: Int, waitingS: Int): ServerFare {
-        val o = client.call("POST", "/driver/rides/$rideId/complete", buildJsonObject { put("distanceM", distanceM); put("durationS", durationS); put("waitingS", waitingS) }.toString(), auth = true)
+    /** [endedAt] is when End trip was tapped (epoch ms) and [attempts] the times a tap could not be sent: the server bills the trip up to the real end and keeps the attempts as proof. */
+    suspend fun completeTrip(rideId: String, distanceM: Int, durationS: Int, waitingS: Int, endedAt: Long? = null, attempts: List<Long> = emptyList()): ServerFare {
+        val body = buildJsonObject {
+            put("distanceM", distanceM); put("durationS", durationS); put("waitingS", waitingS)
+            endedAt?.let { put("endedAt", it) }
+            if (attempts.isNotEmpty()) put("attempts", kotlinx.serialization.json.JsonArray(attempts.takeLast(20).map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        val o = client.call("POST", "/driver/rides/$rideId/complete", body.toString(), auth = true)
         val lines = o["lines"]?.jsonArray?.map { val l = it.jsonObject; (l.str("label") ?: "") to (l.lng("amountKobo") ?: 0L) } ?: emptyList()
         return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine())
     }

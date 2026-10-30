@@ -1392,7 +1392,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (demo) return
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
-            runCatching { api.activeRide() }.getOrNull()?.let { restoreRide(it) }
+            runCatching { api.activeRide() }.getOrNull()?.let { restoreRide(it); resumePendingEnd(it.rideId) } ?: forgetPendingEnd()
             while (true) {
                 try {
                     watchRide()
@@ -1707,21 +1707,67 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     /** True once the server says the money has moved. A wallet trip is shown as Paid only when this is true. */
     var paymentConfirmed by mutableStateOf(false)
 
+    /** True while the End trip tap could not be sent: the trip is over, and the phone keeps trying with the tap's own time, so a bad network never adds to the fare. */
+    var endPending by mutableStateOf(false)
+    private var endTappedAt = 0L
+    private val endAttempts = mutableListOf<Long>()
+    private var endRetryJob: Job? = null
+
     fun endTrip() {
         if (demo) { rideJob?.cancel(); carPoint = demoDropoff; paidByWallet = offer.payment == "Wallet"; paymentConfirmed = paidByWallet; phase = Phase.Collect; return }
         val id = realRideId ?: return
-        server("Could not end the trip", "Please wait while the trip is being completed...") {
-            val fare = api.completeTrip(id, (tripKm * 1000).toInt(), tripSeconds, waitingSeconds)
-            rideJob?.cancel()
-            com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here
-            receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
-                fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0, fare.vehicle)
-            paidByWallet = fare.paymentMethod == "wallet"
-            paymentConfirmed = fare.paymentStatus == "PAID"
-            phase = Phase.Collect
-            loadAccount() // today's earnings, the trip list and the wallet now include this trip
-            destinationMode = destinationMode.copy(active = null); loadDestinationMode() // a finished trip ends Preferred Route: another use is needed for the next one
+        if (endPending) return
+        endTappedAt = System.currentTimeMillis(); endAttempts.clear()
+        val km = (tripKm * 1000).toInt(); val secs = tripSeconds; val wait = waitingSeconds
+        viewModelScope.launch {
+            try { loading.run("Please wait while the trip is being completed...") { sendEnd(id, km, secs, wait) } }
+            catch (e: ApiException) {
+                if (e.isNetwork) { endAttempts.add(System.currentTimeMillis()); keepTryingToEnd(id, km, secs, wait) }
+                else say("Could not end the trip", if (e.status >= 500) "Something went wrong. Please try again." else e.message)
+            }
         }
+    }
+
+    private suspend fun sendEnd(id: String, km: Int, secs: Int, wait: Int) {
+        val fare = api.completeTrip(id, km, secs, wait, endTappedAt, endAttempts.toList())
+        endPending = false; endRetryJob?.cancel(); forgetPendingEnd()
+        rideJob?.cancel()
+        com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here
+        receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
+            fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0, fare.vehicle)
+        paidByWallet = fare.paymentMethod == "wallet"
+        paymentConfirmed = fare.paymentStatus == "PAID"
+        phase = Phase.Collect
+        loadAccount() // today's earnings, the trip list and the wallet now include this trip
+        destinationMode = destinationMode.copy(active = null); loadDestinationMode() // a finished trip ends Preferred Route: another use is needed for the next one
+    }
+
+    /** The tap is kept (and written down, in case the app is closed) and sent again every few seconds until it gets through. */
+    private fun keepTryingToEnd(id: String, km: Int, secs: Int, wait: Int) {
+        endPending = true
+        dndPrefs().edit().putString("pending_end", "$id|$km|$secs|$wait|$endTappedAt|${endAttempts.joinToString(",")}").apply()
+        endRetryJob?.cancel()
+        endRetryJob = viewModelScope.launch {
+            while (endPending) {
+                delay(8_000)
+                try { sendEnd(id, km, secs, wait) }
+                catch (e: ApiException) {
+                    if (e.isNetwork) endAttempts.add(System.currentTimeMillis())
+                    else { endPending = false; forgetPendingEnd(); say("Could not end the trip", e.message) }
+                }
+            }
+        }
+    }
+
+    private fun forgetPendingEnd() { dndPrefs().edit().remove("pending_end").apply() }
+
+    /** The app was closed with an End trip still waiting to be sent: carry on sending it for the trip that is still open. */
+    private fun resumePendingEnd(rideId: String) {
+        val parts = dndPrefs().getString("pending_end", null)?.split("|") ?: return
+        if (parts.size < 5 || parts[0] != rideId) { forgetPendingEnd(); return }
+        endTappedAt = parts[4].toLongOrNull() ?: System.currentTimeMillis()
+        endAttempts.clear(); if (parts.size > 5) endAttempts.addAll(parts[5].split(",").mapNotNull { it.toLongOrNull() })
+        keepTryingToEnd(rideId, parts[1].toIntOrNull() ?: 0, parts[2].toIntOrNull() ?: 0, parts[3].toIntOrNull() ?: 0)
     }
 
     /** Cash trip: the service charge comes out of the wallet, which can take it below zero. */

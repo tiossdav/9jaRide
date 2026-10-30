@@ -12,6 +12,7 @@ import { DestinationService } from './destination.service';
 import { DestinationModeService } from './destination-mode.service';
 import { LocationService, MAX_BATCH } from './location.service';
 import { RidesService } from './rides.service';
+import { TripSafetyService } from './trip-safety.service';
 import { ScheduledRidesService } from './scheduled-rides.service';
 
 type Cat = string;
@@ -122,7 +123,21 @@ class CompleteDto {
   @IsInt() @Min(0) @Max(500_000) distanceM!: number;
   @IsInt() @Min(0) @Max(86_400) durationS!: number;
   @IsInt() @Min(0) @Max(86_400) waitingS!: number;
+  /** When the driver tapped End trip, in epoch milliseconds, when the phone saved the tap offline and is sending it later. */
+  @IsOptional() @IsInt() @Min(1) endedAt?: number;
+  /** The times (epoch ms) End trip was tapped and could not be sent, as proof that the driver was stuck. */
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsInt({ each: true }) attempts?: number[];
 }
+
+class RiderPointDto {
+  @IsNumber() @Min(-90) @Max(90) lat!: number;
+  @IsNumber() @Min(-180) @Max(180) lng!: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000) accuracyM?: number;
+  @IsOptional() @IsInt() @Min(1) atMs?: number;
+}
+
+class ResolveDto { @IsString() @MinLength(3) @MaxLength(500) note!: string; }
+class ReviewsQuery { @IsOptional() @IsIn(['open', 'all']) status?: 'open' | 'all'; }
 
 /** A phone's own id, as sent in X-Device-Id. Anything odd is ignored rather than trusted. */
 const cleanDevice = (v?: string): string | undefined => (v && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : undefined);
@@ -145,6 +160,7 @@ export class RidesController {
     private readonly chat: ChatService,
     private readonly destination: DestinationService,
     private readonly destinationMode: DestinationModeService,
+    private readonly safety: TripSafetyService,
   ) {}
 
   // ------------------------------------------------------------------ rider
@@ -251,6 +267,12 @@ export class RidesController {
     return changed ? this.rides.get(me, id) : first;
   }
 
+  /** The rider's phone reports its position every 45 s, but only when the server has asked (the driver's own phone is silent). Anything else is ignored. */
+  @Roles('rider') @Post('rides/:id/rider-location') @HttpCode(200)
+  async riderLocation(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RiderPointDto) {
+    return { kept: await this.safety.saveRiderPoint(me.id, id, dto) };
+  }
+
   @Roles('rider') @Get('rides/:id/driver-location')
   driverLocation(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return this.rides.driverPosition(me, id).then((p) => p ?? { lat: null, lng: null, at: null });
@@ -342,7 +364,7 @@ export class RidesController {
 
   @Roles('driver') @Post('driver/rides/:id/complete') @HttpCode(200)
   async complete(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CompleteDto) {
-    const done = await this.rides.complete(me.id, id, dto);
+    const done = await this.rides.complete(me.id, id, { distanceM: dto.distanceM, durationS: dto.durationS, waitingS: dto.waitingS }, { endedAtMs: dto.endedAt, attempts: dto.attempts });
     await this.destinationMode.stop(me.id); // a finished trip ends Destination Mode: another use is needed for the next one
     return done;
   }
@@ -364,4 +386,18 @@ export class AdminTripChecksController {
   async review(@CurrentUser() me: Principal, @Param('rideId', ParseUUIDPipe) rideId: string) {
     return { reviewed: await this.rides.reviewTrip(rideId, me.id) };
   }
+}
+
+/** Trips that need staff: a lost signal, a car that stopped, a driver stuck at the destination, a fare held. They also arrive as pop-ups in the portal. */
+@Controller('admin/trip-reviews')
+@Roles('support', 'admin')
+@UseInterceptors(StaffAuditInterceptor)
+export class AdminTripReviewsController {
+  constructor(private readonly safety: TripSafetyService) {}
+
+  @Get() list(@Query() q: ReviewsQuery) { return this.safety.list(q.status ?? 'open'); }
+  @Get('count') count() { return this.safety.openCount(); }
+
+  @Post(':id/resolve') @HttpCode(204)
+  async resolve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResolveDto) { await this.safety.resolve(id, me.id, dto.note); }
 }

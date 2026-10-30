@@ -78,9 +78,11 @@ extension RiderViewModel {
                 guard let self else { return }
                 let r = self.ride
                 if self.visible, let r, self.watchedStatuses.contains(r.status) {
-                    if let fix = (try? await self.api.driverLocation(id)) ?? nil {
-                        self.pickupTravelledM = fix.pickupTravelledM; self.tripTravelledM = fix.tripTravelledM; self.runningFareKobo = fix.runningFareKobo ?? self.runningFareKobo; self.carAtMs = fix.atMs
-                        await self.followRoad(r, fix.point)
+                    if let ans = try? await self.api.driverLocation(id) {
+                        self.pickupTravelledM = ans.pickupTravelledM; self.tripTravelledM = ans.tripTravelledM; self.runningFareKobo = ans.runningFareKobo ?? self.runningFareKobo
+                        if let fix = ans.fix { self.carAtMs = fix.atMs; await self.followRoad(r, fix.point) }
+                        // The driver's phone has stopped reporting: the rider's phone reports its own position every 45 seconds, until the driver's is back
+                        if ans.shareYourLocation { await self.shareMyLocation(id) }
                     }
                     self.nowMs = Int64(Date().timeIntervalSince1970 * 1000)
                     await self.updateEtas(r)
@@ -107,6 +109,13 @@ extension RiderViewModel {
     func legKey(_ r: RideView) -> String { "\(r.id):\(r.status):\(r.dropoff.lat),\(r.dropoff.lng)" }
 
     /// Fetches the road from the car to where it is heading: when the leg starts, after the driver leaves it, and every 30 s for traffic.
+    /// At most one reading every 45 seconds, and only because the server asked for it.
+    func shareMyLocation(_ rideId: String) async {
+        guard Date().timeIntervalSince(lastSharedAt) >= 45, let here = location.point else { return }
+        lastSharedAt = Date()
+        try? await api.sendMyLocation(rideId, here)
+    }
+
     func updateEtas(_ r: RideView, force: Bool = false) async {
         let now = Date()
         let leg = legKey(r)

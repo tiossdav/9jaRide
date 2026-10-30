@@ -4,6 +4,10 @@ import { PG_POOL } from '../common/infra.module';
 import { Anchor, Fix, haversineM, step, trackingConfig } from './tracking';
 
 const CLOCK_ROOM_MS = 30_000;
+/** A car that stands still longer than this away from the destination is not billed for the rest of the wait (seconds, from TRIP_IDLE_LIMIT_S). */
+const IDLE_LIMIT_MS = (Number(process.env.TRIP_IDLE_LIMIT_S) > 0 ? Number(process.env.TRIP_IDLE_LIMIT_S) : 300) * 1000;
+/** The kept anchor, with the time of the latest reading that showed the car had not moved from it. */
+type StoredAnchor = Anchor & { stillMs?: number };
 
 export interface RideProgress {
   /** Metres driven so far on the way to the pickup. */
@@ -39,7 +43,7 @@ export class TrackingService {
       await client.query('BEGIN');
       const ride = (
         await client.query(
-          `SELECT r.status, ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng,
+          `SELECT r.status, ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
                   (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'DRIVER_ARRIVED' ORDER BY id DESC LIMIT 1) AS arrived_at,
                   (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1) AS started_at
              FROM rides r WHERE r.id = $1 AND r.driver_id = $2`, [rideId, driverId],
@@ -54,7 +58,9 @@ export class TrackingService {
       let pickupM: number = t.pickup_leg_m;
       let tripM: number = t.trip_m;
       let pAnchor: Anchor | null = t.pickup_anchor;
-      let tAnchor: Anchor | null = t.trip_anchor;
+      let tAnchor: StoredAnchor | null = t.trip_anchor;
+      let destAt: number | null = t.destination_arrived_at ? new Date(t.destination_arrived_at).getTime() : null;
+      let idleS: number = t.idle_s;
       let pJumps: number = t.pickup_jumps;
       let tJumps: number = t.trip_jumps;
       let accepted = 0;
@@ -70,9 +76,22 @@ export class TrackingService {
       for (const p of points) {
         // which part of the booking this reading belongs to is decided by when it was taken, so an offline batch lands in the right one
         if (startedMs != null && p.atMs >= startedMs) {
+          const before: StoredAnchor | null = tAnchor;
           const r = step(tAnchor, tJumps, p, this.cfg);
           tripM += r.addM; tAnchor = r.anchor; tJumps = r.jumps;
           count(r.outcome);
+          // Standing still is remembered with the anchor. When the car moves again after standing longer than the limit (and not at the destination), the extra is not billed.
+          if (r.outcome === 'noise' && tAnchor) tAnchor = { ...tAnchor, stillMs: p.atMs };
+          if (r.outcome === 'added' && before && destAt == null) {
+            const stood = (before.stillMs ?? before.atMs) - before.atMs;
+            if (stood > IDLE_LIMIT_MS) idleS += Math.round((stood - IDLE_LIMIT_MS) / 1000);
+          }
+          // arrival at the destination is the reading's own time: the first good one within the radius, forgotten if the car then drives well away
+          if (p.accuracyM == null || p.accuracyM <= this.cfg.maxAccuracyM) {
+            const d = haversineM(p, { lat: ride.dlat, lng: ride.dlng });
+            if (d <= this.cfg.destinationRadiusM && destAt == null) destAt = p.atMs;
+            else if (d > this.cfg.destinationRadiusM * 3 && destAt != null) destAt = null;
+          }
         } else if (arrivedMs != null && p.atMs >= arrivedMs) {
           continue; // waiting at the pickup: no distance
         } else {
@@ -84,10 +103,11 @@ export class TrackingService {
       await client.query(
         `UPDATE ride_tracking SET pickup_leg_m = $2, trip_m = $3, pickup_anchor = $4, trip_anchor = $5, pickup_jumps = $6, trip_jumps = $7,
                 accepted_points = accepted_points + $8, ignored_points = ignored_points + $9, updated_at = now(),
-                noise_points = noise_points + $10, inaccurate_points = inaccurate_points + $11, jump_points = jump_points + $12, duplicate_points = duplicate_points + $13
+                noise_points = noise_points + $10, inaccurate_points = inaccurate_points + $11, jump_points = jump_points + $12, duplicate_points = duplicate_points + $13,
+                destination_arrived_at = $14, idle_s = $15
           WHERE ride_id = $1`,
         [rideId, Math.round(pickupM), Math.round(tripM), pAnchor, tAnchor, pJumps, tJumps, accepted, ignored.noise + ignored.inaccurate + ignored.jump + ignored.duplicate,
-         ignored.noise, ignored.inaccurate, ignored.jump, ignored.duplicate],
+         ignored.noise, ignored.inaccurate, ignored.jump, ignored.duplicate, destAt == null ? null : new Date(destAt), idleS],
       );
 
       // The newest good reading within the arrival radius of the pickup moves the booking to "arrived" by itself.

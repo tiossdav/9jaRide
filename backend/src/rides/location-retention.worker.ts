@@ -29,6 +29,7 @@ export class LocationRetentionWorker {
       if (!(await c.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])).rows[0].ok) return null;
       try {
         const gone = (await c.query('SELECT retire_location_points($1) AS n', [days])).rows[0].n as number;
+        await c.query(`DELETE FROM rider_location_points WHERE received_at < now() - make_interval(days => $1::int)`, [days]);
         this.log.log(`location trails: ${gone} point(s) older than ${days} days deleted (flagged, SOS and kept trips archived first)`);
         return gone;
       } finally {

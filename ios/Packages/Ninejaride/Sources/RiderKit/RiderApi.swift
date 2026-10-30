@@ -63,6 +63,8 @@ public struct RideView: Equatable, Identifiable, Sendable {
 public struct HomeCard: Equatable, Identifiable, Sendable { public var id: String; public var kind: String; public var title: String; public var body: String }
 
 /// Where the driver is, when that was reported, and how far they have driven.
+/// What the server says about the driver's phone: where it is (nil when it is silent), whether the rider's phone is asked to report, and the trip's figures so far.
+public struct DriverAnswer: Equatable, Sendable { public var fix: CarFix?; public var shareYourLocation: Bool; public var pickupTravelledM: Int; public var tripTravelledM: Int; public var runningFareKobo: Kobo? }
 public struct CarFix: Equatable, Sendable { public var point: MapPoint; public var atMs: Int64; public var pickupTravelledM: Int; public var tripTravelledM: Int; public var runningFareKobo: Kobo? = nil }
 
 public struct RideListItem: Equatable, Identifiable, Sendable {
@@ -217,10 +219,19 @@ public final class RiderApi: @unchecked Sendable {
         }
     }
 
-    public func driverLocation(_ rideId: String) async throws -> CarFix? {
+    public func driverLocation(_ rideId: String) async throws -> DriverAnswer {
         let o = try await client.call("GET", "/rides/\(rideId)/driver-location", auth: true)
-        guard let lat = o["lat"]?.double, let lng = o["lng"]?.double else { return nil }
-        return CarFix(point: MapPoint(lat, lng), atMs: o["at"]?.long ?? Int64(Date().timeIntervalSince1970 * 1000), pickupTravelledM: o["pickupTravelledM"]?.int ?? 0, tripTravelledM: o["tripTravelledM"]?.int ?? 0, runningFareKobo: o["runningFareKobo"]?.long)
+        let pickupM = o["pickupTravelledM"]?.int ?? 0, tripM = o["tripTravelledM"]?.int ?? 0, fare = o["runningFareKobo"]?.long
+        var fix: CarFix?
+        if let lat = o["lat"]?.double, let lng = o["lng"]?.double {
+            fix = CarFix(point: MapPoint(lat, lng), atMs: o["at"]?.long ?? Int64(Date().timeIntervalSince1970 * 1000), pickupTravelledM: pickupM, tripTravelledM: tripM, runningFareKobo: fare)
+        }
+        return DriverAnswer(fix: fix, shareYourLocation: o["shareYourLocation"]?.bool ?? false, pickupTravelledM: pickupM, tripTravelledM: tripM, runningFareKobo: fare)
+    }
+
+    /// The rider's own position, sent only when the server says the driver's phone has gone quiet; it keeps the trip's distance and end on record.
+    public func sendMyLocation(_ rideId: String, _ p: MapPoint) async throws {
+        _ = try await client.call("POST", "/rides/\(rideId)/rider-location", body: ["lat": .number(p.lat), "lng": .number(p.lng), "atMs": .number(Double(Int64(Date().timeIntervalSince1970 * 1000)))], auth: true)
     }
 
     public func cancel(_ rideId: String, reason: String?) async throws {

@@ -2,8 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { Role } from '../auth/auth.types';
 import { PG_POOL } from '../common/infra.module';
+import { REVIEW_TEXT, ReviewKind } from '../rides/trip-safety.service';
 
-export type NoticeType = 'sos' | 'booking' | 'driver' | 'rider' | 'verification' | 'payment' | 'vehicle' | 'support' | 'bonus';
+export type NoticeType = 'sos' | 'booking' | 'driver' | 'rider' | 'verification' | 'payment' | 'vehicle' | 'support' | 'bonus' | 'trip';
 export interface Notice {
   id: string; // stable, so the portal never shows the same event twice
   type: NoticeType;
@@ -16,7 +17,7 @@ export interface Notice {
 
 /** Which kinds of event each team sees. Money events go to finance and admin; the operational ones to support and admin. */
 const MONEY: NoticeType[] = ['payment', 'bonus'];
-const OPERATIONS: NoticeType[] = ['sos', 'booking', 'driver', 'rider', 'verification', 'vehicle', 'support'];
+const OPERATIONS: NoticeType[] = ['sos', 'booking', 'driver', 'rider', 'verification', 'vehicle', 'support', 'trip'];
 const sees = (role: Role): NoticeType[] => (role === 'admin' ? [...OPERATIONS, ...MONEY] : role === 'finance' ? MONEY : OPERATIONS);
 
 /**
@@ -83,6 +84,14 @@ export class NotificationsService {
       for (const a of await this.q(
         `SELECT a.id, a.kind, a.amount_kobo, a.created_at, u.full_name FROM ledger_adjustments a JOIN users u ON u.id = a.user_id WHERE a.status = 'PENDING_APPROVAL' AND a.created_at > $1 ORDER BY a.created_at DESC LIMIT 20`, [since],
       )) add({ id: `adjust:${a.id}`, type: 'payment', severity: 'info', title: 'Adjustment waiting for approval', text: `${a.kind} of ${naira(a.amount_kobo)} for ${a.full_name}.`, at: a.created_at, link: '/finances/adjustments' });
+    }
+    if (allowed.has('trip')) {
+      for (const v of await this.q(
+        `SELECT v.id, v.kind, v.created_at, r.short_code FROM trip_reviews v JOIN rides r ON r.id = v.ride_id WHERE v.resolved_at IS NULL AND v.created_at > $1 ORDER BY v.created_at DESC LIMIT 20`, [since],
+      )) {
+        const t = REVIEW_TEXT[v.kind as ReviewKind];
+        add({ id: `review:${v.id}`, type: 'trip', severity: t.severity, title: t.title, text: `Trip ${v.short_code}.`, at: v.created_at, link: '/trip-reviews' });
+      }
     }
     if (allowed.has('bonus')) {
       for (const b of await this.q(

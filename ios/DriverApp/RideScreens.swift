@@ -237,7 +237,12 @@ struct InTripScreen: View {
                         }.padding(.horizontal, 14).padding(.vertical, 13).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
                     }.buttonStyle(.plain)
                 }
-                Btn("End trip") { vm.confirm(title: "End the trip?", text: "Do this at your destination. The fare is worked out when you end the trip.", label: "Yes, end trip") { vm.endTrip() } }
+                if vm.endPending {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Txt("Trip ended. Saving it...", 14, 800)
+                        Txt("There is no network right now. Your end time is kept, and the trip is saved as soon as the network is back. You do not need to do anything.", 12.5, 500, color: C.muted)
+                    }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.orangeTint, in: RoundedRectangle(cornerRadius: 14))
+                } else { Btn("End trip") { vm.confirm(title: "End the trip?", text: "Do this at your destination. The fare is worked out when you end the trip.", label: "Yes, end trip") { vm.endTrip() } } }
             }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
             if stopSheet { SheetOverlay(onDismiss: { stopSheet = false }) { stopReasonSheet } }

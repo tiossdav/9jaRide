@@ -75,6 +75,8 @@ data class RideView(
 class HomeCard(val id: String, val kind: String, val title: String, val body: String)
 
 /** Where the driver is, when that was reported, and how far they have driven. */
+/** What the server says about the driver's phone: where it is (null when it is silent), whether the rider's phone is asked to report, and the trip's figures so far. */
+class DriverAnswer(val fix: CarFix?, val shareYourLocation: Boolean, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long?)
 class CarFix(val point: MapPoint, val atMs: Long, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long? = null)
 
 data class RideListItem(
@@ -218,10 +220,17 @@ class RiderApi(private val client: ApiClient) {
         )
     }
 
-    suspend fun driverLocation(rideId: String): CarFix? {
+    suspend fun driverLocation(rideId: String): DriverAnswer {
         val o = client.call("GET", "/rides/$rideId/driver-location", auth = true)
-        val lat = o.dbl("lat") ?: return null
-        return CarFix(MapPoint(lat, o.dbl("lng") ?: return null), o.long("at") ?: System.currentTimeMillis(), o.int("pickupTravelledM") ?: 0, o.int("tripTravelledM") ?: 0, o.long("runningFareKobo"))
+        val lat = o.dbl("lat"); val lng = o.dbl("lng")
+        val pickupM = o.int("pickupTravelledM") ?: 0; val tripM = o.int("tripTravelledM") ?: 0; val fare = o.long("runningFareKobo")
+        val fix = if (lat != null && lng != null) CarFix(MapPoint(lat, lng), o.long("at") ?: System.currentTimeMillis(), pickupM, tripM, fare) else null
+        return DriverAnswer(fix, (o["shareYourLocation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pickupM, tripM, fare)
+    }
+
+    /** The rider's own position, sent only when the server says the driver's phone has gone quiet; it keeps the trip's distance and end on record. */
+    suspend fun sendMyLocation(rideId: String, p: MapPoint) {
+        client.call("POST", "/rides/$rideId/rider-location", buildJsonObject { put("lat", p.lat); put("lng", p.lng); put("atMs", System.currentTimeMillis()) }.toString(), auth = true)
     }
 
     suspend fun cancel(rideId: String, reason: String?) {

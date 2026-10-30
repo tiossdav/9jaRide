@@ -1,10 +1,11 @@
+import { TripSafetyService } from './trip-safety.service';
 import { BonusModule } from '../bonus/bonus.module';
 import { Logger, Module } from '@nestjs/common';
 import { DispatchModule } from '../dispatch/dispatch.module';
 import { FareModule } from '../fare/fare.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { MapsModule } from '../maps/maps.controller';
-import { RidesController, AdminTripChecksController } from './rides.controller';
+import { RidesController, AdminTripChecksController, AdminTripReviewsController } from './rides.controller';
 import { LocationService } from './location.service';
 import { LocationRetentionWorker } from './location-retention.worker';
 import { ChatService } from './chat.service';
@@ -22,7 +23,7 @@ const logNotifier: ScheduleNotifier = {
 
 @Module({
   imports: [DispatchModule, FareModule, LedgerModule, MapsModule, BonusModule],
-  controllers: [RidesController, AdminTripChecksController],
-  providers: [RidesService, LocationService, DestinationModeService, TrackingService, LocationRetentionWorker, ChatService, DestinationService, ScheduledRidesService, ScheduledRidesWorker, { provide: SCHEDULE_NOTIFIER, useValue: logNotifier }],
+  controllers: [RidesController, AdminTripChecksController, AdminTripReviewsController],
+  providers: [RidesService, TripSafetyService, LocationService, DestinationModeService, TrackingService, LocationRetentionWorker, ChatService, DestinationService, ScheduledRidesService, ScheduledRidesWorker, { provide: SCHEDULE_NOTIFIER, useValue: logNotifier }],
 })
 export class RidesModule {}

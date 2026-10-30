@@ -286,8 +286,15 @@ public final class DriverApi: @unchecked Sendable {
     public func startTrip(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/start", body: [:], auth: true) }
     public func cancelRide(_ rideId: String, reason: String?) async throws { try await client.call("POST", "/driver/rides/\(rideId)/cancel", body: reason.map { ["reason": .string($0)] } ?? [:], auth: true) }
 
-    public func completeTrip(_ rideId: String, distanceM: Int, durationS: Int, waitingS: Int) async throws -> ServerFare {
-        let o = try await client.call("POST", "/driver/rides/\(rideId)/complete", body: ["distanceM": .number(Double(distanceM)), "durationS": .number(Double(durationS)), "waitingS": .number(Double(waitingS))], auth: true)
+    /// `endedAt` is when End trip was tapped (epoch ms) and `attempts` the times a tap could not be sent: the server bills the trip up to the real end and keeps the attempts as proof.
+    public func completeTrip(_ rideId: String, distanceM: Int, durationS: Int, waitingS: Int, endedAt: Int64? = nil, attempts: [Int64] = []) async throws -> ServerFare {
+        var body: JSON = ["distanceM": .number(Double(distanceM)), "durationS": .number(Double(durationS)), "waitingS": .number(Double(waitingS))]
+        if case .object(var o) = body {
+            if let endedAt { o["endedAt"] = .number(Double(endedAt)) }
+            if !attempts.isEmpty { o["attempts"] = .array(attempts.suffix(20).map { .number(Double($0)) }) }
+            body = .object(o)
+        }
+        let o = try await client.call("POST", "/driver/rides/\(rideId)/complete", body: body, auth: true)
         let lines = (o["lines"]?.array ?? []).map { (label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
         return ServerFare(lines: lines, totalKobo: o["totalKobo"]?.long ?? 0, commissionKobo: o["commissionKobo"]?.long ?? 0, driverEarnKobo: o["driverEarnKobo"]?.long ?? 0, taxKobo: o["taxKobo"]?.long ?? 0,
                           vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]))
