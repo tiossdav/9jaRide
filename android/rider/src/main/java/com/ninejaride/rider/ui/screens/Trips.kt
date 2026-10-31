@@ -18,6 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -214,7 +219,6 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = if (rc != null && ride != null) receiptData(rc, ride) else null
     var choosing by remember { mutableStateOf(false) }
-    var format by remember { mutableStateOf("pdf") }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
@@ -227,23 +231,24 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
             Btn("Done", { vm.pop() }, Modifier.fillMaxWidth())
         }
     }
-    // The rider chooses what to send: an A4 PDF or a picture. Either is made on the phone, with no driver details, and handed to the phone's own share sheet.
-    if (choosing && data != null) SheetOverlay(onDismiss = { choosing = false }) {
-        Txt("Share receipt as", 20f, 800)
-        Gap(8.dp)
-        listOf("pdf" to ("PDF" to "A4 page. Best to print or email."), "png" to ("Picture" to "PNG. Best for WhatsApp.")).forEach { (key, text) ->
-            val on = format == key
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(if (on) C.GreenTint else C.Raised).border(1.5.dp, if (on) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).tap({ format = key }, text.first).padding(14.dp),
-            ) { Txt(text.first, 14.5f, 700); Txt(text.second, 12f, 500, C.Muted) }
+    // Share Receipt: the receipt as it will be sent, with "Share as image" and "Share as PDF" under it. Both are made on the phone, with no driver details.
+    if (choosing && data != null) {
+        val logo = remember { android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo) }
+        val picture = remember(data.reference) { com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, data, logo) }
+        val preview = remember(picture) { android.graphics.BitmapFactory.decodeFile(picture.path)?.asImageBitmap() }
+        BackHandler { choosing = false }
+        Column(Modifier.fillMaxSize().background(C.Bg)) {
+            Box(Modifier.statusBarsPadding()) { ScreenHeader("Share Receipt", onBack = { choosing = false }) }
+            Column(Modifier.weight(1f).softScroll().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                if (preview != null) Image(preview, "The receipt", Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
+                else Txt("Could not make the receipt. Please try again.", 14f, 500, C.RedText)
+            }
+            Row(Modifier.fillMaxWidth().background(C.Surface).navigationBarsPadding().padding(vertical = 10.dp)) {
+                Box(Modifier.weight(1f).tap({ com.ninejaride.core.ui.components.ReceiptFile.share(ctx, picture, "image/png", "9jaRide receipt ${data.reference}") }, "Share as image").padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Txt("Share as image", 15f, 700, C.GreenAccent) }
+                Box(Modifier.width(1.dp).height(28.dp).align(Alignment.CenterVertically).background(C.Border))
+                Box(Modifier.weight(1f).tap({ com.ninejaride.core.ui.components.ReceiptFile.share(ctx, com.ninejaride.core.ui.components.ReceiptFile.pdf(ctx, data, logo), "application/pdf", "9jaRide receipt ${data.reference}") }, "Share as PDF").padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Txt("Share as PDF", 15f, 700, C.GreenAccent) }
+            }
         }
-        Gap(8.dp)
-        Btn("Share", {
-            choosing = false
-            val logo = android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo)
-            val file = if (format == "pdf") com.ninejaride.core.ui.components.ReceiptFile.pdf(ctx, data, logo) else com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, data, logo)
-            com.ninejaride.core.ui.components.ReceiptFile.share(ctx, file, if (format == "pdf") "application/pdf" else "image/png", "9jaRide receipt ${data.reference}")
-        }, Modifier.fillMaxWidth())
     }
     }
 }

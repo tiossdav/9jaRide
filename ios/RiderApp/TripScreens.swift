@@ -164,7 +164,6 @@ struct ReceiptScreen: View {
     @Bindable var vm: RiderViewModel
     let id: String
     @State private var choosing = false
-    @State private var format = "pdf"
     @State private var pdfURL: URL?
     @State private var pngURL: URL?
     var body: some View { ZStack { content; if choosing { shareSheet } } }
@@ -186,26 +185,25 @@ struct ReceiptScreen: View {
         choosing = true
     }
 
-    /// The rider chooses what to send: an A4 PDF or a picture. Either is made on the phone and handed to the phone's own share sheet.
+    /// Share Receipt: the receipt as it will be sent, with "Share as image" and "Share as PDF" under it. Both are made on the phone, with no driver details.
     @ViewBuilder private var shareSheet: some View {
-        SheetOverlay(onDismiss: { choosing = false }) {
-            VStack(alignment: .leading, spacing: 8) {
-                Txt("Share receipt as", 20, 800)
-                ForEach([("pdf", "PDF", "A4 page. Best to print or email."), ("png", "Picture", "PNG. Best for WhatsApp.")], id: \.0) { key, title, note in
-                    let on = format == key
-                    Button { format = key } label: {
-                        VStack(alignment: .leading, spacing: 2) { Txt(title, 14.5, 700); Txt(note, 12, 500, color: C.muted) }
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                            .background(on ? C.greenTint : C.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? C.greenAccent : C.border, lineWidth: 1.5))
-                    }.buttonStyle(.plain)
+        VStack(spacing: 0) {
+            ScreenHeader("Share Receipt", onBack: { choosing = false })
+            ScrollView {
+                if let url = pngURL, let ui = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: ui).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20).padding(.vertical, 8)
+                } else { Txt("Could not make the receipt. Please try again.", 14, 500, color: C.redText).padding(20) }
+            }
+            HStack(spacing: 0) {
+                if let url = pngURL {
+                    ShareLink(item: url, subject: Text("9jaRide receipt")) { Txt("Share as image", 15, 700, color: C.greenAccent, align: .center).frame(maxWidth: .infinity).padding(.vertical, 14) }
                 }
-                if let url = format == "pdf" ? pdfURL : pngURL {
-                    ShareLink(item: url, subject: Text("9jaRide receipt")) {
-                        Txt("Share", 16, 700, color: .white, align: .center).frame(maxWidth: .infinity).frame(height: 52).background(C.green, in: RoundedRectangle(cornerRadius: 16))
-                    }.padding(.top, 6)
-                } else { Txt("Could not make the receipt file. Please try again.", 13, 500, color: C.redText) }
-            }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(C.surface)
-        }
+                Rectangle().fill(C.border).frame(width: 1, height: 28)
+                if let url = pdfURL {
+                    ShareLink(item: url, subject: Text("9jaRide receipt")) { Txt("Share as PDF", 15, 700, color: C.greenAccent, align: .center).frame(maxWidth: .infinity).padding(.vertical, 14) }
+                }
+            }.padding(.vertical, 10).background(C.surface)
+        }.background(C.bg)
     }
 
     @ViewBuilder private var content: some View {
