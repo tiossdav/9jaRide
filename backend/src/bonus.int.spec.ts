@@ -135,6 +135,29 @@ suite('bonuses and referrals', () => {
     expect(await awardsOf(h, driver.id)).toMatchObject([{ milestone: 1, amount_kobo: '250000' }]);
   });
 
+  it('takes a top-up from the source account admin chose, and only admin can add or choose one', async () => {
+    const name = `Test bank ${randomUUID().slice(0, 6)}`;
+    const finance = await h.staff('finance');
+    await h.http().post('/admin/bonus/sources').set(h.auth(finance.token)).send({ name }).expect(403);
+    const made = (await h.http().post('/admin/bonus/sources').set(h.auth(admin.token)).send({ name }).expect(200)).body.code as string;
+    expect(made).toMatch(/^source:test-bank-/);
+    await h.http().post('/admin/bonus/sources').set(h.auth(admin.token)).send({ name }).expect(409); // the same name twice
+    await h.http().put('/admin/bonus/source').set(h.auth(finance.token)).send({ code: made }).expect(403);
+    await h.http().put('/admin/bonus/source').set(h.auth(admin.token)).send({ code: `wallet:${randomUUID()}` }).expect(400); // never a person's wallet
+    await h.http().put('/admin/bonus/source').set(h.auth(admin.token)).send({ code: made }).expect(204);
+    const list = (await h.http().get('/admin/bonus/sources').set(h.auth(finance.token)).expect(200)).body as { code: string; chosen: boolean }[];
+    expect(list.find((x) => x.code === made)!.chosen).toBe(true);
+    expect(list.find((x) => x.code === 'platform:cash')!.chosen).toBe(false);
+
+    const fundBefore = await balance(h, 'platform:bonus_fund');
+    const cashBefore = await balance(h, 'platform:cash');
+    await h.http().post('/admin/bonus/fund').set(h.auth(admin.token)).send({ amountKobo: 120_000, reference: `SRC-${randomUUID()}` }).expect(200);
+    expect(await balance(h, made)).toBe(-120_000); // the chosen account paid
+    expect(await balance(h, 'platform:cash')).toBe(cashBefore); // and the default did not
+    expect(await balance(h, 'platform:bonus_fund')).toBe(fundBefore + 120_000);
+    await h.http().put('/admin/bonus/source').set(h.auth(admin.token)).send({ code: 'platform:cash' }).expect(204); // back to the default for the other tests
+  });
+
   it('keeps the bonus pages to finance and admin, and the rules and funding to admin', async () => {
     const support = await h.staff('support');
     const finance = await h.staff('finance');

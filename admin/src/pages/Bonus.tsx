@@ -6,6 +6,7 @@ import { Loading, Modal, Pill, Stat, dateTime, moneyChange, naira, title, toKobo
 
 interface Rule { kind: 'maintenance' | 'referral'; amountKobo: number; thresholdKm: number | null; active: boolean; updatedAt: string }
 interface Summary { pendingCount: number; fundBalanceKobo: number }
+interface Source { code: string; name: string; balanceKobo: number; chosen: boolean }
 interface Award { id: string; kind: 'maintenance' | 'referral'; milestone: number | null; amountKobo: number; status: 'PENDING' | 'PAID' | 'REJECTED'; note: string | null; createdAt: string; decidedAt: string | null; user: { id: string; name: string; phone: string; role: string } }
 interface Referral { id: string; createdAt: string; finishedFirstTripAt: string | null; referrer: { id: string; name: string; role: string }; referred: { id: string; name: string; role: string } }
 
@@ -21,18 +22,39 @@ function useIsAdmin() {
 export function BonusRules() {
   const rules = useLoad<Rule[]>('/admin/bonus/rules');
   const summary = useLoad<Summary>('/admin/bonus/summary');
+  const sources = useLoad<Source[]>('/admin/bonus/sources');
   const isAdmin = useIsAdmin();
+  const [addingSource, setAddingSource] = useState(false);
+  const act = useAction();
   const [editing, setEditing] = useState<Rule | null>(null);
   const [funding, setFunding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  if (!rules.data || !summary.data) return <Loading error={rules.error ?? summary.error} retry={() => { rules.reload(); summary.reload(); }} />;
-  const done = (text: string) => { setEditing(null); setFunding(false); setToast(text); rules.reload(); summary.reload(); };
+  if (!rules.data || !summary.data || !sources.data) return <Loading error={rules.error ?? summary.error ?? sources.error} retry={() => { rules.reload(); summary.reload(); sources.reload(); }} />;
+  const done = (text: string) => { setEditing(null); setFunding(false); setAddingSource(false); setToast(text); rules.reload(); summary.reload(); sources.reload(); };
+  const chosen = sources.data.find((s) => s.chosen) ?? sources.data[0];
   return (
     <>
       <div className="head"><div><h1>Bonus Rules</h1><div className="sub">What drivers and riders can earn. Every award waits in Bonus Awards for a team member to approve it, and is paid from the bonus account.</div></div></div>
       <div className="stats">
         <Stat icon="wallet" label="Bonus account" value={naira(summary.data.fundBalanceKobo)} note="Top it up outside the app, then record it here" tone={summary.data.fundBalanceKobo > 0 ? 'green' : 'amber'} />
         <Stat icon="award" label="Waiting for approval" value={summary.data.pendingCount} />
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <b>Top-ups are taken from</b>
+            <div className="note">The account the bonus money comes from when you record a top-up. Add your own source account, for example the bank account the bonus money is held in.</div>
+          </div>
+          {isAdmin ? (
+            <>
+              <select className="select" aria-label="Top-up source account" value={chosen.code} disabled={act.busy} onChange={(e) => act.run(() => call('PUT', '/admin/bonus/source', { code: e.target.value }), () => done('Source saved'))}>
+                {sources.data.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              </select>
+              <button className="btn ghost" onClick={() => setAddingSource(true)}>Add a source account</button>
+            </>
+          ) : <b>{chosen.name}</b>}
+        </div>
+        {act.error && <div className="banner error" role="alert" style={{ marginTop: 10 }}>{act.error}</div>}
       </div>
       {isAdmin && <div style={{ margin: '14px 0' }}><button className="btn" onClick={() => setFunding(true)}>Record a top-up</button></div>}
       <div className="card" style={{ padding: 0, marginTop: 14 }}>
@@ -51,7 +73,8 @@ export function BonusRules() {
         </tbody></table>
       </div>
       {editing && <RuleForm rule={editing} onClose={() => setEditing(null)} onDone={() => done('Saved')} />}
-      {funding && <FundForm onClose={() => setFunding(false)} onDone={() => done('Top-up recorded')} />}
+      {funding && <FundForm from={chosen.name} onClose={() => setFunding(false)} onDone={() => done('Top-up recorded')} />}
+      {addingSource && <SourceForm onClose={() => setAddingSource(false)} onDone={() => done('Source account added')} />}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
   );
@@ -79,14 +102,31 @@ function RuleForm({ rule, onClose, onDone }: { rule: Rule; onClose: () => void; 
   );
 }
 
-function FundForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function SourceForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const act = useAction();
+  return (
+    <Modal onClose={onClose}>
+      <h3 style={{ marginTop: 0 }}>Add a source account</h3>
+      <p className="note">A name for where the bonus money comes from, for example the bank account it is held in. It is kept outside the app's own books, so it shows as negative as it funds the bonus account. After adding it, choose it above.</p>
+      {act.error && <div className="banner error" role="alert">{act.error}</div>}
+      <div className="field"><label htmlFor="sn">Account name</label><input id="sn" className="input" value={name} maxLength={60} placeholder="For example Bonus account, GTBank" onChange={(e) => setName(e.target.value)} autoFocus /></div>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={act.busy || name.trim().length < 3} onClick={() => act.run(async () => { await post('/admin/bonus/sources', { name: name.trim() }); onDone(); })}>{act.busy ? 'Saving...' : 'Add account'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function FundForm({ from, onClose, onDone }: { from: string; onClose: () => void; onDone: () => void }) {
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const act = useAction();
   return (
     <Modal onClose={onClose}>
       <h3 style={{ marginTop: 0 }}>Record a top-up</h3>
-      <p className="note">Use this after the money has been put into the bonus account outside the app. It makes the amount available for approving awards.</p>
+      <p className="note">Use this after the money has been put into the bonus account outside the app. It makes the amount available for approving awards, and is taken from <b>{from}</b>.</p>
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       <div className="field"><label htmlFor="fa">Amount (₦)</label><input id="fa" className="input" inputMode="decimal" value={amount} onChange={moneyChange(setAmount)} autoFocus /></div>
       <div className="field"><label htmlFor="fr">Reference (transfer or receipt number)</label><input id="fr" className="input" value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} /></div>
