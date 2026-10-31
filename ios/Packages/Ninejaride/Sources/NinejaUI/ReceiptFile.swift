@@ -37,17 +37,12 @@ struct ReceiptFileView: View {
                 Text("Trip \(d.reference)").font(f(11, 700)).foregroundStyle(rcMuted)
             }
             rule
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2 * k) {
-                    Text("Total paid").font(f(11)).foregroundStyle(rcMuted)
-                    Text(naira(d.totalKobo)).font(f(28, 700)).foregroundStyle(rcInk)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4 * k) {
-                    Text("COMPLETED").font(f(11, 700)).tracking(0.6 * k).foregroundStyle(rcGreen)
-                    Text([d.dateText, d.timeText].filter { !$0.isEmpty }.joined(separator: " · ")).font(f(11)).foregroundStyle(rcMuted)
-                }
-            }
+            VStack(spacing: 4 * k) {
+                Text("Total paid").font(f(11)).foregroundStyle(rcMuted)
+                Text(naira(d.totalKobo)).font(f(30, 700)).foregroundStyle(rcGreen)
+                Text("COMPLETED").font(f(11, 700)).tracking(0.6 * k).foregroundStyle(rcGreen).padding(.top, 2 * k)
+                Text([d.dateText, d.timeText].filter { !$0.isEmpty }.joined(separator: " · ")).font(f(11)).foregroundStyle(rcMuted)
+            }.frame(maxWidth: .infinity)
             rule
             heading("TRIP DETAILS")
             Grid(alignment: .leading, horizontalSpacing: 20 * k, verticalSpacing: 12 * k) {
@@ -93,11 +88,11 @@ struct ReceiptFileView: View {
                 Text(d.paid ? "Paid in full" : d.paymentStatus).font(f(11, 700)).foregroundStyle(d.paid ? rcGreen : rcMuted)
             }.padding(.horizontal, 14 * k).padding(.vertical, 12 * k).background(rcTint, in: RoundedRectangle(cornerRadius: 14 * k)).padding(.top, 14 * k)
             Rectangle().fill(rcRule).frame(height: 1).padding(.top, 20 * k)
+            logo.resizable().scaledToFit().frame(height: 26 * k).frame(maxWidth: .infinity).padding(.top, 18 * k)
             VStack(spacing: 4 * k) {
                 Text("Thank you for riding with 9jaRide Pro.").font(f(10.5)).foregroundStyle(rcMuted)
                 Text("For help with this trip, contact support in the app.").font(f(10.5)).foregroundStyle(rcMuted)
-            }.frame(maxWidth: .infinity).padding(.top, 12 * k)
-            logo.resizable().scaledToFit().frame(height: 26 * k).frame(maxWidth: .infinity).padding(.top, 20 * k)
+            }.frame(maxWidth: .infinity).padding(.top, 14 * k)
         }
         .frame(width: width, alignment: .leading)
     }

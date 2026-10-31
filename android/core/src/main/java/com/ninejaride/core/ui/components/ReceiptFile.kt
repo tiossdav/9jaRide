@@ -60,12 +60,13 @@ object ReceiptFile {
         y += 14 * k
         rule()
 
-        // the amount and the day
-        text("Total paid", left, y + 10 * k, paint(11f, MUTED))
-        text(naira(d.totalKobo), left, y + 42 * k, paint(28f, INK, bold))
-        text("COMPLETED", right, y + 10 * k, paint(11f, GREEN, bold, 0.06f), alignRight = true)
-        text(listOf(d.dateText, d.timeText).filter { it.isNotBlank() }.joinToString(" · "), right, y + 28 * k, paint(11f, MUTED), alignRight = true)
-        y += 48 * k
+        // the amount, centred at the top, with the status and the day under it
+        val mid0 = left + width / 2
+        text("Total paid", mid0, y + 10 * k, paint(11f, MUTED), center = true)
+        text(naira(d.totalKobo), mid0, y + 44 * k, paint(30f, GREEN, bold), center = true)
+        text("COMPLETED", mid0, y + 64 * k, paint(11f, GREEN, bold, 0.06f), center = true)
+        text(listOf(d.dateText, d.timeText).filter { it.isNotBlank() }.joinToString(" · "), mid0, y + 80 * k, paint(11f, MUTED), center = true)
+        y += 84 * k
         rule()
 
         // trip details
@@ -118,21 +119,20 @@ object ReceiptFile {
         text(if (d.paid) "Paid in full" else d.paymentStatus, right - 14 * k, y + 30 * k, paint(11f, if (d.paid) GREEN else MUTED, bold), alignRight = true)
         y += boxH + 22 * k
 
-        // thanks, and where to get help
+        // the logo, then thanks and where to get help
         canvas.drawRect(left, y, right, y + 1f.coerceAtLeast(k * 0.8f), Paint().apply { color = RULE })
-        y += 14 * k
+        y += 18 * k
         val mid = left + width / 2
-        text("Thank you for riding with 9jaRide Pro.", mid, y + 10 * k, paint(10.5f, MUTED), center = true)
-        text("For help with this trip, contact support in the app.", mid, y + 25 * k, paint(10.5f, MUTED), center = true)
-        if (d.supportEmail.isNotBlank()) text(d.supportEmail, mid, y + 40 * k, paint(10.5f, MUTED), center = true)
-        y += 56 * k
-        // the logo, bottom centre
         val logoH = 26 * k
         if (logo != null) {
             val lw = logoH * logo.width / logo.height
             canvas.drawBitmap(logo, null, RectF(mid - lw / 2, y, mid + lw / 2, y + logoH), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
         } else text("9jaRide Pro", mid, y + 18 * k, paint(15f, GREEN, bold), center = true)
-        y += logoH + 4 * k
+        y += logoH + 16 * k
+        text("Thank you for riding with 9jaRide Pro.", mid, y + 10 * k, paint(10.5f, MUTED), center = true)
+        text("For help with this trip, contact support in the app.", mid, y + 25 * k, paint(10.5f, MUTED), center = true)
+        if (d.supportEmail.isNotBlank()) text(d.supportEmail, mid, y + 40 * k, paint(10.5f, MUTED), center = true)
+        y += 50 * k
         return y - top
     }
 
