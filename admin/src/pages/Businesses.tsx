@@ -4,6 +4,7 @@ import { post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, useLoad } from '../ui';
 import { Business } from './Fleet';
+import { words } from '../capitalize';
 
 interface Login { id: string; name: string; email: string; active: boolean; lastLoginAt: string | null; pendingFirstLogin: boolean }
 
@@ -58,9 +59,9 @@ function AddBusiness({ onClose, onDone }: { onClose: () => void; onDone: () => v
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Add a business</h3>
-      <div className="field"><label htmlFor="bn">Business name</label><input id="bn" className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bn">Business name</label><input id="bn" className="input" value={name} onChange={(e) => setName(words(e.target.value))} /></div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="bc">Contact person</label><input id="bc" className="input" value={contact} onChange={(e) => setContact(e.target.value)} /></div>
+        <div className="field"><label htmlFor="bc">Contact person</label><input id="bc" className="input" value={contact} onChange={(e) => setContact(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="bp">Phone</label><input id="bp" className="input" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
         <div className="field"><label htmlFor="be">Email</label><input id="be" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <div className="field"><label htmlFor="bs">Usual share of a driver&apos;s earnings (%)</label><input id="bs" className="input" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, '').slice(0, 5))} /></div>
@@ -102,7 +103,7 @@ function Logins({ business, onClose }: { business: Business; onClose: () => void
           {data && data.length === 0 && <div className="note">Nobody can sign in for this business yet.</div>}
           <h3 style={{ fontSize: 14, marginTop: 6 }}>Add a login</h3>
           <div className="grid g2">
-            <div className="field"><label htmlFor="ln">Full name</label><input id="ln" className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div className="field"><label htmlFor="ln">Full name</label><input id="ln" className="input" value={name} onChange={(e) => setName(words(e.target.value))} /></div>
             <div className="field"><label htmlFor="le">Email address</label><input id="le" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
