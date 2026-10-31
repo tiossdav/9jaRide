@@ -283,6 +283,10 @@ public final class DriverViewModel {
     public var safetyCheckOpen = false
     /// Stopover: the rider stops along the trip to get something. Offered only when the fee is set; the stop running now, with whether the rider said it is not one.
     public var stopoverAvailable = false
+    /// Flag the rider (insult, harassment, confrontation) for the support team, from the trip-complete screen. The rider is not told.
+    public var flagOpen = false
+    public var flagReason = "insult"
+    public var flagNote = ""
     public var stopover: StopoverInfo?
     @ObservationIgnored var endTappedAt: Int64 = 0
     @ObservationIgnored var endAttempts: [Int64] = []

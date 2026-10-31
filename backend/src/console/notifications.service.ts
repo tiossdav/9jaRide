@@ -68,8 +68,8 @@ export class NotificationsService {
       }
     }
     if (allowed.has('support')) {
-      for (const t of await this.q(`SELECT t.id, t.short_code, t.topic, t.created_at, u.full_name FROM support_tickets t JOIN users u ON u.id = t.raised_by WHERE t.created_at > $1 ORDER BY t.created_at DESC LIMIT 20`, [since])) {
-        add({ id: `ticket:${t.id}`, type: 'support', severity: 'info', title: 'New support report', text: `${t.full_name}: ${t.topic} (${t.short_code}).`, at: t.created_at, link: `/support/${t.id}` });
+      for (const t of await this.q(`SELECT t.id, t.short_code, t.topic, t.created_at, t.urgent, u.full_name FROM support_tickets t JOIN users u ON u.id = t.raised_by WHERE t.created_at > $1 AND (t.urgent OR t.sentiment = 'negative') ORDER BY t.created_at DESC LIMIT 20`, [since])) {
+        add({ id: `ticket:${t.id}`, type: 'support', severity: t.urgent ? 'critical' : 'warning', title: t.urgent ? 'Urgent report: someone may be in danger' : 'Unhappy feedback to answer', text: `${t.full_name}: ${t.topic} (${t.short_code}).`, at: t.created_at, link: `/support/${t.id}` });
       }
     }
     if (allowed.has('vehicle')) {

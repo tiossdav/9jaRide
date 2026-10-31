@@ -137,6 +137,8 @@ class RiderPointDto {
   @IsOptional() @IsInt() @Min(1) atMs?: number;
 }
 
+class FlagRiderDto { @IsIn(['insult', 'harassment', 'confrontation', 'other']) reason!: 'insult' | 'harassment' | 'confrontation' | 'other'; @IsOptional() @IsString() @MaxLength(500) note?: string; }
+
 class SafetyAnswerDto { @IsBoolean() ok!: boolean; }
 
 class ResolveDto { @IsString() @MinLength(3) @MaxLength(500) note!: string; }
@@ -270,6 +272,10 @@ export class RidesController {
     const changed = await this.rides.waitForStatusChange(id, q.waitFor, q.wait ?? 20, q.dest);
     return changed ? this.rides.get(me, id) : first;
   }
+
+  /** The driver flags the rider (insult, harassment, confrontation). It reaches the support team as an urgent safety report; the rider is not told. */
+  @Roles('driver') @Post('driver/rides/:id/flag-rider') @HttpCode(200)
+  flagRider(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: FlagRiderDto) { return this.rides.flagRider(me.id, id, dto.reason, dto.note); }
 
   /** Stopover: the rider is stopping along the trip to get something. The first 90 seconds are free; then the waiting is paid by the minute. */
   @Roles('driver') @Post('driver/rides/:id/stopover/start') @HttpCode(204)

@@ -399,6 +399,7 @@ struct CollectFareScreen: View {
 struct TripCompleteScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
+        ZStack {
         ScreenPage {
             ScrollView {
                 VStack(spacing: 14) {
@@ -406,9 +407,34 @@ struct TripCompleteScreen: View {
                     Txt("Trip complete", 22, 800)
                     Txt("You earned \(naira(vm.receipt.earn - vm.receipt.vehicleDeduction, forceDecimals: true))", 14, 500, color: C.muted)
                     Button { vm.push(.help) } label: { Txt("Report a problem", 14.5, 700, color: C.green) }.buttonStyle(.plain).padding(4)
+                    Button { vm.flagOpen = true } label: { Txt("Flag the rider", 14.5, 700, color: C.redText) }.buttonStyle(.plain).padding(4)
                     Btn("Back to home", height: 46) { vm.finishRide() }
                 }.padding(.horizontal, 20).padding(.vertical, 40)
             }
+        }
+        if vm.flagOpen { FlagRiderSheet(vm: vm) }
+        }
+    }
+}
+
+/// The driver tells the support team about a rider: an insult, harassment, or confrontation. The rider is not told.
+private struct FlagRiderSheet: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        SheetOverlay(onDismiss: { vm.flagOpen = false }) {
+            VStack(alignment: .leading, spacing: 8) {
+                Txt("Flag this rider", 20, 800)
+                Txt("Tell us what happened. Our team will look into it. The rider is not told.", 13.5, 500, color: C.muted)
+                ForEach([("insult", "Insult"), ("harassment", "Harassment"), ("confrontation", "Confrontation"), ("other", "Something else")], id: \.0) { key, label in
+                    let on = vm.flagReason == key
+                    Button { vm.flagReason = key } label: {
+                        Txt(label, 14, on ? 700 : 500).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 11)
+                            .background(on ? C.greenTint : C.bg, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? C.greenAccent : C.border))
+                    }.buttonStyle(.plain)
+                }
+                InputField("What happened (optional)", text: $vm.flagNote, placeholder: "A few words help the team", maxLength: 500)
+                Btn("Send to the support team") { vm.sendFlag() }.padding(.top, 6)
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(C.surface)
         }
     }
 }

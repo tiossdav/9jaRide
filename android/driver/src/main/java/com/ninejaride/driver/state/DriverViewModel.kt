@@ -1414,6 +1414,17 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private fun kmToMinutes(km: Double?) = if (km == null) 0 else Math.max(1, Math.round(km / 25.0 * 60).toInt())
 
     /** A ride offered while the current trip is nearly over. It is answered on the trip screen, and does not touch the current trip. */
+    /** Flag the rider (insult, harassment, confrontation) for the support team, from the trip-complete screen. The rider is not told. */
+    var flagOpen by mutableStateOf(false)
+    var flagReason by mutableStateOf("insult")
+    var flagNote by mutableStateOf("")
+    fun sendFlag() {
+        val id = realRideId ?: return
+        val reason = flagReason; val note = flagNote
+        flagOpen = false; flagNote = ""
+        server("Could not send the flag") { api.flagRider(id, reason, note); say("Thank you", "The support team has been told. The rider is not told.") }
+    }
+
     /** Stopover: the rider stops along the trip to get something. Offered only when the fee is set; the stop running now, with whether the rider said it is not one. */
     var stopoverAvailable by mutableStateOf(false)
     var stopover by mutableStateOf<com.ninejaride.driver.data.StopoverInfo?>(null)

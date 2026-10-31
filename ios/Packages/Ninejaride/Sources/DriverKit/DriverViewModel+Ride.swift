@@ -113,6 +113,17 @@ extension DriverViewModel {
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
 
+    public func sendFlag() {
+        guard let id = realRideId else { return }
+        let reason = flagReason, note = flagNote
+        flagOpen = false; flagNote = ""
+        server("Could not send the flag") { [weak self] in
+            guard let self else { return }
+            try await self.api.flagRider(id, reason: reason, note: note)
+            await MainActor.run { self.say("Thank you", "The support team has been told. The rider is not told.") }
+        }
+    }
+
     public func startStopover() {
         guard let id = realRideId else { return }
         server("Could not start the stopover") { [weak self] in

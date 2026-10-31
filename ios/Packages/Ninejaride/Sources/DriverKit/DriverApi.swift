@@ -293,6 +293,12 @@ public final class DriverApi: @unchecked Sendable {
     public func answerSafetyCheck(_ rideId: String, ok: Bool) async throws { _ = try await client.call("POST", "/rides/\(rideId)/safety-check", body: ["ok": .bool(ok)], auth: true) }
     public func startStopover(_ rideId: String) async throws { _ = try await client.call("POST", "/driver/rides/\(rideId)/stopover/start", body: [:], auth: true) }
     public func endStopover(_ rideId: String) async throws { _ = try await client.call("POST", "/driver/rides/\(rideId)/stopover/end", body: [:], auth: true) }
+    /// Flags the rider for the support team (insult, harassment, confrontation, other). The rider is not told.
+    public func flagRider(_ rideId: String, reason: String, note: String) async throws {
+        var body: [String: JSON] = ["reason": .string(reason)]
+        if !note.trimmingCharacters(in: .whitespaces).isEmpty { body["note"] = .string(note.trimmingCharacters(in: .whitespaces)) }
+        _ = try await client.call("POST", "/driver/rides/\(rideId)/flag-rider", body: .object(body), auth: true)
+    }
     public func arrive(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/arrive", body: [:], auth: true) }
     public func startTrip(_ rideId: String) async throws { try await client.call("POST", "/driver/rides/\(rideId)/start", body: [:], auth: true) }
     public func cancelRide(_ rideId: String, reason: String?) async throws { try await client.call("POST", "/driver/rides/\(rideId)/cancel", body: reason.map { ["reason": .string($0)] } ?? [:], auth: true) }

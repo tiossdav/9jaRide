@@ -498,6 +498,7 @@ fun CollectFareScreen(vm: DriverViewModel) {
 /** The trip is over: what the driver earned, and the way home. (Riders rate drivers; drivers do not rate riders.) */
 @Composable
 fun TripCompleteScreen(vm: DriverViewModel) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding().softScroll().padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.padding(top = 6.dp, bottom = 8.dp).size(60.dp).clip(CircleShape).background(C.GreenAccent), contentAlignment = Alignment.Center) {
@@ -507,7 +508,31 @@ fun TripCompleteScreen(vm: DriverViewModel) {
             Txt("You earned ${naira(vm.receipt.earn - vm.receipt.vehicleDeduction, true)}", 14f, 500, C.Muted)
         }
         Txt("Report a problem", 14.5f, 700, C.Green, Modifier.fillMaxWidth().padding(4.dp).tap({ vm.push(com.ninejaride.driver.state.Dest.Help) }), align = androidx.compose.ui.text.style.TextAlign.Center)
+        Txt("Flag the rider", 14.5f, 700, C.RedText, Modifier.fillMaxWidth().padding(4.dp).tap({ vm.flagOpen = true }, "Flag the rider"), align = androidx.compose.ui.text.style.TextAlign.Center)
         Btn("Back to home", vm::finishRide, Modifier.fillMaxWidth(), height = 46.dp)
+    }
+    if (vm.flagOpen) FlagRiderSheet(vm)
+    }
+}
+
+/** The driver tells the support team about a rider: an insult, harassment, or confrontation. The rider is not told. */
+@Composable
+private fun FlagRiderSheet(vm: DriverViewModel) {
+    SheetOverlay(onDismiss = { vm.flagOpen = false }) {
+        Txt("Flag this rider", 20f, 800)
+        Txt("Tell us what happened. Our team will look into it. The rider is not told.", 13.5f, 500, C.Muted)
+        Gap(10.dp)
+        listOf("insult" to "Insult", "harassment" to "Harassment", "confrontation" to "Confrontation", "other" to "Something else").forEach { (key, label) ->
+            val on = vm.flagReason == key
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.GreenTint else C.Bg).border(1.dp, if (on) C.GreenAccent else C.Border, RoundedCornerShape(12.dp)).tap({ vm.flagReason = key }, label).padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Txt(label, 14f, if (on) 700 else 500) }
+        }
+        Gap(8.dp)
+        com.ninejaride.core.ui.components.InputField("What happened (optional)", vm.flagNote, { vm.flagNote = it.take(500) }, "A few words help the team")
+        Gap(10.dp)
+        Btn("Send to the support team", vm::sendFlag, Modifier.fillMaxWidth())
     }
 }
 

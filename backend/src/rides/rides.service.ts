@@ -2,6 +2,8 @@ import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optio
 import { BonusService } from '../bonus/bonus.module';
 import { TripSafetyService } from './trip-safety.service';
 import { StopoverService } from './stopover.service';
+import { SupportService } from '../support/support.service';
+import { analyse } from '../sentiment/sentiment';
 import { MapsService } from '../maps/maps.service';
 import { billableTime } from './trip-timing';
 import Redis from 'ioredis';
@@ -67,6 +69,7 @@ export class RidesService {
     @Optional() private readonly safety?: TripSafetyService,
     @Optional() private readonly maps?: MapsService,
     @Optional() private readonly stopover?: StopoverService,
+    @Optional() private readonly support?: SupportService,
   ) {}
 
   async checkPromo(riderId: string, code: string, category: Category, trip: { distanceM: number; durationS: number }) {
@@ -260,7 +263,34 @@ export class RidesService {
       `INSERT INTO ride_ratings (ride_id, rater_id, ratee_id, direction, stars, tags, comment) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (ride_id, direction) DO NOTHING`,
       [rideId, me.id, ride.rows[0].driver_id, 'rider_to_driver', stars, tags, text],
     );
-    return { saved: (res.rowCount ?? 0) > 0 };
+    const saved = (res.rowCount ?? 0) > 0;
+    // An unhappy rating (one or two stars, or unhappy words) goes straight to the support team as a ticket, so it is answered, not just counted
+    if (saved && (stars <= 2 || analyse(text, { stars }).label === 'negative')) {
+      await this.support?.raise(me.id, 'rider', `rating:${rideId}`, {
+        topic: 'trip', rideId, stars, source: 'rating',
+        message: `Rated ${stars} star${stars === 1 ? '' : 's'}${tags.length ? ` (${tags.join(', ')})` : ''}${text ? `: ${text}` : '. No comment.'}`,
+      }).catch((e) => this.log.error(`could not raise a ticket for the rating of ${rideId}: ${e}`));
+    }
+    return { saved };
+  }
+
+  /**
+   * A driver flags the rider they carried (insult, harassment, confrontation) for the support team. It goes in as an urgent safety report and is kept, so repeats can be
+   * seen; the rider is not told. Once per trip.
+   */
+  async flagRider(driverId: string, rideId: string, reason: 'insult' | 'harassment' | 'confrontation' | 'other', note?: string): Promise<{ flagged: boolean }> {
+    const ride = (await this.pool.query(`SELECT rider_id FROM rides WHERE id = $1 AND driver_id = $2`, [rideId, driverId])).rows[0];
+    if (!ride) throw new NotFoundException('ride not found');
+    const text = note?.trim() ? note.trim().slice(0, 500) : null;
+    const res = await this.pool.query(`INSERT INTO rider_flags (ride_id, rider_id, driver_id, reason, note) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (ride_id, driver_id) DO NOTHING RETURNING id`, [rideId, ride.rider_id, driverId, reason, text]);
+    if (!res.rows[0]) return { flagged: false }; // already flagged on this trip
+    const times = Number((await this.pool.query(`SELECT count(*)::int AS n FROM rider_flags WHERE rider_id = $1`, [ride.rider_id])).rows[0].n);
+    const word = { insult: 'insult', harassment: 'harassment', confrontation: 'confrontation', other: 'a problem' }[reason];
+    await this.support?.raise(driverId, 'driver', `flag:${rideId}`, {
+      topic: 'safety', rideId, urgent: true, source: 'rider_flag',
+      message: `A driver flagged the rider for ${word}.${text ? ` The driver says: ${text}` : ''} This rider has now been flagged by drivers ${times} time${times === 1 ? '' : 's'}.`,
+    }).catch((e) => this.log.error(`could not raise a ticket for the flag on ${rideId}: ${e}`));
+    return { flagged: true };
   }
 
   async receipt(me: Principal, rideId: string) {
