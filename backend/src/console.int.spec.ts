@@ -219,8 +219,8 @@ suite('admin console endpoints', () => {
     await h.http().delete(`/admin/console/pricing/${other.id}`).set(h.auth(b.token)).expect(204);
 
     // a start time already past: approval starts it right then, never earlier. It repeats the live numbers, so other tests are unaffected.
-    const live = (await h.pool.query(`SELECT * FROM pricing_versions WHERE category = 'comfort' AND approved_at IS NOT NULL AND effective_from <= now() ORDER BY effective_from DESC LIMIT 1`)).rows[0];
-    const same = { category: 'comfort', baseKobo: Number(live.base_kobo), perKmKobo: Number(live.per_km_kobo), perMinuteKobo: Number(live.per_minute_kobo), waitingPerMinuteKobo: Number(live.waiting_per_minute_kobo), stopoverPerMinuteKobo: Number(live.stopover_per_minute_kobo ?? 0), freeWaitingSeconds: live.free_waiting_seconds, taxKobo: Number(live.tax_kobo), roundingStepKobo: Number(live.rounding_step_kobo), estimateLowBps: live.estimate_low_bps, estimateHighBps: live.estimate_high_bps };
+    const live = (await h.pool.query(`SELECT * FROM pricing_versions WHERE approved_at IS NOT NULL AND effective_from <= now() ORDER BY category = 'regular' DESC, effective_from DESC LIMIT 1`)).rows[0];
+    const same = { category: live.category, baseKobo: Number(live.base_kobo), perKmKobo: Number(live.per_km_kobo), perMinuteKobo: Number(live.per_minute_kobo), waitingPerMinuteKobo: Number(live.waiting_per_minute_kobo), stopoverPerMinuteKobo: Number(live.stopover_per_minute_kobo ?? 0), freeWaitingSeconds: live.free_waiting_seconds, taxKobo: Number(live.tax_kobo), roundingStepKobo: Number(live.rounding_step_kobo), estimateLowBps: live.estimate_low_bps, estimateHighBps: live.estimate_high_bps };
     const past = (await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...same, effectiveFrom: new Date(Date.now() - 3600_000).toISOString() }).expect(200)).body;
     const before = Date.now();
     await h.http().post(`/admin/console/pricing/${past.id}/approve`).set(h.auth(b.token)).expect(204);
