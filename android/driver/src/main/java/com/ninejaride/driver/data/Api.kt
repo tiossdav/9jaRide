@@ -42,7 +42,12 @@ class ServerRide(val rideId: String, val code: String, val status: String, val c
                  /** The one ride accepted to start after this one, when there is one. */
                  val nextTrip: NextTripInfo? = null,
                  /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
-                 val safetyCheckOpen: Boolean = false)
+                 val safetyCheckOpen: Boolean = false,
+                 /** Whether stopovers are on offer for this trip (the fee is set), and the one running now. */
+                 val stopoverAvailable: Boolean = false, val stopover: StopoverInfo? = null)
+
+/** A stopover in progress: when it began (epoch ms) and whether the rider said it is not one. The first 90 seconds are free. */
+class StopoverInfo(val startedAtMs: Long, val riderSaidNo: Boolean)
 
 /** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
 class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
@@ -350,6 +355,8 @@ class Api(context: Context) {
             o.obj("rider")?.str("phone"), o.str("destinationVersion") ?: "", com.ninejaride.core.data.parseDestinationChange(o.obj("destinationChange")),
             o.obj("nextTrip")?.let { n -> NextTripInfo(n.str("rideId") ?: return@let null, n.str("code") ?: "", n.obj("pickup")?.str("address"), n.str("dropoffAddress"), n.str("riderName") ?: "Rider") },
             o.obj("safetyCheck") != null,
+            o.obj("stopover")?.get("available")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" } ?: false,
+            o.obj("stopover")?.obj("open")?.let { s -> StopoverInfo(runCatching { java.time.Instant.parse(s.str("startedAt")!!).toEpochMilli() }.getOrDefault(System.currentTimeMillis()), (s["riderSaidNo"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true") },
         )
     }
 
@@ -358,6 +365,8 @@ class Api(context: Context) {
     suspend fun decline(rideId: String) { client.call("POST", "/driver/rides/$rideId/decline", "{}", auth = true) }
     /** Answers "are you okay?" for the trip. Not okay tells the team at once. */
     suspend fun answerSafetyCheck(rideId: String, ok: Boolean) { client.call("POST", "/rides/$rideId/safety-check", buildJsonObject { put("ok", ok) }.toString(), auth = true) }
+    suspend fun startStopover(rideId: String) { client.call("POST", "/driver/rides/$rideId/stopover/start", "{}", auth = true) }
+    suspend fun endStopover(rideId: String) { client.call("POST", "/driver/rides/$rideId/stopover/end", "{}", auth = true) }
     suspend fun arrive(rideId: String) { client.call("POST", "/driver/rides/$rideId/arrive", "{}", auth = true) }
     suspend fun startTrip(rideId: String) { client.call("POST", "/driver/rides/$rideId/start", "{}", auth = true) }
     suspend fun cancelRide(rideId: String, reason: String?) {

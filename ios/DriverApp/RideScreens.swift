@@ -221,6 +221,7 @@ struct InTripScreen: View {
                     DividerLine()
                 }
                 RiderRow(vm: vm, name: o.rider.name, detail: "\(o.payment) · \(naira(o.fare)) estimate")
+                if vm.stopover != nil || vm.stopoverAvailable { StopoverRow(vm: vm) }
                 if let n = vm.nextTrip {
                     VStack(alignment: .leading, spacing: 2) {
                         Txt("NEXT TRIP  -  STARTS AFTER THIS ONE", 10.5, 700, color: C.greenAccent, spacing: 0.8)
@@ -473,6 +474,33 @@ struct RideFlow: View {
                 }
             }
             HomeDialogs(vm: vm)
+        }
+    }
+}
+
+/// The Stopover button, and while one is running: how long it has been, that the first 90 seconds are free, and what the rider said.
+private struct StopoverRow: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        if let s = vm.stopover {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                let secs = max(0, Int(ctx.date.timeIntervalSince1970 - Double(s.startedAtMs) / 1000))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { Txt("STOPOVER", 10.5, 700, color: C.orange, spacing: 0.8); Spacer(); Txt(String(format: "%d:%02d", secs / 60, secs % 60), 15, 800) }
+                    Txt(s.riderSaidNo ? "The rider says this is not a stopover. Waiting is no longer charged." : secs < 90 ? "The first 90 seconds are free. Waiting is charged after that." : "Waiting is being charged.", 12.5, 500, color: C.muted)
+                    Btn("Resume trip", kind: .outline, height: 44, size: 14) { vm.resumeTrip() }
+                }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.orangeTint, in: RoundedRectangle(cornerRadius: 14))
+            }
+        } else {
+            Button {
+                vm.confirm(title: "Start a stopover?", text: "Use this when the rider stops to get something. The first 90 seconds are free, then your waiting is paid by the minute. The rider is told.", label: "Yes, start") { vm.startStopover() }
+            } label: {
+                HStack(spacing: 10) {
+                    Icon24(Ic.pin, C.muted, 18)
+                    VStack(alignment: .leading, spacing: 0) { Txt("Stopover", 13.5, 700); Txt("The rider is stopping to get something", 11.5, 500, color: C.muted) }.frame(maxWidth: .infinity, alignment: .leading)
+                    Icon24(Ic.chevron, C.faint, 18)
+                }.padding(.horizontal, 14).padding(.vertical, 12).background(C.bg, in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain)
         }
     }
 }

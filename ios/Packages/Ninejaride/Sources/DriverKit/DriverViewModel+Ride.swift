@@ -100,7 +100,7 @@ extension DriverViewModel {
                 say("Ride cancelled", "The rider cancelled this ride.")
             }
         case .inTrip:
-            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen }
+            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen; stopoverAvailable = r.stopoverAvailable; stopover = r.stopover }
         default: break
         }
     }
@@ -112,6 +112,25 @@ extension DriverViewModel {
     }
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
+
+    public func startStopover() {
+        guard let id = realRideId else { return }
+        server("Could not start the stopover") { [weak self] in
+            guard let self else { return }
+            try await self.api.startStopover(id)
+            let r = try await self.api.activeRide()
+            await MainActor.run { self.stopover = r?.stopover }
+        }
+    }
+
+    public func resumeTrip() {
+        guard let id = realRideId else { return }
+        server("Could not resume the trip") { [weak self] in
+            guard let self else { return }
+            try await self.api.endStopover(id)
+            await MainActor.run { self.stopover = nil }
+        }
+    }
 
     public func answerSafety(ok: Bool) {
         guard let id = realRideId else { return }

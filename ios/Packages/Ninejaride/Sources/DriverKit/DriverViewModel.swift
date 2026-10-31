@@ -281,6 +281,9 @@ public final class DriverViewModel {
     public var endPending = false
     /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
     public var safetyCheckOpen = false
+    /// Stopover: the rider stops along the trip to get something. Offered only when the fee is set; the stop running now, with whether the rider said it is not one.
+    public var stopoverAvailable = false
+    public var stopover: StopoverInfo?
     @ObservationIgnored var endTappedAt: Int64 = 0
     @ObservationIgnored var endAttempts: [Int64] = []
     @ObservationIgnored var endRetryJob: Task<Void, Never>?

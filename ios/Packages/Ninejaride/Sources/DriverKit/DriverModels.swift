@@ -234,6 +234,15 @@ public struct ServerRide: Equatable, Sendable {
     public var nextTrip: NextTripInfo?
     /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
     public var safetyCheckOpen = false
+    /// Whether stopovers are on offer for this trip (the fee is set), and the one running now.
+    public var stopoverAvailable = false
+    public var stopover: StopoverInfo?
+}
+
+/// A stopover in progress: when it began (epoch ms) and whether the rider said it is not one. The first 90 seconds are free.
+public struct StopoverInfo: Equatable, Sendable {
+    public var startedAtMs: Int64
+    public var riderSaidNo: Bool
 }
 
 /// A ride waiting behind the current trip: who and where, so the driver knows what comes next.

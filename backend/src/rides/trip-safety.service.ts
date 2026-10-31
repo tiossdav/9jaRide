@@ -76,6 +76,7 @@ export class TripSafetyService {
   async scan(nowMs = Date.now()): Promise<void> {
     const { rows } = await this.pool.query(
       `SELECT r.id, r.driver_id, t.destination_arrived_at, t.trip_anchor,
+              EXISTS (SELECT 1 FROM ride_stopovers s WHERE s.ride_id = r.id AND s.ended_at IS NULL AND s.rider_said_no_at IS NULL) AS on_stopover,
               (SELECT max(received_at) FROM rider_location_points p WHERE p.ride_id = r.id) AS rider_at
          FROM rides r LEFT JOIN ride_tracking t ON t.ride_id = r.id WHERE r.status = 'IN_TRANSIT' AND r.driver_id IS NOT NULL`);
     for (const r of rows) {
@@ -97,7 +98,7 @@ export class TripSafetyService {
       const arrived = r.destination_arrived_at ? new Date(r.destination_arrived_at).getTime() : null;
       const a = r.trip_anchor as { atMs: number; stillMs?: number } | null;
       // a car that has not moved for 5 minutes (its phone still reporting, not at the destination) is asked if all is well; standing in traffic costs nobody an alert
-      if (arrived == null && a && a.stillMs && nowMs - a.atMs > STILL_ASK_MS && nowMs - a.stillMs < 120_000) {
+      if (arrived == null && !r.on_stopover && a && a.stillMs && nowMs - a.atMs > STILL_ASK_MS && nowMs - a.stillMs < 120_000) {
         await this.pool.query(
           `INSERT INTO trip_safety_checks (ride_id, asked_at) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM trip_safety_checks WHERE ride_id = $1 AND asked_at > $3)`,
           [r.id, new Date(nowMs), new Date(nowMs - ASK_AGAIN_AFTER_MS)]);

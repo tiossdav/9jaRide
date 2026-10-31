@@ -576,6 +576,14 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** From the latest position answer; the ride itself carries the figure from when it was last fetched. */
     var runningFareKobo by mutableStateOf<Long?>(null)
     private var lastSharedAtMs = 0L
+    /** The stopover running now, if the driver started one. */
+    var stopover by mutableStateOf<com.ninejaride.rider.data.StopoverView?>(null)
+    fun stopoverNo() {
+        val id = ride?.id ?: return
+        stopover = stopover?.let { com.ninejaride.rider.data.StopoverView(it.startedAtMs, it.ratePerMinuteKobo, true) }
+        viewModelScope.launch { runCatching { api.stopoverNo(id) } }
+    }
+
     /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
     var safetyCheckOpen by mutableStateOf(false)
     fun answerSafety(ok: Boolean) {
@@ -687,6 +695,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                         // The driver's phone has stopped reporting: the rider's phone reports its own position every 45 seconds, until the driver's is back
                         if (ans.shareYourLocation) shareMyLocation(id)
                         safetyCheckOpen = ans.safetyCheckOpen
+                        stopover = ans.stopover
                     }
                     nowMs = System.currentTimeMillis()
                     runCatching { updateEtas(r) }

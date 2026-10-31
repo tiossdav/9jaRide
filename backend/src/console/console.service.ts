@@ -506,7 +506,7 @@ export class ConsoleService {
 
   async pricing() {
     const rows = await this.q(
-      `SELECT id, category, zone, effective_from, base_kobo, per_km_kobo, per_minute_kobo, waiting_per_minute_kobo, free_waiting_seconds,
+      `SELECT id, category, zone, effective_from, base_kobo, per_km_kobo, per_minute_kobo, waiting_per_minute_kobo, stopover_per_minute_kobo, free_waiting_seconds,
               tax_kobo, rounding_step_kobo, estimate_low_bps, estimate_high_bps, approved_at, created_at,
               (approved_at IS NOT NULL AND effective_from <= now()
                  AND effective_from = max(effective_from) FILTER (WHERE approved_at IS NOT NULL AND effective_from <= now()) OVER (PARTITION BY category, zone)) AS live
@@ -515,7 +515,7 @@ export class ConsoleService {
     return rows.map((r) => ({
       id: r.id, category: r.category, zone: r.zone, effectiveFrom: r.effective_from,
       baseKobo: Number(r.base_kobo), perKmKobo: Number(r.per_km_kobo), perMinuteKobo: Number(r.per_minute_kobo),
-      waitingPerMinuteKobo: Number(r.waiting_per_minute_kobo), freeWaitingSeconds: r.free_waiting_seconds, taxKobo: Number(r.tax_kobo),
+      waitingPerMinuteKobo: Number(r.waiting_per_minute_kobo), stopoverPerMinuteKobo: Number(r.stopover_per_minute_kobo ?? 0), freeWaitingSeconds: r.free_waiting_seconds, taxKobo: Number(r.tax_kobo),
       roundingStepKobo: Number(r.rounding_step_kobo), estimateLowBps: r.estimate_low_bps, estimateHighBps: r.estimate_high_bps,
       state: r.approved_at == null ? 'pending' : r.live ? 'live' : new Date(r.effective_from) > new Date() ? 'scheduled' : 'superseded',
     }));

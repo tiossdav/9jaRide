@@ -1382,7 +1382,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r)
                 }
             }
-            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen }
+            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen; stopoverAvailable = r.stopoverAvailable; stopover = r.stopover }
             else -> {}
         }
     }
@@ -1414,6 +1414,18 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private fun kmToMinutes(km: Double?) = if (km == null) 0 else Math.max(1, Math.round(km / 25.0 * 60).toInt())
 
     /** A ride offered while the current trip is nearly over. It is answered on the trip screen, and does not touch the current trip. */
+    /** Stopover: the rider stops along the trip to get something. Offered only when the fee is set; the stop running now, with whether the rider said it is not one. */
+    var stopoverAvailable by mutableStateOf(false)
+    var stopover by mutableStateOf<com.ninejaride.driver.data.StopoverInfo?>(null)
+    fun startStopover() {
+        val id = realRideId ?: return
+        server("Could not start the stopover") { api.startStopover(id); stopover = api.activeRide()?.stopover }
+    }
+    fun resumeTrip() {
+        val id = realRideId ?: return
+        server("Could not resume the trip") { api.endStopover(id); stopover = null }
+    }
+
     /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
     var safetyCheckOpen by mutableStateOf(false)
     fun answerSafety(ok: Boolean) {

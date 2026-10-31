@@ -76,7 +76,10 @@ class HomeCard(val id: String, val kind: String, val title: String, val body: St
 
 /** Where the driver is, when that was reported, and how far they have driven. */
 /** What the server says about the driver's phone: where it is (null when it is silent), whether the rider's phone is asked to report, and the trip's figures so far. */
-class DriverAnswer(val fix: CarFix?, val shareYourLocation: Boolean, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long?, val safetyCheckOpen: Boolean = false)
+class DriverAnswer(val fix: CarFix?, val shareYourLocation: Boolean, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long?, val safetyCheckOpen: Boolean = false, val stopover: StopoverView? = null)
+
+/** A stopover in progress, as the rider sees it: when it began (epoch ms), the price per minute, and whether they have said it is not one. */
+class StopoverView(val startedAtMs: Long, val ratePerMinuteKobo: Long, val riderSaidNo: Boolean)
 class CarFix(val point: MapPoint, val atMs: Long, val pickupTravelledM: Int, val tripTravelledM: Int, val runningFareKobo: Long? = null)
 
 data class RideListItem(
@@ -225,8 +228,12 @@ class RiderApi(private val client: ApiClient) {
         val lat = o.dbl("lat"); val lng = o.dbl("lng")
         val pickupM = o.int("pickupTravelledM") ?: 0; val tripM = o.int("tripTravelledM") ?: 0; val fare = o.long("runningFareKobo")
         val fix = if (lat != null && lng != null) CarFix(MapPoint(lat, lng), o.long("at") ?: System.currentTimeMillis(), pickupM, tripM, fare) else null
-        return DriverAnswer(fix, (o["shareYourLocation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pickupM, tripM, fare, o.obj("safetyCheck") != null)
+        return DriverAnswer(fix, (o["shareYourLocation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pickupM, tripM, fare, o.obj("safetyCheck") != null,
+            o.obj("stopover")?.let { s -> StopoverView(runCatching { java.time.Instant.parse(s.str("startedAt")!!).toEpochMilli() }.getOrDefault(System.currentTimeMillis()), s.long("ratePerMinuteKobo") ?: 0L, (s["riderSaidNo"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true") })
     }
+
+    /** The rider says the stop is not a stopover: waiting stops being charged from now, and the driver is told. */
+    suspend fun stopoverNo(rideId: String) { client.call("POST", "/rides/$rideId/stopover/no", "{}", auth = true) }
 
     /** Answers "are you okay?" for the trip. Not okay tells the team at once. */
     suspend fun answerSafetyCheck(rideId: String, ok: Boolean) {

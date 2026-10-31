@@ -155,6 +155,16 @@ struct RideOverlay: View {
                             Chip("In transit")
                         }
                         if let fare = vm.runningFareKobo ?? r.runningFareKobo { Txt("\(naira(fare)) so far", 15, 700, color: C.greenAccent).padding(.top, 4) }
+                        if let s = vm.stopover {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Txt("STOPOVER", 10.5, 700, color: C.orange, spacing: 0.8)
+                                if s.riderSaidNo { Txt("You told us this is not a stopover. Waiting is no longer charged, and your driver has been told.", 12.5, 500, color: C.muted) }
+                                else {
+                                    Txt("Your driver says you are stopping to get something. The first 90 seconds are free, then waiting is \(naira(s.ratePerMinuteKobo)) a minute.", 12.5, 500, color: C.muted)
+                                    Btn("No, this is not a stopover", kind: .outline, height: 42, size: 14) { vm.stopoverNo() }
+                                }
+                            }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.orangeTint, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 8)
+                        }
                         if let left, done + left > 0 {
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {

@@ -46,6 +46,7 @@ function ratesFromRow(row: any): Rates {
     perMinuteKobo: Number(row.per_minute_kobo),
     waitingPerMinuteKobo: Number(row.waiting_per_minute_kobo),
     freeWaitingSeconds: Number(row.free_waiting_seconds),
+    stopoverPerMinuteKobo: Number(row.stopover_per_minute_kobo ?? 0),
     taxKobo: Number(row.tax_kobo),
     roundingStepKobo: Number(row.rounding_step_kobo),
     estimateLowBps: Number(row.estimate_low_bps),
@@ -111,10 +112,10 @@ export class FareService {
   }
 
   /** What a trip in progress costs so far: the booking fee, daily tax and the distance and time fees on what has been driven, by the pricing the ride was booked under. */
-  async running(db: Pick<Pool, 'query'>, rideId: string, trip: { distanceM: number; durationS: number; waitingS?: number }): Promise<number | null> {
+  async running(db: Pick<Pool, 'query'>, rideId: string, trip: { distanceM: number; durationS: number; waitingS?: number; stopoverS?: number }): Promise<number | null> {
     const { rows } = await db.query(`SELECT pv.* FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id WHERE r.id = $1`, [rideId]);
     if (!rows[0]) return null;
-    return computeFare(ratesFromRow(rows[0]), { distanceM: trip.distanceM, durationS: trip.durationS, waitingS: trip.waitingS ?? 0 }).totalKobo;
+    return computeFare(ratesFromRow(rows[0]), { distanceM: trip.distanceM, durationS: trip.durationS, waitingS: trip.waitingS ?? 0, stopoverS: trip.stopoverS ?? 0 }).totalKobo;
   }
 
   /** An indicative price for a trip that is not being booked right now (a scheduled ride). Stores nothing. */
@@ -172,11 +173,11 @@ export class FareService {
 
     await client.query(
       `INSERT INTO ride_fares (ride_id, pricing_version_id, distance_m, duration_s, waiting_s,
-                               subtotal_kobo, rounding_kobo, tax_kobo, total_kobo, outside_quote_range)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                               subtotal_kobo, rounding_kobo, tax_kobo, total_kobo, outside_quote_range, stopover_s)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         rideId, ride.pricing_version_id, measured.distanceM, measured.durationS, measured.waitingS,
-        fare.subtotalKobo, fare.roundingKobo, fare.taxKobo, fare.totalKobo, outsideQuoteRange,
+        fare.subtotalKobo, fare.roundingKobo, fare.taxKobo, fare.totalKobo, outsideQuoteRange, measured.stopoverS ?? 0,
       ],
     );
     for (const [i, line] of fare.lines.entries()) {
