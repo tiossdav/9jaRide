@@ -3,7 +3,7 @@ import { bootApp, uniquePlate } from './testing/harness.testing';
 
 // Driver performance: revenue against peers in the same area with similar hours, completion, cancellation, the rolling rating with its count, and safety judged apart.
 const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
-// Port Harcourt, far from where the other suites book, so nobody else lands in these drivers' area
+// Port Harcourt, far from where the other suites book, so nobody else lands in these drivers' area. Every pickup is inside one 0.1 degree cell, or the "area" would depend on chance.
 const AREA = { lat: 4.82, lng: 7.03 };
 const dropoff = { lat: 4.9, lng: 7.1 };
 type Harness = Awaited<ReturnType<typeof bootApp>>;
@@ -31,7 +31,7 @@ suite('driver performance', () => {
   async function ride(d: { id: string }, kind: 'done' | 'cancelled', o: { kobo?: number; seconds?: number; stars?: number } = {}) {
     const q = (await h.http().post('/rides/quote').set(h.auth(rider.token)).send({ category: 'package', distanceM: 4000, durationS: 700 }).expect(200)).body;
     const id = (await h.http().post('/rides').set(h.auth(rider.token)).set('Idempotency-Key', h.key())
-      .send({ quoteId: q.quoteId, category: 'package', paymentMethod: 'cash', pickup: { lat: AREA.lat + Math.random() * 0.04, lng: AREA.lng + Math.random() * 0.04 }, dropoff }).expect(200)).body.rideId as string;
+      .send({ quoteId: q.quoteId, category: 'package', paymentMethod: 'cash', pickup: { lat: AREA.lat + Math.random() * 0.01, lng: AREA.lng + Math.random() * 0.01 }, dropoff }).expect(200)).body.rideId as string;
     await h.pool.query(`UPDATE rides SET status = $2, driver_id = $3 WHERE id = $1`, [id, kind === 'done' ? 'TRIP_COMPLETED' : 'CANCELLED_BY_DRIVER', d.id]);
     if (kind === 'done') {
       await h.pool.query(`INSERT INTO ride_fares (ride_id, pricing_version_id, distance_m, duration_s, waiting_s, subtotal_kobo, rounding_kobo, tax_kobo, total_kobo, outside_quote_range)
