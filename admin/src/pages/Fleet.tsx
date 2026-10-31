@@ -4,6 +4,7 @@ import { sendForm } from '../api';
 import { Pager, PlateInput, SearchBox, Segmented, Toast, go, useConfirm } from '../bits';
 import { post } from '../api';
 import { AuthImage, Loading, Modal, Pill, Stat, formatPlate, isValidPlate, plateProblem, title, useLoad } from '../ui';
+import { sentence, words } from '../capitalize';
 
 export interface FleetVehicle {
   id: string; plate: string; makeModel: string; colour: string; category: string; year: number | null; status: string; photoFileId: string | null;
@@ -102,10 +103,10 @@ function AddVehicle({ businesses, isBusiness, onClose, onDone }: { businesses: B
       <div className="grid g2">
         <div className="field"><label htmlFor="fp">Plate number</label><PlateInput id="fp" value={plate} onChange={setPlate} />{plateProblem(plate) && <div className="note" style={{ color: 'var(--red, #d64545)' }}>{plateProblem(plate)}</div>}</div>
         <div className="field"><label htmlFor="fc">Category</label><select id="fc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}><option value="regular">Regular</option><option value="comfort">Comfort</option><option value="package">Send Package</option></select></div>
-        <div className="field"><label htmlFor="fm">Make and model</label><input id="fm" className="input" placeholder="Toyota Corolla" value={model} onChange={(e) => setModel(e.target.value)} /></div>
-        <div className="field"><label htmlFor="fo">Colour</label><input id="fo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(e.target.value)} /></div>
+        <div className="field"><label htmlFor="fm">Make and model</label><input id="fm" className="input" placeholder="Toyota Corolla" value={model} onChange={(e) => setModel(words(e.target.value))} /></div>
+        <div className="field"><label htmlFor="fo">Colour</label><input id="fo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="fy">Year (optional)</label><input id="fy" className="input" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
-        <div className="field"><label htmlFor="fn">Notes (optional)</label><input id="fn" className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        <div className="field"><label htmlFor="fn">Notes (optional)</label><input id="fn" className="input" value={notes} onChange={(e) => setNotes(sentence(e.target.value))} /></div>
       </div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>

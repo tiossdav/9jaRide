@@ -4,6 +4,7 @@ import { post } from '../api';
 import { go, useConfirm } from '../bits';
 import { LiveMap, Loading, initials, timeOnly, title, useLoad } from '../ui';
 import { sosChip } from './Safety';
+import { sentence } from '../capitalize';
 
 interface Sos {
   id: string; status: string; role: string; createdAt: string; acknowledgedAt: string | null; resolvedAt: string | null;
@@ -70,7 +71,7 @@ export default function SosDetail() {
               <h3>Resolve</h3>
               <div className="field"><label htmlFor="o">Outcome</label>
                 <select id="o" className="select" value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="">Select outcome</option>{OUTCOMES.map((o) => <option key={o}>{o}</option>)}</select></div>
-              <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" placeholder="What happened and what was done" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+              <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" placeholder="What happened and what was done" value={notes} onChange={(e) => setNotes(sentence(e.target.value))} /></div>
               <button className="btn" disabled={!outcome} onClick={() => confirm.ask({ title: 'Mark this alert resolved?', text: `Outcome: ${outcome}. Resolved alerts leave the open list.`, confirm: 'Yes, mark resolved' }, () => go(async () => {
                 if (notes.trim()) await post(`/admin/sos/${s.id}/notes`, { kind: 'note', detail: { text: notes.trim() } });
                 await post(`/admin/sos/${s.id}/resolve`, { outcome });

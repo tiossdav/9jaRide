@@ -4,6 +4,7 @@ import { post } from '../api';
 import { ReasonModal, Toast, go, useConfirm, PlateInput } from '../bits';
 import { arrangementLabel, dateTime, formatPlate, isValidPlate, plateProblem, Loading, Modal, naira, Pill, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
+import { words } from '../capitalize';
 
 interface Vehicle {
   id: string; plate: string; make: string; colour: string; category: string; inUse: boolean; suspendedAt: string | null; suspendedReason: string | null;
@@ -79,8 +80,8 @@ function AddVehicleForm({ driverId, driverName, onClose, onDone }: { driverId: s
       <div className="field"><label htmlFor="vc">Category</label><select id="vc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
         <option value="regular">Regular</option><option value="comfort">Comfort</option><option value="package">Send Package</option></select></div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="vm">Make and model</label><input id="vm" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(e.target.value)} /></div>
-        <div className="field"><label htmlFor="vo">Colour</label><input id="vo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(e.target.value)} /></div>
+        <div className="field"><label htmlFor="vm">Make and model</label><input id="vm" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(words(e.target.value))} /></div>
+        <div className="field"><label htmlFor="vo">Colour</label><input id="vo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>
       </div>
       <div className="field"><label htmlFor="vp">Plate number</label><PlateInput id="vp" value={plate} onChange={setPlate} />{plateProblem(plate) && <div className="note" style={{ color: 'var(--red, #d64545)' }}>{plateProblem(plate)}</div>}</div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

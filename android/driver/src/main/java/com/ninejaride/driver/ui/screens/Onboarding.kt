@@ -108,7 +108,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                     InputField("Home address", vm.address, edit { vm.address = it }, "House number, street, area, city")
                     InputField("NIN (National Identification Number)", vm.nin, edit { vm.nin = it.filter { c -> c.isDigit() }.take(11); vm.checkIdentifier("nin", "nin", vm.nin, vm.nin.length == 11) }, "11 digits", KeyboardType.Number,
                         helper = "Our team checks this number. There is no card photo to upload.", error = vm.fieldErrors["nin"])
-                    InputField("LASDRI number", vm.lassdri, edit { vm.lassdri = it.uppercase(); vm.checkIdentifier("lassdri", "lassdri", vm.lassdri, vm.lassdri.trim().length >= 4) }, "Your LASDRI card number", error = vm.fieldErrors["lassdri"])
+                    InputField("LASDRI number", vm.lassdri, edit { vm.lassdri = it.uppercase(); vm.checkIdentifier("lassdri", "lassdri", vm.lassdri, vm.lassdri.trim().length >= 4) }, "Your LASDRI card number", error = vm.fieldErrors["lassdri"], capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters)
                     InputField("Email address", vm.email, edit { vm.email = it.trim() }, "you@example.com", KeyboardType.Email)
                     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadEmailStatus() }
                     EmailProofBox(vm)
@@ -233,7 +233,7 @@ private fun DocumentsStep(vm: DriverViewModel, pics: PictureSource) {
             Gap(8.dp)
             when (kind) {
                 "drivers_licence" -> {
-                    InputField("Licence number", vm.licenceNumber, clear { vm.licenceNumber = it.uppercase(); vm.checkIdentifier("licenceNumber", "drivers_licence", vm.licenceNumber, vm.licenceNumber.trim().length >= 4) }, "ABC12345AA01", error = vm.fieldErrors["licenceNumber"])
+                    InputField("Licence number", vm.licenceNumber, clear { vm.licenceNumber = it.uppercase(); vm.checkIdentifier("licenceNumber", "drivers_licence", vm.licenceNumber, vm.licenceNumber.trim().length >= 4) }, "ABC12345AA01", error = vm.fieldErrors["licenceNumber"], capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters)
                     Gap(8.dp); DateField("Expiry date", vm.licenceExpiry, { vm.licenceExpiry = it; vm.applyError = null }, earliest = java.time.LocalDate.now().plusDays(1), opensAt = java.time.LocalDate.now().plusYears(1))
                 }
                 "lassdri" -> Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5f, 500, C.Muted)
@@ -241,7 +241,7 @@ private fun DocumentsStep(vm: DriverViewModel, pics: PictureSource) {
                 "insurance" -> {
                     Txt("Required. A clear photo of your current motor insurance policy or certificate for this car. The expiry date must be in the future.", 12.5f, 500, C.Muted)
                     Gap(8.dp)
-                    InputField("Policy number", vm.insuranceNumber, clear { vm.insuranceNumber = it }, "Policy number")
+                    InputField("Policy number", vm.insuranceNumber, clear { vm.insuranceNumber = it }, "Policy number", capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters)
                     Gap(8.dp); DateField("Expiry date", vm.insuranceExpiry, { vm.insuranceExpiry = it; vm.applyError = null }, earliest = java.time.LocalDate.now().plusDays(1), opensAt = java.time.LocalDate.now().plusYears(1))
                 }
             }

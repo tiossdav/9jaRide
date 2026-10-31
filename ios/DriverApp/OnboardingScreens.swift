@@ -187,7 +187,7 @@ struct ApplyScreen: View {
                 case "vehicle_photo": Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "insurance":
                     Txt("Required. A clear photo of your current motor insurance policy or certificate for this car. The expiry date must be in the future.", 12.5, 500, color: C.muted).padding(.top, 8)
-                    InputField("Policy number", text: edit($vm.form.insuranceNumber), placeholder: "Policy number").padding(.top, 8)
+                    InputField("Policy number", text: edit($vm.form.insuranceNumber), placeholder: "Policy number", capitalization: .characters).padding(.top, 8)
                     DateField("Expiry date", text: edit($vm.form.insuranceExpiry), range: future).padding(.top, 8)
                 default: EmptyView()
                 }

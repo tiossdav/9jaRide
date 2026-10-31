@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { post } from '../api';
 import { Pager, ReasonModal, SearchBox, Segmented, Toast, kv, useAction } from '../bits';
 import { dateTime, formatPlate, initials, Loading, Modal, moneyInput, moneyChange, naira, Pill, Stat, toKobo, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 // "My Car, Payment in Progress": drivers still paying for their own car set aside a share of their earnings. The server works out every figure;
 // this page only shows them and lets an admin act, always with a reason that is kept in the plan's history.
@@ -175,7 +176,7 @@ function TermsModal({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
           <div id="to-help" className={owedOk ? 'note' : 'error'}>Already set aside: {naira(p.savedKobo)}. It must be more than that.</div></div>
       </div>
       <div className="field"><label htmlFor="tr">Reason</label>
-        <textarea id="tr" className="input" placeholder="Say why. This is kept in the history of the plan." value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} /></div>
+        <textarea id="tr" className="input" placeholder="Say why. This is kept in the history of the plan." value={reason} onChange={(e) => setReason(sentence(e.target.value))} maxLength={500} /></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
