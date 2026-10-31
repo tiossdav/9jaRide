@@ -367,6 +367,8 @@ class Api(context: Context) {
     suspend fun answerSafetyCheck(rideId: String, ok: Boolean) { client.call("POST", "/rides/$rideId/safety-check", buildJsonObject { put("ok", ok) }.toString(), auth = true) }
     suspend fun startStopover(rideId: String) { client.call("POST", "/driver/rides/$rideId/stopover/start", "{}", auth = true) }
     suspend fun endStopover(rideId: String) { client.call("POST", "/driver/rides/$rideId/stopover/end", "{}", auth = true) }
+    /** Flags the rider for the support team (insult, harassment, confrontation, other). The rider is not told. */
+    suspend fun flagRider(rideId: String, reason: String, note: String) { client.call("POST", "/driver/rides/$rideId/flag-rider", buildJsonObject { put("reason", reason); if (note.isNotBlank()) put("note", note.trim()) }.toString(), auth = true) }
     suspend fun arrive(rideId: String) { client.call("POST", "/driver/rides/$rideId/arrive", "{}", auth = true) }
     suspend fun startTrip(rideId: String) { client.call("POST", "/driver/rides/$rideId/start", "{}", auth = true) }
     suspend fun cancelRide(rideId: String, reason: String?) {

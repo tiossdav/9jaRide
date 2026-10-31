@@ -5,8 +5,8 @@ import { Segmented, SearchBox, Toast, go, useConfirm } from '../bits';
 import { Loading, Pill, Stat, dateTime, initials, title, useLoad } from '../ui';
 
 interface Queue {
-  counts: { open: number; inProgress: number; resolved: number; medianResolveSeconds: number | null };
-  items: { id: string; code: string; topic: string; message: string; status: string; role: string; person: string; assignee: string | null; createdAt: string }[];
+  counts: { attention?: number; open: number; inProgress: number; resolved: number; medianResolveSeconds: number | null };
+  items: { id: string; code: string; topic: string; message: string; status: string; role: string; person: string; assignee: string | null; createdAt: string; sentiment?: 'negative' | 'neutral' | 'positive' | null; urgent?: boolean; source?: 'report' | 'rating' | 'rider_flag' }[];
 }
 interface Detail {
   id: string; code: string; topic: string; message: string; status: string; resolution: string | null; role: string; createdAt: string; resolvedAt: string | null;
@@ -28,6 +28,7 @@ export function SupportQueue() {
       {!data ? <Loading error={error} retry={reload} /> : (
         <>
           <div className="stats">
+            <Stat icon="warn" label="Answer first" value={data.counts.attention ?? 0} tone={data.counts.attention ? 'red' : undefined} note="Unhappy or urgent, not yet resolved" />
             <Stat icon="warn" label="Open" value={data.counts.open} tone={data.counts.open ? 'red' : undefined} />
             <Stat icon="clock" label="In progress" value={data.counts.inProgress} tone="amber" />
             <Stat icon="check" label="Resolved" value={data.counts.resolved} />
@@ -42,7 +43,7 @@ export function SupportQueue() {
               <table><thead><tr><th>Ticket</th><th>Person</th><th>Topic</th><th>Problem</th><th>Raised</th><th>Handled by</th><th>Status</th></tr></thead><tbody>
                 {data.items.map((t) => (
                   <tr key={t.id} className="link" onClick={() => nav(`/support/${t.id}`)}>
-                    <td><b>{t.code}</b></td><td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(t.person)}</div><div>{t.person}<div className="note">{title(t.role)}</div></div></div></td>
+                    <td><b>{t.code}</b>{t.urgent ? <div><Pill tone="red">Urgent</Pill></div> : t.sentiment === 'negative' ? <div><Pill tone="amber">Unhappy</Pill></div> : null}{t.source === 'rider_flag' ? <div className="note">Driver flagged a rider</div> : t.source === 'rating' ? <div className="note">From a rating</div> : null}</td><td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(t.person)}</div><div>{t.person}<div className="note">{title(t.role)}</div></div></div></td>
                     <td>{title(t.topic)}</td><td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.message}</td><td>{dateTime(t.createdAt)}</td><td>{t.assignee ?? '-'}</td>
                     <td><Pill tone={TONE[t.status as keyof typeof TONE]}>{NAME[t.status as keyof typeof NAME]}</Pill></td>
                   </tr>

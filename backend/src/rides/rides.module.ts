@@ -1,3 +1,4 @@
+import { SupportModule } from '../support/support.module';
 import { StopoverService } from './stopover.service';
 import { TripSafetyService } from './trip-safety.service';
 import { BonusModule } from '../bonus/bonus.module';
@@ -23,7 +24,7 @@ const logNotifier: ScheduleNotifier = {
 };
 
 @Module({
-  imports: [DispatchModule, FareModule, LedgerModule, MapsModule, BonusModule],
+  imports: [DispatchModule, FareModule, LedgerModule, MapsModule, BonusModule, SupportModule],
   controllers: [RidesController, AdminTripChecksController, AdminTripReviewsController],
   providers: [RidesService, TripSafetyService, StopoverService, LocationService, DestinationModeService, TrackingService, LocationRetentionWorker, ChatService, DestinationService, ScheduledRidesService, ScheduledRidesWorker, { provide: SCHEDULE_NOTIFIER, useValue: logNotifier }],
 })

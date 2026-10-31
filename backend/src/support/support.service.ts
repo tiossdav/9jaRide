@@ -1,3 +1,4 @@
+import { analyse } from '../sentiment/sentiment';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
@@ -13,18 +14,22 @@ export class SupportService {
   // ------------------------------------------------------------------ riders and drivers
 
   /** A problem report from an app. Sending it twice (a bad network, a double tap) makes one ticket. */
-  async raise(userId: string, role: 'rider' | 'driver', key: string, input: { topic: Topic; message: string; rideId?: string }): Promise<{ id: string; code: string }> {
+  async raise(userId: string, role: 'rider' | 'driver', key: string, input: { topic: Topic; message: string; rideId?: string; stars?: number; source?: 'report' | 'rating' | 'rider_flag'; urgent?: boolean }): Promise<{ id: string; code: string }> {
     if (input.rideId) {
       const ride = await this.pool.query(`SELECT 1 FROM rides WHERE id = $1 AND (rider_id = $2 OR driver_id = $2)`, [input.rideId, userId]);
       if (!ride.rowCount) throw new NotFoundException('that trip is not yours');
     }
+    // How it reads, so the unhappy ones are answered first. A safety report is always urgent.
+    const read = analyse(input.message, { stars: input.stars });
+    const urgent = input.urgent === true || input.topic === 'safety' || read.urgent;
+    const sentiment = urgent ? 'negative' : read.label;
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const { rows } = await this.pool.query(
-          `INSERT INTO support_tickets (short_code, raised_by, raised_role, ride_id, topic, message, idempotency_key)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `INSERT INTO support_tickets (short_code, raised_by, raised_role, ride_id, topic, message, idempotency_key, sentiment, urgent, source)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            ON CONFLICT (raised_by, idempotency_key) DO UPDATE SET updated_at = support_tickets.updated_at RETURNING id, short_code`,
-          [shortCode(), userId, role, input.rideId ?? null, input.topic, input.message.trim(), key],
+          [shortCode(), userId, role, input.rideId ?? null, input.topic, input.message.trim(), key, sentiment, urgent, input.source ?? 'report'],
         );
         return { id: rows[0].id, code: rows[0].short_code };
       } catch (e: any) {
@@ -50,18 +55,18 @@ export class SupportService {
     if (q.status) { params.push(q.status); where += ` AND t.status = $${params.length}`; }
     if (q.search?.trim()) { params.push(`%${q.search.trim()}%`); where += ` AND (t.short_code ILIKE $${params.length} OR u.full_name ILIKE $${params.length} OR t.message ILIKE $${params.length})`; }
     const [counts] = (await this.pool.query(
-      `SELECT count(*) FILTER (WHERE status = 'OPEN')::int AS open, count(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress, count(*) FILTER (WHERE status = 'RESOLVED')::int AS resolved,
+      `SELECT count(*) FILTER (WHERE status <> 'RESOLVED' AND (urgent OR sentiment = 'negative'))::int AS attention, count(*) FILTER (WHERE status = 'OPEN')::int AS open, count(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress, count(*) FILTER (WHERE status = 'RESOLVED')::int AS resolved,
               COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM resolved_at - created_at)) FILTER (WHERE resolved_at IS NOT NULL AND created_at > now() - interval '30 days'), NULL)::int AS median_s
          FROM support_tickets`,
     )).rows;
     const { rows } = await this.pool.query(
-      `SELECT t.id, t.short_code, t.topic, t.message, t.status, t.raised_role, t.created_at, u.full_name, s.full_name AS assignee
+      `SELECT t.id, t.short_code, t.topic, t.message, t.status, t.raised_role, t.created_at, t.sentiment, t.urgent, t.source, u.full_name, s.full_name AS assignee
          FROM support_tickets t JOIN users u ON u.id = t.raised_by LEFT JOIN staff_users s ON s.id = t.assigned_to
-        WHERE ${where} ORDER BY (t.status = 'RESOLVED'), t.created_at LIMIT 200`, params,
+        WHERE ${where} ORDER BY (t.status = 'RESOLVED'), t.urgent DESC, (t.sentiment = 'negative') DESC, t.created_at LIMIT 200`, params,
     );
     return {
-      counts: { open: counts.open, inProgress: counts.in_progress, resolved: counts.resolved, medianResolveSeconds: counts.median_s },
-      items: rows.map((t) => ({ id: t.id, code: t.short_code, topic: t.topic, message: t.message, status: t.status, role: t.raised_role, person: t.full_name, assignee: t.assignee, createdAt: t.created_at })),
+      counts: { attention: counts.attention, open: counts.open, inProgress: counts.in_progress, resolved: counts.resolved, medianResolveSeconds: counts.median_s },
+      items: rows.map((t) => ({ id: t.id, code: t.short_code, topic: t.topic, message: t.message, status: t.status, role: t.raised_role, person: t.full_name, assignee: t.assignee, createdAt: t.created_at, sentiment: t.sentiment, urgent: t.urgent, source: t.source })),
     };
   }
 
