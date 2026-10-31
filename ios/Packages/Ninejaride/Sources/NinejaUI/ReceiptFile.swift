@@ -59,19 +59,24 @@ struct ReceiptFileView: View {
             }
             rule
             heading("JOURNEY")
-            HStack(alignment: .top, spacing: 12 * k) {
-                VStack(spacing: 3 * k) {
-                    Circle().stroke(rcGreen, lineWidth: 2 * k).frame(width: 12 * k, height: 12 * k)
-                    Rectangle().stroke(Color(white: 0.75), style: StrokeStyle(lineWidth: 1.5 * k, dash: [3 * k, 3 * k])).frame(width: 1.5 * k).frame(maxHeight: .infinity)
-                    Rectangle().fill(rcInk).frame(width: 11 * k, height: 11 * k)
-                }.frame(width: 14 * k).padding(.top, 3 * k)
-                VStack(alignment: .leading, spacing: 18 * k) {
-                    VStack(alignment: .leading, spacing: 2 * k) { Text(d.pickup).font(f(12.5, 700)).foregroundStyle(rcInk); Text("Pickup point").font(f(11)).foregroundStyle(rcMuted) }
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2 * k) { Text(d.dropoff).font(f(12.5, 700)).foregroundStyle(rcInk); Text("Drop-off point").font(f(11)).foregroundStyle(rcMuted) }
-                        Spacer(minLength: 8 * k)
-                        Text(d.timeText).font(f(11)).foregroundStyle(rcMuted)
+            // Each place has its own marker level with its name; the dashed line runs from the first marker down to the second.
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 12 * k) {
+                    Circle().stroke(rcGreen, lineWidth: 2 * k).frame(width: 12 * k, height: 12 * k).frame(width: 14 * k).padding(.top, 2 * k)
+                    VStack(alignment: .leading, spacing: 2 * k) { Text(d.pickup).font(f(12.5, 700)).foregroundStyle(rcInk); Text("Pickup point").font(f(11)).foregroundStyle(rcMuted) }.padding(.bottom, 18 * k)
+                    Spacer(minLength: 0)
+                }
+                .background(alignment: .topLeading) {
+                    GeometryReader { g in
+                        Path { p in p.move(to: CGPoint(x: 7 * k, y: 18 * k)); p.addLine(to: CGPoint(x: 7 * k, y: g.size.height + 2 * k)) }
+                            .stroke(Color(white: 0.72), style: StrokeStyle(lineWidth: 1.5 * k, dash: [3 * k, 3 * k]))
                     }
+                }
+                HStack(alignment: .top, spacing: 12 * k) {
+                    Rectangle().fill(rcInk).frame(width: 11 * k, height: 11 * k).frame(width: 14 * k).padding(.top, 3 * k)
+                    VStack(alignment: .leading, spacing: 2 * k) { Text(d.dropoff).font(f(12.5, 700)).foregroundStyle(rcInk); Text("Drop-off point").font(f(11)).foregroundStyle(rcMuted) }
+                    Spacer(minLength: 8 * k)
+                    Text(d.timeText).font(f(11)).foregroundStyle(rcMuted)
                 }
             }
             rule
@@ -118,7 +123,8 @@ public enum ReceiptFile {
     }
 
     @MainActor public static func pdf(_ data: ReceiptFileData, logo: Image) -> URL? {
-        let page = ReceiptFileView(d: data, logo: logo, width: 467).padding(.horizontal, 64).padding(.top, 56).padding(.bottom, 40).frame(width: 595, height: 842, alignment: .topLeading).background(Color.white)
+        // A4 wide, and at least A4 tall: the receipt is 400 wide, centred, and a long one makes the page taller instead of being cut off
+        let page = ReceiptFileView(d: data, logo: logo, width: 400).padding(.top, 56).padding(.bottom, 40).frame(width: 595).frame(minHeight: 842, alignment: .top).background(Color.white)
         let renderer = ImageRenderer(content: page)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("9jaRide-receipt-\(safe(data.reference)).pdf")
         var ok = false

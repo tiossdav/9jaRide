@@ -157,11 +157,13 @@ object ReceiptFile {
 
     /** An A4 page (595 x 842 points). */
     fun pdf(ctx: Context, d: TripReceiptData, logo: Bitmap?): File {
+        // A4 wide, and at least A4 tall: the receipt is 400 wide, centred, and a long one makes the page taller instead of being cut off
+        val width = 400f
+        val h = heightFor(ctx, d, logo, width)
         val doc = PdfDocument()
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, maxOf(842, (h + 56f + 40f).toInt()), 1).create())
         page.canvas.drawColor(Color.WHITE)
-        val margin = 64f
-        draw(ctx, page.canvas, d, logo, margin, 56f, 595f - 2 * margin)
+        draw(ctx, page.canvas, d, logo, (595f - width) / 2, 56f, width)
         doc.finishPage(page)
         val f = File(dir(ctx), "9jaRide-receipt-${safe(d.reference)}.pdf")
         FileOutputStream(f).use { doc.writeTo(it) }
