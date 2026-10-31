@@ -18,6 +18,7 @@ import HomeCards from './pages/HomeCards';
 import Vehicles from './pages/Vehicles';
 import { AssetTypes, StakeholderPayouts } from './pages/Catalog';
 import Promos from './pages/Promos';
+import { BonusAwards, BonusRules, Referrals } from './pages/Bonus';
 import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
@@ -60,6 +61,9 @@ export default function App() {
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
         <Route path="people/:id" element={<Person />} />
         <Route path="setup/home-cards" element={<HomeCards />} />
+        <Route path="setup/bonus-rules" element={<BonusRules />} />
+        <Route path="setup/bonus-awards" element={<BonusAwards />} />
+        <Route path="referrals" element={<Referrals />} />
         <Route path="fleet" element={<Fleet />} />
         <Route path="fleet/businesses" element={<Businesses />} />
         <Route path="fleet/:id" element={<FleetDetail />} />

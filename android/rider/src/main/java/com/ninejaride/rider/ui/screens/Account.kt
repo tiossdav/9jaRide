@@ -241,20 +241,12 @@ fun TopUpScreen(vm: RiderViewModel) {
 
 @Composable
 fun ReferScreen(vm: RiderViewModel) {
-    val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Refer a friend", onBack = vm::pop) }
-        Column(Modifier.weight(1f).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Gap(20.dp)
-            Box(Modifier.size(88.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Gift, C.GreenAccent, 40.dp) }
+        Column(Modifier.weight(1f).softScroll().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Gift, C.GreenAccent, 34.dp) }
             Txt("Share 9jaRide", 22f, 800)
-            Txt("Tell a friend about safe, affordable rides. Referral rewards are coming soon.", 14f, 500, C.Muted, align = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        Box(Modifier.navigationBarsPadding().padding(20.dp)) {
-            Btn("Share", {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Ride with 9jaRide - safe, affordable rides. https://9jaridepro.com")
-                ctx.startActivity(Intent.createChooser(send, "Share 9jaRide"))
-            }, Modifier.fillMaxWidth())
+            com.ninejaride.core.ui.components.ReferralPanel(vm.apiClient) { code -> "Ride with 9jaRide - safe, affordable rides. Use my referral code $code when you sign up. https://9jaridepro.com" }
         }
     }
 }

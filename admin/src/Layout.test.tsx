@@ -40,10 +40,19 @@ describe('sidebar by role', () => {
     expect(side.queryByText('Trip Fees')).not.toBeInTheDocument();
   });
 
-  it('marks pages that are not built yet as coming soon', async () => {
+  it('has a real page behind every entry, the bonus ones included: nothing is left as coming soon', async () => {
     const side = await open('admin');
-    expect(side.getByText('Referrals').closest('[aria-disabled="true"]')).not.toBeNull();
-    expect(side.getByText('Support').closest('[aria-disabled="true"]')).toBeNull(); // built, so it is a real link
+    expect(side.getByText('Referrals').closest('[aria-disabled="true"]')).toBeNull();
+    expect(side.getByText('Support').closest('[aria-disabled="true"]')).toBeNull();
+    await userEvent.click(side.getByText('Setup'));
+    for (const name of ['Bonus Rules', 'Bonus Awards']) expect(side.getByText(name).closest('a')).not.toBeNull();
+  });
+
+  it('keeps the bonus pages from support, who cannot open them', async () => {
+    const side = await open('support');
+    await userEvent.click(side.getByText('Setup'));
+    expect(side.queryByText('Bonus Awards')).not.toBeInTheDocument();
+    expect(side.queryByText('Referrals')).not.toBeInTheDocument();
   });
 
   it('asks before signing out', async () => {

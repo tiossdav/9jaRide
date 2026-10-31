@@ -222,13 +222,12 @@ struct ReferScreen: View {
         ScreenPage {
             VStack(spacing: 14) {
                 ScreenHeader("Refer a friend", onBack: { vm.pop() }).padding(.horizontal, -20)
-                Spacer().frame(height: 20)
-                RoundIconTile(Ic.gift, tint: C.greenAccent, bg: C.greenTint, size: 88, iconSize: 40)
-                Txt("Share 9jaRide", 22, 800)
-                Txt("Tell a friend about safe, affordable rides. Referral rewards are coming soon.", 14, 500, color: C.muted, align: .center)
-                Spacer()
-                ShareLink(item: "Ride with 9jaRide - safe, affordable rides. https://9jaridepro.com") {
-                    Txt("Share", 16, 700, color: .white, align: .center).frame(maxWidth: .infinity).frame(height: 52).background(C.green, in: RoundedRectangle(cornerRadius: 16))
+                ScrollView {
+                    VStack(spacing: 14) {
+                        RoundIconTile(Ic.gift, tint: C.greenAccent, bg: C.greenTint, size: 72, iconSize: 34)
+                        Txt("Share 9jaRide", 22, 800)
+                        ReferralPanel(client: vm.client) { code in "Ride with 9jaRide - safe, affordable rides. Use my referral code \(code) when you sign up. https://9jaridepro.com" }
+                    }
                 }
             }.padding(20)
         }

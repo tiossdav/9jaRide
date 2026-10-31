@@ -1,4 +1,5 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BonusService } from '../bonus/bonus.module';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
@@ -58,6 +59,7 @@ export class RidesService {
     private readonly tracking: TrackingService,
     private readonly chat: ChatService,
     private readonly destination: DestinationService,
+    @Optional() private readonly bonus?: BonusService,
   ) {}
 
   async checkPromo(riderId: string, code: string, category: Category, trip: { distanceM: number; durationS: number }) {
@@ -303,6 +305,8 @@ export class RidesService {
     await this.redis.del(keys.driverState(driverId), keys.driverRide(driverId));
     // The money is settled; a failure here must never undo or hide that, so it is logged, not thrown.
     await this.checkTripDistance(rideId, driverId, claimed.distanceM, limited.materiallyLowered).catch((e) => this.log.error(`distance check failed for ${rideId}: ${e}`));
+    // Maintenance distance and first-trip referral rewards: after the money is settled, and never able to hold the trip up
+    void this.bonus?.onTripCompleted(rideId);
     // How the trip was paid, read back from the database after settling: "PAID" is only ever written by the ledger posting that moved the money,
     // so the app can show a wallet trip as Paid on the server's word, never on the rider's choice of Wallet.
     const paid = (await this.pool.query(`SELECT payment_method, payment_status FROM rides WHERE id = $1`, [rideId])).rows[0];
