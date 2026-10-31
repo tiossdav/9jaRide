@@ -79,7 +79,7 @@ extension RiderViewModel {
                 let r = self.ride
                 if self.visible, let r, self.watchedStatuses.contains(r.status) {
                     if let fix = (try? await self.api.driverLocation(id)) ?? nil {
-                        self.pickupTravelledM = fix.pickupTravelledM; self.tripTravelledM = fix.tripTravelledM; self.carAtMs = fix.atMs
+                        self.pickupTravelledM = fix.pickupTravelledM; self.tripTravelledM = fix.tripTravelledM; self.runningFareKobo = fix.runningFareKobo ?? self.runningFareKobo; self.carAtMs = fix.atMs
                         await self.followRoad(r, fix.point)
                     }
                     self.nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -216,7 +216,7 @@ extension RiderViewModel {
     public func endRide() {
         pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel(); carAnim?.cancel()
         ride = nil; tripDone = nil; driverPoint = nil; driverEtaMin = nil; tripEtaMin = nil; tripRoute = []; tripRouteFor = nil
-        pickupRoute = []; toPickupM = nil; toDropM = nil; pickupTravelledM = 0; tripTravelledM = 0; carAtMs = 0; carTarget = nil
+        pickupRoute = []; toPickupM = nil; toDropM = nil; pickupTravelledM = 0; tripTravelledM = 0; runningFareKobo = nil; carAtMs = 0; carTarget = nil
         chat.stop(); chatOpen = false; chatRideBox.value = nil; destination.clear()
         legRoute = []; legFor = nil; offRoad = 0
         rating = 5; ratingTags = []; ratingComment = ""; feedbackThanks = false; ratingSent = false; sosOpen = false; sosSteps = 0; cancelReason = nil

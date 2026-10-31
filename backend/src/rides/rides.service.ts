@@ -130,6 +130,7 @@ export class RidesService {
     if (!r) throw new NotFoundException('ride not found');
     const destinationChanges = await this.destination.list(r.id);
     const extra = await this.destination.deltas(r.id);
+    const tracking = await this.tracking.progress(r.id);
     return {
       id: r.id,
       shortCode: r.short_code,
@@ -159,7 +160,9 @@ export class RidesService {
       durationS: r.fare_duration_s ?? null,
       myRating: r.my_stars ?? null,
       // distance the driver really drove (from GPS), apart for the way to the pickup and the trip; final once the trip is done
-      tracking: await this.tracking.progress(r.id),
+      tracking,
+      // What the trip comes to so far, by the same fare rules as the final price: it grows with the distance driven and the minutes since the trip started
+      runningFareKobo: await this.runningFare(r.id, r.status, tracking.tripTravelledM),
       unreadMessages: await this.chat.unread(me.id, r.id),
       scheduledFor: r.scheduled_for,
       scheduleId: r.schedule_id,
@@ -188,7 +191,8 @@ export class RidesService {
     if (!ride.driver_id || !['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT'].includes(ride.status)) return null;
     const state = await this.redis.hgetall(keys.driverState(ride.driver_id));
     if (!state.lat || !state.lng) return null;
-    return { lat: Number(state.lat), lng: Number(state.lng), at: Number(state.at), ...(await this.tracking.progress(rideId)) };
+    const progress = await this.tracking.progress(rideId);
+    return { lat: Number(state.lat), lng: Number(state.lng), at: Number(state.at), ...progress, runningFareKobo: await this.runningFare(rideId, ride.status, progress.tripTravelledM) };
   }
 
   /** The rider's rides, newest first. `scope=active` is the ones still in progress; `history` is everything else. */
@@ -305,12 +309,28 @@ export class RidesService {
     return { ...fare, ...earnings, paymentMethod: paid.payment_method as string, paymentStatus: paid.payment_status as string };
   }
 
+  /** What a trip in progress costs so far, or null when it is not in progress (or was never priced). The final price is worked out the same way, so it never falls below this. */
+  private async runningFare(rideId: string, status: string, distanceM: number): Promise<number | null> {
+    if (status !== 'IN_TRANSIT') return null;
+    try {
+      const { rows } = await this.pool.query(`SELECT extract(epoch FROM now() - created_at)::float8 AS s FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1`, [rideId]);
+      if (!rows[0]) return null;
+      return await this.fares.running(this.pool, rideId, { distanceM, durationS: Math.max(0, Math.round(rows[0].s)) });
+    } catch (e) {
+      this.log.error(`running fare of ${rideId} could not be worked out: ${e}`);
+      return null;
+    }
+  }
+
   /** The numbers the trip is priced on: the driver's claim, lowered where the server's own records say it cannot be true. Never stops a trip from completing. */
   private async holdAgainstEvidence(rideId: string, driverId: string, claimed: Measured): Promise<LimitedTrip> {
     const cfg = tripLimitConfig();
     if (!cfg.enabled) return limitTrip(claimed, { elapsedS: null, trail: null }, cfg);
     try {
-      const limited = limitTrip(claimed, await this.tripEvidence(rideId, driverId, cfg.trailMinPoints), cfg);
+      const evidence = await this.tripEvidence(rideId, driverId, cfg.trailMinPoints);
+      // The trip's time is the time from its start to its end by the server's own clock, not the phone's count of it. (Without a recorded start the phone's count stands.)
+      const durationS = evidence.elapsedS != null ? Math.max(0, Math.round(evidence.elapsedS)) : claimed.durationS;
+      const limited = limitTrip({ ...claimed, durationS, waitingS: Math.min(claimed.waitingS, durationS) }, evidence, cfg);
       if (limited.reasons.length) this.log.warn(`ride ${rideId}: the driver's numbers were lowered: ${limited.reasons.join('; ')}`);
       return limited;
     } catch (e) {

@@ -431,12 +431,6 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** Where the set-on-map screen opens when a searched place is being checked on the map before it is confirmed. */
     var previewStart by mutableStateOf<MapPoint?>(null)
 
-    /** A result of the search was tapped: show it on the map so the rider can nudge the pin, then confirm. */
-    fun previewPlace(p: Place) {
-        mapPinPoint = p.point; mapPinAddress = p.address; previewStart = p.point
-        push(Dest.SetOnMap)
-    }
-
     fun choosePlace(p: Place) {
         suggestions = emptyList()
         if (activeField == 0) { pickup = p; pickupText = p.address; activeField = 1 } else { dropoff = p; dropoffText = p.address }
@@ -577,6 +571,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     /** Metres the driver has really driven (from their GPS): to the pickup, and with the rider. */
     var pickupTravelledM by mutableStateOf(0)
     var tripTravelledM by mutableStateOf(0)
+    /** From the latest position answer; the ride itself carries the figure from when it was last fetched. */
+    var runningFareKobo by mutableStateOf<Long?>(null)
     /** When the driver's phone last reported, and the clock the screen compares it with. A reading older than 30 s is shown as not live. */
     var carAtMs by mutableStateOf(0L)
     var nowMs by mutableStateOf(System.currentTimeMillis())
@@ -668,7 +664,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 val r = ride
                 if (visible && r != null && r.status in watchedStatuses) {
                     runCatching { api.driverLocation(id) }.getOrNull()?.let { fix ->
-                        pickupTravelledM = fix.pickupTravelledM; tripTravelledM = fix.tripTravelledM; carAtMs = fix.atMs
+                        pickupTravelledM = fix.pickupTravelledM; tripTravelledM = fix.tripTravelledM; runningFareKobo = fix.runningFareKobo ?: runningFareKobo; carAtMs = fix.atMs
                         followRoad(r, fix.point)
                     }
                     nowMs = System.currentTimeMillis()
@@ -781,7 +777,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     fun endRide() {
         pollJob?.cancel()
         ride = null; tripDone = null; driverPoint = null; driverEtaMin = null; tripEtaMin = null; tripRoute = emptyList(); tripRouteFor = null
-        pickupRoute = emptyList(); toPickupM = null; toDropM = null; pickupTravelledM = 0; tripTravelledM = 0; carAtMs = 0; carTarget = null; carAnim?.cancel()
+        pickupRoute = emptyList(); toPickupM = null; toDropM = null; pickupTravelledM = 0; tripTravelledM = 0; runningFareKobo = null; carAtMs = 0; carTarget = null; carAnim?.cancel()
         chat.stop(); chatOpen = false; chatRide = null; destination.clear()
         legRoute = emptyList(); legFor = null; offRoad = 0
         rating = 5; ratingTags = emptySet(); ratingComment = ""; feedbackThanks = false; ratingSent = false; sosOpen = false; sosSteps = 0; cancelReason = null

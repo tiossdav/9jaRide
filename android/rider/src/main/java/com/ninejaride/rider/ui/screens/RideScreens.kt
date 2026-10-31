@@ -219,6 +219,7 @@ private fun DriverCard(vm: RiderViewModel, r: RideView, title: String, subtitle:
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.GreenTint).padding(horizontal = 11.dp, vertical = 5.dp)) { Txt("In transit", 12f, 700, C.GreenAccent) }
                 }
+                (vm.runningFareKobo ?: r.runningFareKobo)?.let { Txt("${naira(it)} so far", 15f, 700, C.GreenAccent, Modifier.padding(top = 4.dp)) }
                 val left = vm.toDropM
                 val done = vm.tripTravelledM
                 if (left != null && done + left > 0) {

@@ -197,7 +197,7 @@ struct WhereToScreen: View {
                             let parts = p.address.components(separatedBy: ", ")
                             let away: String? = p.distanceKm.map { $0 < 1 ? "\(max(50, Int($0 * 1000)) / 10 * 10) m away" : String(format: "%.1f km away", $0) }
                             let sub = ([parts.dropFirst().joined(separator: ", ")] + [away].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: "  ·  ")
-                            PlaceRow(title: parts.first ?? p.address, sub: sub.isEmpty ? nil : sub) { vm.previewPlace(p) }
+                            PlaceRow(title: parts.first ?? p.address, sub: sub.isEmpty ? nil : sub) { vm.choosePlace(p) }
                         }
                         let typed = vm.activeField == 0 ? vm.pickupText : vm.dropoffText
                         if !vm.searching, vm.searchProblem == nil, vm.suggestions.isEmpty, typed.count >= 3, (vm.activeField == 0 ? vm.pickup : vm.dropoff) == nil {
@@ -286,7 +286,7 @@ struct SelectRideScreen: View {
                         }.padding(.bottom, 24)
                     }
                     Btn(vm.requesting ? "Requesting..." : "Request \(vm.categoryLabel(vm.selectedCategory))", enabled: vm.quotes[vm.selectedCategory] != nil && !vm.requesting) {
-                        vm.confirm(title: "Request \(vm.categoryLabel(vm.selectedCategory))?", text: "We will start looking for a driver now. You pay \(vm.payMethod == "wallet" ? "from your wallet" : "in cash").", label: "Yes, request") { vm.requestRide() }
+                        vm.requestRide()
                     }
                 }
                 .padding(20).background(C.surface, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))

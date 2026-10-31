@@ -270,7 +270,7 @@ fun WhereToScreen(vm: RiderViewModel) {
             vm.suggestions.forEach { p ->
                 val parts = p.address.split(", ")
                 val away = p.distanceKm?.let { if (it < 1) "${(it * 1000).toInt().coerceAtLeast(50) / 10 * 10} m away" else "${"%.1f".format(it)} km away" }
-                PlaceRow(parts.first(), (listOf(parts.drop(1).joinToString(", ")) + listOfNotNull(away)).filter { it.isNotEmpty() }.joinToString("  ·  ").ifEmpty { null }) { vm.previewPlace(p) }
+                PlaceRow(parts.first(), (listOf(parts.drop(1).joinToString(", ")) + listOfNotNull(away)).filter { it.isNotEmpty() }.joinToString("  ·  ").ifEmpty { null }) { vm.choosePlace(p) }
             }
             if (!vm.searching && vm.searchProblem == null && vm.suggestions.isEmpty() && (if (vm.activeField == 0) vm.pickupText else vm.dropoffText).length >= 3 && (if (vm.activeField == 0) vm.pickup else vm.dropoff) == null) {
                 Txt("No places found. Try adding the area or town, like \"KFC Bodija, Ibadan\", or set it on the map.", 13f, 500, C.Muted, Modifier.padding(vertical = 12.dp))
@@ -352,7 +352,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
             }
             Gap(10.dp)
             val q = vm.quotes.value[vm.selectedCategory]
-            Btn(if (vm.requesting) "Requesting..." else "Request ${categoryLabel(vm.selectedCategory)}", { vm.confirm("Request ${categoryLabel(vm.selectedCategory)}?", "We will start looking for a driver now. You pay ${if (vm.payMethod == "wallet") "from your wallet" else "in cash"}.", "Yes, request", false, vm::requestRide) }, Modifier.fillMaxWidth(), enabled = q != null && !vm.requesting)
+            Btn(if (vm.requesting) "Requesting..." else "Request ${categoryLabel(vm.selectedCategory)}", vm::requestRide, Modifier.fillMaxWidth(), enabled = q != null && !vm.requesting)
         }
     }
     if (vm.dialog == Dialog.Notice) com.ninejaride.rider.ui.screens.NoticeSheet(vm)
