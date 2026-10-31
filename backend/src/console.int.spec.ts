@@ -202,7 +202,9 @@ suite('admin console endpoints', () => {
     const when = () => new Date(Date.UTC(2100, Math.floor(Math.random() * 12), 1 + Math.floor(Math.random() * 28), Math.floor(Math.random() * 24), Math.floor(Math.random() * 60))).toISOString();
     const body = { category: 'comfort', baseKobo: 120_000, perKmKobo: 20_000, perMinuteKobo: 13_000, waitingPerMinuteKobo: 5_000, freeWaitingSeconds: 300, taxKobo: 3_000, roundingStepKobo: 1_000, estimateLowBps: 8500, estimateHighBps: 11000 };
     await h.http().post('/admin/console/pricing').set(h.auth(support.token)).send({ ...body, effectiveFrom: when() }).expect(403);
-    await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...body, effectiveFrom: new Date(Date.now() + 60_000).toISOString() }).expect(400); // too soon
+    // the start time is the proposer's choice: a minute from now is fine, and so is one that has passed ("as soon as approved")
+    const soon = (await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...body, effectiveFrom: new Date(Date.now() + 60_000).toISOString() }).expect(200)).body;
+    await h.http().delete(`/admin/console/pricing/${soon.id}`).set(h.auth(b.token)).expect(204);
     await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...body, baseKobo: -1, effectiveFrom: when() }).expect(400);
 
     const made = (await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...body, effectiveFrom: when() }).expect(200)).body;
@@ -215,6 +217,16 @@ suite('admin console endpoints', () => {
 
     const other = (await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...body, effectiveFrom: when() }).expect(200)).body;
     await h.http().delete(`/admin/console/pricing/${other.id}`).set(h.auth(b.token)).expect(204);
+
+    // a start time already past: approval starts it right then, never earlier. It repeats the live numbers, so other tests are unaffected.
+    const live = (await h.pool.query(`SELECT * FROM pricing_versions WHERE category = 'comfort' AND approved_at IS NOT NULL AND effective_from <= now() ORDER BY effective_from DESC LIMIT 1`)).rows[0];
+    const same = { category: 'comfort', baseKobo: Number(live.base_kobo), perKmKobo: Number(live.per_km_kobo), perMinuteKobo: Number(live.per_minute_kobo), waitingPerMinuteKobo: Number(live.waiting_per_minute_kobo), stopoverPerMinuteKobo: Number(live.stopover_per_minute_kobo ?? 0), freeWaitingSeconds: live.free_waiting_seconds, taxKobo: Number(live.tax_kobo), roundingStepKobo: Number(live.rounding_step_kobo), estimateLowBps: live.estimate_low_bps, estimateHighBps: live.estimate_high_bps };
+    const past = (await h.http().post('/admin/console/pricing').set(h.auth(a.token)).send({ ...same, effectiveFrom: new Date(Date.now() - 3600_000).toISOString() }).expect(200)).body;
+    const before = Date.now();
+    await h.http().post(`/admin/console/pricing/${past.id}/approve`).set(h.auth(b.token)).expect(204);
+    const row = (await h.pool.query(`SELECT effective_from FROM pricing_versions WHERE id = $1`, [past.id])).rows[0];
+    expect(new Date(row.effective_from).getTime()).toBeGreaterThanOrEqual(before - 2000);
+    expect(new Date(row.effective_from).getTime()).toBeLessThanOrEqual(Date.now());
   });
 
   it('stops a driver going online while their vehicle is suspended, and records who did it', async () => {
