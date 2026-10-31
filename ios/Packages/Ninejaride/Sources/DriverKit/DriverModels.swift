@@ -120,6 +120,10 @@ public struct TripRecord: Equatable, Identifiable, Sendable {
     public var durationSeconds: Int
     public var payment: String
     public var rider: Rider
+    /// The way to the pickup, and the time spent on stopovers and on waiting, so the log accounts for the whole trip.
+    public var pickupKm = 0.0
+    public var stopoverSeconds = 0
+    public var waitingSeconds = 0
     public var id: String { code }
 }
 

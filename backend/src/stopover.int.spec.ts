@@ -126,6 +126,18 @@ suite('stopover', () => {
     await h.pool.query(`DELETE FROM pricing_versions WHERE id = ANY($1) AND approved_at IS NULL`, [[withPrice, without]]); // unapproved test proposals
   });
 
+  it('shows the driver every part of a trip in their trip log: the fare line by line, the stopover and waiting time, and the way to the pickup', async () => {
+    const t = await trip(30);
+    await h.pool.query(`INSERT INTO ride_tracking (ride_id, pickup_leg_m, trip_m) VALUES ($1, 1800, 4000)`, [t.rideId]);
+    await h.pool.query(`INSERT INTO ride_stopovers (ride_id, started_at, ended_at) VALUES ($1, now() - interval '20 minutes', now() - interval '10 minutes')`, [t.rideId]);
+    await t.complete().expect(200);
+    const item = (await t.d('get', '/driver/trips').expect(200)).body.items.find((i: { id: string }) => i.id === t.rideId);
+    expect(item).toMatchObject({ stopoverS: 510, waitingS: 0, pickupDistanceM: 1800, distanceM: 4000 });
+    const labels = item.fareLines.map((l: { label: string }) => l.label);
+    expect(labels).toEqual(expect.arrayContaining(['Booking Fee', 'Distance fee', 'Time fee', 'Stopover waiting', 'Daily tax fee']));
+    expect(item.fareLines.reduce((n: number, l: { amountKobo: number }) => n + l.amountKobo, 0)).toBe(item.totalKobo); // the lines add up to what was charged
+  });
+
   it('includes the stopover in the fare the rider sees so far, and does not ask "are you okay?" during one', async () => {
     const t = await trip(20);
     await h.pool.query(`INSERT INTO ride_tracking (ride_id, trip_m) VALUES ($1, 2000)`, [t.rideId]);

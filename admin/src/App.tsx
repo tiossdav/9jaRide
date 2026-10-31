@@ -20,6 +20,7 @@ import { AssetTypes, StakeholderPayouts } from './pages/Catalog';
 import Promos from './pages/Promos';
 import { BonusAwards, BonusRules, Referrals } from './pages/Bonus';
 import TripReviews from './pages/TripReviews';
+import Performance from './pages/Performance';
 import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="trips/:id" element={<TripDetail />} />
         <Route path="pricing" element={<Pricing />} />
         <Route path="drivers" element={<Drivers />} />
+        <Route path="performance" element={<Performance />} />
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
         <Route path="people/:id" element={<Person />} />
         <Route path="setup/home-cards" element={<HomeCards />} />

@@ -63,19 +63,23 @@ export class DriverProfileService {
   async trips(driverId: string, limit = 30) {
     const { rows } = await this.pool.query(
       `SELECT r.id, r.short_code, r.payment_method, r.pickup_address, r.dropoff_address, r.created_at, COALESCE(r.promo_discount_kobo, 0)::bigint AS discount,
-              f.total_kobo, f.tax_kobo, f.distance_m, f.duration_s, f.created_at AS finished_at, u.full_name AS rider,
+              f.total_kobo, f.tax_kobo, f.distance_m, f.duration_s, f.waiting_s, f.stopover_s, COALESCE(tr.pickup_leg_m, 0) AS pickup_m, f.created_at AS finished_at, u.full_name AS rider,
               (COALESCE((SELECT x.amount_kobo FROM vehicle_deductions x WHERE x.ride_id = r.id), 0) + COALESCE((SELECT x.amount_kobo FROM vehicle_payment_contributions x WHERE x.ride_id = r.id), 0))::bigint AS vehicle_kobo,
               (f.created_at AT TIME ZONE 'Africa/Lagos')::date = (now() AT TIME ZONE 'Africa/Lagos')::date AS today
-         FROM rides r JOIN ride_fares f ON f.ride_id = r.id JOIN users u ON u.id = r.rider_id
+         FROM rides r JOIN ride_fares f ON f.ride_id = r.id JOIN users u ON u.id = r.rider_id LEFT JOIN ride_tracking tr ON tr.ride_id = r.id
         WHERE r.driver_id = $1 AND r.status = 'TRIP_COMPLETED' ORDER BY f.created_at DESC LIMIT $2`,
       [driverId, Math.min(limit, 100)],
     );
     const lines = await vehicleLines(this.pool, rows.map((r) => r.id));
+    // the fare as the rider was charged it, line by line, so the driver's log shows every part (distance, time, waiting, stopover, tax...)
+    const fareLines = rows.length ? (await this.pool.query(`SELECT ride_id, label, amount_kobo FROM ride_fare_lines WHERE ride_id = ANY($1) ORDER BY ride_id, position`, [rows.map((r) => r.id)])).rows : [];
     const items: any[] = [];
     for (const t of rows) {
       const rules = await this.settings.effective('revenue', t.created_at);
       const { commission, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included');
       items.push({
+        waitingS: t.waiting_s, stopoverS: t.stopover_s, pickupDistanceM: Number(t.pickup_m),
+        fareLines: fareLines.filter((l) => l.ride_id === t.id).map((l) => ({ label: l.label, amountKobo: Number(l.amount_kobo) })),
         id: t.id, code: t.short_code, at: t.finished_at, paymentMethod: t.payment_method, pickup: t.pickup_address, dropoff: t.dropoff_address, rider: t.rider.split(' ')[0],
         totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
       });

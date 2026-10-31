@@ -154,9 +154,11 @@ public final class DriverApi: @unchecked Sendable {
             var whenText = ""
             if let at = parseIso(t["at"]?.string) { whenText = cal.isDate(at, inSameDayAs: today) ? "Today, " + timeFmt.string(from: at) : dayFmt.string(from: at) }
             let rate = total > tax ? Int((Double(commission) * 100.0 / Double(total - tax)).rounded()) : 0
-            let receipt = FareReceipt(lines: [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)], total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
+            let fareLines = (t["fareLines"]?.array ?? []).map { FareLine(label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
+            let receipt = FareReceipt(lines: fareLines.isEmpty ? [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)] : fareLines, total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
             return TripRecord(code: t["code"]?.string ?? "", whenText: whenText, receipt: receipt, pickup: t["pickup"]?.string ?? "", dropoff: t["dropoff"]?.string ?? "", distanceKm: Double(t["distanceM"]?.long ?? 0) / 1000.0,
-                              durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider"))
+                              durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider"),
+                              pickupKm: Double(t["pickupDistanceM"]?.long ?? 0) / 1000.0, stopoverSeconds: t["stopoverS"]?.int ?? 0, waitingSeconds: t["waitingS"]?.int ?? 0)
         }
         let td = o["today"]
         return (items, TodayTotals(trips: td?["trips"]?.int ?? 0, earnedKobo: td?["earnedKobo"]?.long ?? 0, distanceM: td?["distanceM"]?.long ?? 0, durationS: td?["durationS"]?.long ?? 0,

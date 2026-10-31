@@ -27,10 +27,11 @@ import { HomeContentModule } from './home-content/home-content.module';
 import { PushModule } from './push/push.module';
 import { RecordingsModule } from './recordings/recordings.module';
 import { BonusModule } from './bonus/bonus.module';
+import { PerformanceModule } from './performance/performance.module';
 import { MapsModule } from './maps/maps.controller';
 
 @Module({
   controllers: [HealthController],
-  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule],
+  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
 })
 export class AppModule {}
