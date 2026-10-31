@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { post } from '../api';
 import { go, useConfirm, PlateInput } from '../bits';
 import { Modal, moneyChange, naira, toKobo, formatPlate, isValidPlate, plateProblem } from '../ui';
+import { sentence, words } from '../capitalize';
 
 const todayPlus = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -25,8 +26,8 @@ export function AssignModal({ app, onClose, onDone }: { app: { id: string; drive
         <div className="field"><label htmlFor="av-cat">Category</label><select id="av-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="regular">Regular</option><option value="comfort">Comfort</option><option value="package">Send Package</option></select></div>
         <div className="field"><label htmlFor="av-plate">Plate number</label><PlateInput id="av-plate" value={plate} onChange={setPlate} />{plateProblem(plate) && <div className="note" style={{ color: 'var(--red, #d64545)' }}>{plateProblem(plate)}</div>}</div>
-        <div className="field"><label htmlFor="av-make">Make and model</label><input id="av-make" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(e.target.value)} /></div>
-        <div className="field"><label htmlFor="av-col">Colour</label><input id="av-col" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(e.target.value)} /></div>
+        <div className="field"><label htmlFor="av-make">Make and model</label><input id="av-make" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(words(e.target.value))} /></div>
+        <div className="field"><label htmlFor="av-col">Colour</label><input id="av-col" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>
       </div>
       <div className="grid g2">
         <div className="field"><label htmlFor="av-total">Vehicle price (₦)</label><input id="av-total" className="input" inputMode="decimal" value={total} onChange={num(setTotal)} /></div>
@@ -36,7 +37,7 @@ export function AssignModal({ app, onClose, onDone }: { app: { id: string; drive
           <option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></div>
       </div>
       <div className="field"><label htmlFor="av-start">First instalment due</label><input id="av-start" className="input" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></div>
-      <div className="field"><label htmlFor="av-notes">Notes (optional)</label><input id="av-notes" className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+      <div className="field"><label htmlFor="av-notes">Notes (optional)</label><input id="av-notes" className="input" value={notes} onChange={(e) => setNotes(sentence(e.target.value))} /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!ok} onClick={() => confirm.ask(

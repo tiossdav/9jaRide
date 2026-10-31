@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { call, post } from '../api';
 import { Segmented, Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, useLoad } from '../ui';
+import { sentence, words } from '../capitalize';
 
 // ---------------------------------------------------------------- Asset Types
 
@@ -55,7 +56,7 @@ function AddType({ slug, onClose, onDone }: { slug: (s: string) => string; onClo
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Add an asset type</h3>
-      <div className="field"><label htmlFor="al">Name riders see</label><input id="al" className="input" placeholder="Premium" value={label} onChange={(e) => setLabel(e.target.value)} autoFocus /></div>
+      <div className="field"><label htmlFor="al">Name riders see</label><input id="al" className="input" placeholder="Premium" value={label} onChange={(e) => setLabel(words(e.target.value))} autoFocus /></div>
       <div className="field"><label htmlFor="ac">Code</label><input id="ac" className="input" value={shown} onChange={(e) => { setTouched(true); setCode(e.target.value.toLowerCase()); }} /><div className="note">Lowercase letters, numbers and underscores. It cannot be changed later.</div></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -72,7 +73,7 @@ function Rename({ t, onClose, onDone }: { t: AssetType; onClose: () => void; onD
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Rename {t.label}</h3>
-      <div className="field"><label htmlFor="rn">Name riders see</label><input id="rn" className="input" value={label} onChange={(e) => setLabel(e.target.value)} autoFocus /></div>
+      <div className="field"><label htmlFor="rn">Name riders see</label><input id="rn" className="input" value={label} onChange={(e) => setLabel(words(e.target.value))} autoFocus /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={label.trim().length < 2 || label.trim() === t.label} onClick={() => confirm.ask({ title: `Rename to "${label.trim()}"?`, text: 'Riders and drivers see the new name straight away.', confirm: 'Yes, rename' }, () => go(() => call('PATCH', `/admin/asset-types/${t.code}`, { label: label.trim() }), () => { onDone(); onClose(); }))}>Save</button>
@@ -144,7 +145,7 @@ function PayModal({ o, onClose, onDone }: { o: Owed; onClose: () => void; onDone
       <div className="note">Available: {naira(o.availableKobo, true)}</div>
       <div className="field"><label htmlFor="pa">Amount (₦)</label><input id="pa" className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} />{kobo > o.availableKobo && <div className="error">More than they are owed.</div>}</div>
       <div className="field"><label htmlFor="pr">Bank transfer reference</label><input id="pr" className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></div>
-      <div className="field"><label htmlFor="pn">Note</label><input id="pn" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <div className="field"><label htmlFor="pn">Note</label><input id="pn" className="input" value={note} onChange={(e) => setNote(sentence(e.target.value))} /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!ok} onClick={() => confirm.ask({ title: `Ask to pay ${naira(kobo, true)} to ${o.name}?`, text: 'Nothing moves until a different person approves it.', confirm: 'Yes, send for approval' }, () => go(() => post('/admin/stakeholders/payouts', { stakeholder: o.name, amountKobo: kobo, ...(ref.trim() ? { reference: ref.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) }), () => { onDone(); onClose(); }))}>Send for approval</button>
@@ -160,7 +161,7 @@ function RejectModal({ p, onClose, onDone }: { p: SPayout; onClose: () => void; 
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Reject {naira(p.amountKobo, true)} to {p.stakeholder}</h3>
-      <div className="field"><label htmlFor="rr">Reason</label><textarea id="rr" className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus /></div>
+      <div className="field"><label htmlFor="rr">Reason</label><textarea id="rr" className="input" value={reason} onChange={(e) => setReason(sentence(e.target.value))} maxLength={300} autoFocus /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn danger" disabled={reason.trim().length < 3} onClick={() => confirm.ask({ title: 'Reject this payout?', confirm: 'Yes, reject', danger: true }, () => go(() => post(`/admin/stakeholders/payouts/${p.id}/reject`, { reason: reason.trim() }), () => { onDone(); onClose(); }))}>Reject</button>

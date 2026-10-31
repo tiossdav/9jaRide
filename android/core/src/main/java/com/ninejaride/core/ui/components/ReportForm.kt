@@ -54,7 +54,7 @@ fun ReportProblemForm(sending: Boolean, notice: String?, onSend: (topic: String,
         Txt("TELL US WHAT HAPPENED", 11f, 500, C.Muted, letterSpacing = 1f)
         BasicTextField(
             value = message, onValueChange = { message = it.take(2000) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
             textStyle = type(14.5f, 500, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
