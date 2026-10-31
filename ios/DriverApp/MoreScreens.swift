@@ -64,6 +64,13 @@ struct TripDetailsScreen: View {
                                 RouteBlock(from: t.pickup, to: t.dropoff).padding(.top, 14)
                             }
                             HStack(spacing: 10) { fact("DISTANCE", String(format: "%.2f km", t.distanceKm)); fact("DURATION", minutesSeconds(t.durationSeconds)); fact("PAYMENT", t.payment) }
+                            if t.pickupKm > 0 || t.stopoverSeconds > 0 || t.waitingSeconds > 0 {
+                                HStack(spacing: 10) {
+                                    if t.pickupKm > 0 { fact("TO PICKUP", String(format: "%.2f km", t.pickupKm)) }
+                                    if t.stopoverSeconds > 0 { fact("STOPOVER", minutesSeconds(t.stopoverSeconds)) }
+                                    if t.waitingSeconds > 0 { fact("WAITING", minutesSeconds(t.waitingSeconds)) }
+                                }
+                            }
                             CardBox {
                                 VStack(spacing: 14) {
                                     ForEach(Array(t.receipt.lines.enumerated()), id: \.offset) { _, l in MoneyLine(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }

@@ -135,6 +135,13 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
                 Fact("DURATION", minutesSeconds(t.durationSeconds), Modifier.weight(1f))
                 Fact("PAYMENT", t.payment, Modifier.weight(1f))
             }
+            if (t.pickupKm > 0 || t.stopoverSeconds > 0 || t.waitingSeconds > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (t.pickupKm > 0) Fact("TO PICKUP", "%.2f km".format(t.pickupKm), Modifier.weight(1f))
+                    if (t.stopoverSeconds > 0) Fact("STOPOVER", minutesSeconds(t.stopoverSeconds), Modifier.weight(1f))
+                    if (t.waitingSeconds > 0) Fact("WAITING", minutesSeconds(t.waitingSeconds), Modifier.weight(1f))
+                }
+            }
             ReceiptCardPlain(t)
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),

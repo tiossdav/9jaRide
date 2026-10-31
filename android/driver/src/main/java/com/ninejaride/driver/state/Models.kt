@@ -95,6 +95,10 @@ data class TripRecord(
     val durationSeconds: Int,
     val payment: String,
     val rider: Rider,
+    /** The way to the pickup, and the time spent on stopovers and on waiting, so the log accounts for the whole trip. */
+    val pickupKm: Double = 0.0,
+    val stopoverSeconds: Int = 0,
+    val waitingSeconds: Int = 0,
 )
 
 enum class TxDirection { In, Out }

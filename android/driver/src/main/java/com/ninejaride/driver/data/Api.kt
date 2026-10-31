@@ -216,9 +216,10 @@ class Api(context: Context) {
             val whenText = at?.let { z -> (if (z.toLocalDate() == now) "Today, " else "") + z.format(if (z.toLocalDate() == now) java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH) else fmt) } ?: ""
             com.ninejaride.driver.state.TripRecord(
                 t.str("code") ?: "", whenText,
-                com.ninejaride.driver.state.FareReceipt(listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
+                com.ninejaride.driver.state.FareReceipt(t["fareLines"]?.jsonArray?.map { l -> l.jsonObject.let { com.ninejaride.driver.state.FareLine(it.str("label") ?: "", it.lng("amountKobo") ?: 0L) } }?.takeIf { it.isNotEmpty() } ?: listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
                 t.str("pickup") ?: "", t.str("dropoff") ?: "", (t.lng("distanceM") ?: 0) / 1000.0, (t.lng("durationS") ?: 0).toInt(),
                 if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider"),
+                pickupKm = (t.lng("pickupDistanceM") ?: 0) / 1000.0, stopoverSeconds = (t.lng("stopoverS") ?: 0).toInt(), waitingSeconds = (t.lng("waitingS") ?: 0).toInt(),
             )
         } ?: emptyList()
         val td = o.obj("today")

@@ -31,7 +31,7 @@ const NAV: { group: string; items: Item[] }[] = [
       { label: 'Live trip GPS', icon: 'pin', to: '/gps-monitoring', roles: OPS },
       { label: 'Trip Reviews', icon: 'shield', to: '/trip-reviews', roles: OPS, badge: 'reviews' },
       { label: 'Safety Center', icon: 'shield', to: '/safety', roles: OPS },
-      { label: 'Users', icon: 'users', roles: OPS, children: [{ label: 'Drivers', icon: 'steer', to: '/drivers' }, { label: 'Customers', icon: 'users', to: '/customers' }] },
+      { label: 'Users', icon: 'users', roles: OPS, children: [{ label: 'Drivers', icon: 'steer', to: '/drivers' }, { label: 'Driver Performance', icon: 'trend', to: '/performance' }, { label: 'Customers', icon: 'users', to: '/customers' }] },
       { label: 'Vehicles', icon: 'car', to: '/vehicles', roles: OPS },
       { label: 'Trips', icon: 'route', to: '/trips', roles: OPS },
       { label: 'Support', icon: 'help', to: '/support', roles: OPS },
@@ -74,7 +74,7 @@ const CRUMBS: [string, string[]][] = [
   ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']], ['/trip-reviews', ['Operations', 'Trip Reviews']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
   ['/setup/bonus-rules', ['Setup', 'Bonus Rules']], ['/setup/bonus-awards', ['Setup', 'Bonus Awards']], ['/referrals', ['Referrals']], ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
-  ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
+  ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/performance', ['Users', 'Driver Performance']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
   ['/people', ['Users', 'Profile']], ['/vehicles', ['Vehicles']], ['/finances/wallet', ['Finances', 'Wallet']], ['/finances/payouts', ['Finances', 'Driver payouts']], ['/finances/debts', ['Finances', 'Driver debts']], ['/finances/vehicle-plans', ['Finances', 'Vehicle plans']], ['/finances/vehicle-savings', ['Finances', 'Vehicle savings']], ['/setup/vehicle-savings', ['Setup', 'Vehicle Savings Share']], ['/fleet/businesses', ['Fleet', 'Businesses']], ['/fleet', ['Fleet']],
   ['/finances/adjustments', ['Finances', 'Adjustments']], ['/finances/reconciliation', ['Finances', 'Reconciliation']], ['/activity', ['Activity Logs']], ['/team/roles', ['Team', 'Roles']], ['/team', ['Team', 'Members']],
 ];
