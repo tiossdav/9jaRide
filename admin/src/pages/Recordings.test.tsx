@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,21 +30,24 @@ describe('Trip Recordings', () => {
     expect(screen.getByText('Ada Obi')).toBeInTheDocument();
     expect(screen.getByText(/10m 00s/)).toBeInTheDocument();
     expect(screen.getByText('Available')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith(expect.stringContaining('grouped=1'));
     expect(screen.getByText(/Deleted/)).toBeInTheDocument();
   });
 
   it('plays a recording from a private fetch, and downloads one through the signed-in download', async () => {
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Play' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'View recordings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Play piece 1' }));
     await waitFor(() => expect(api.blobUrl).toHaveBeenCalledWith('/admin/recordings/r1/audio', 'recording'));
     expect(await screen.findByLabelText(/Recording of trip AB12CD34/)).toHaveAttribute('src', 'blob:audio');
-    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Download piece 1' }));
     await waitFor(() => expect(api.download).toHaveBeenCalledWith('/admin/recordings/r1/audio?download=1', 'trip-AB12CD34-part-1.m4a'));
   });
 
   it('links a recording to an incident', async () => {
     api.post.mockResolvedValue({});
     show();
+    await userEvent.click(await screen.findByRole('button', { name: 'View recordings' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Link incident' }));
     await userEvent.type(screen.getByLabelText('Incident reference'), 'SOS-42');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -55,6 +58,25 @@ describe('Trip Recordings', () => {
     api.get.mockResolvedValue({ total: 1, items: [{ ...rec, status: 'DELETED' }] });
     show();
     expect(await screen.findByText('Deleted')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'View recordings' }));
+    expect(screen.queryByRole('button', { name: /^Play/ })).toBeNull();
+  });
+
+  it('shows a trip with several pieces as one row, and opens to every piece in order', async () => {
+    const parts = [0, 1, 2, 3].map((n) => ({ ...rec, id: `p${n}`, segmentNo: n, startedAt: `2026-10-10T10:${String(n * 10).padStart(2, '0')}:00Z` }));
+    api.get.mockResolvedValue({ total: 1, items: parts });
+    show();
+    expect(await screen.findAllByText('AB12CD34')).toHaveLength(1);
+    expect(screen.getByText('4')).toBeInTheDocument(); // pieces
+    expect(screen.getByText(/40m 00s/)).toBeInTheDocument(); // the whole trip
+    expect(screen.queryByText('Piece 1')).toBeNull(); // closed until asked for
+    await userEvent.click(screen.getByRole('button', { name: 'View recordings' }));
+    const rows = within(screen.getByRole('table', { name: 'Recordings of trip AB12CD34' })).getAllByText(/^Piece \d$/).map((e) => e.textContent);
+    expect(rows).toEqual(['Piece 1', 'Piece 2', 'Piece 3', 'Piece 4']);
+    await userEvent.click(screen.getByRole('button', { name: 'Download all' }));
+    await waitFor(() => expect(api.download).toHaveBeenCalledTimes(4));
+    expect(api.download.mock.calls.map((c) => c[1])).toEqual([1, 2, 3, 4].map((n) => `trip-AB12CD34-part-${n}.m4a`));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide recordings' }));
+    expect(screen.queryByText('Piece 1')).toBeNull();
   });
 });

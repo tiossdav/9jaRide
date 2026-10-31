@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { call, del } from '../api';
 import { Toast, go, useAction, useConfirm } from '../bits';
 import { Loading, Modal, Pill, dateTime, naira, title, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 interface Card { id: string; kind: string; title: string; body: string; amountKobo: number | null; active: boolean; sortOrder: number; updatedAt: string }
 
@@ -62,8 +63,8 @@ function CardForm({ card, onClose, onDone }: { card: Card | null; onClose: () =>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>{card ? 'Edit card' : 'Add a card'}</h3>
       <div className="field"><label htmlFor="hk">Type</label>
         <select id="hk" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-      <div className="field"><label htmlFor="ht">Title</label><input id="ht" className="input" maxLength={80} value={titleText} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'invite' ? 'Invite & Earn {amount}' : 'A short heading'} /></div>
-      <div className="field"><label htmlFor="hb">Text</label><textarea id="hb" className="input" maxLength={300} value={body} onChange={(e) => setBody(e.target.value)} /></div>
+      <div className="field"><label htmlFor="ht">Title</label><input id="ht" className="input" maxLength={80} value={titleText} onChange={(e) => setTitle(sentence(e.target.value))} placeholder={kind === 'invite' ? 'Invite & Earn {amount}' : 'A short heading'} /></div>
+      <div className="field"><label htmlFor="hb">Text</label><textarea id="hb" className="input" maxLength={300} value={body} onChange={(e) => setBody(sentence(e.target.value))} /></div>
       {kind === 'invite' && <div className="field"><label htmlFor="ha">Reward (naira)</label><input id="ha" className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="1000" /></div>}
       <div className="field"><label htmlFor="ho">Order (smaller shows first)</label><input id="ho" className="input" inputMode="numeric" value={order} onChange={(e) => setOrder(e.target.value.replace(/[^0-9]/g, ''))} /></div>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />Show this card to riders</label>

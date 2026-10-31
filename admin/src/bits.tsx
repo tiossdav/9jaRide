@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, fetchFile } from './api';
 import { Modal, formatPlate, plateInput, useAnyLoading } from './ui';
+import { sentence } from './capitalize';
 
 /** Page n of m with Previous and Next, and the "Showing 1 to 20 of 62 results" line from the design. */
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
@@ -98,7 +99,7 @@ export function ReasonModal({ title, text, confirm, danger, onClose, onSubmit, c
       {text && <div className="sub">{text}</div>}
       {children}
       <div className="field"><label htmlFor="reason">Reason</label>
-        <textarea id="reason" className="input" placeholder="Say why. This is saved in the activity log." value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus /></div>
+        <textarea id="reason" className="input" placeholder="Say why. This is saved in the activity log." value={reason} onChange={(e) => setReason(sentence(e.target.value))} maxLength={500} autoFocus /></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>

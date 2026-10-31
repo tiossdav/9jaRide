@@ -100,7 +100,7 @@ fun ChatScreen(chat: ChatController, title: String, other: String, onBack: () ->
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicTextField(
                     value = draft, onValueChange = { draft = it.take(500) }, textStyle = type(15f, 500, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
-                    maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
