@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Pager, ReasonModal, SearchBox, Segmented, Toast, go, kv, useConfirm } from '../bits';
 import { dateTime, formatPlate, initials, Loading, Modal, moneyChange, naira, Pill, Stat, title, toKobo, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 export interface Plan {
   id: string; status: string; collection: string;
@@ -150,7 +151,7 @@ function RecordPayment({ plan, onClose, onDone }: { plan: Plan; onClose: () => v
         <div className="field"><label htmlFor="pr">Reference (optional)</label><input id="pr" className="input" placeholder="Transfer or receipt number" value={reference} onChange={(e) => setReference(e.target.value)} /></div>
         <div className="field"><label htmlFor="pd">Date paid (optional)</label><input id="pd" className="input" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></div>
       </div>
-      <div className="field"><label htmlFor="pn">{kind === 'reversal' ? 'Why is it being reversed?' : 'Note (optional)'}</label><input id="pn" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <div className="field"><label htmlFor="pn">{kind === 'reversal' ? 'Why is it being reversed?' : 'Note (optional)'}</label><input id="pn" className="input" value={note} onChange={(e) => setNote(sentence(e.target.value))} /></div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!ok} onClick={() => confirm.ask(

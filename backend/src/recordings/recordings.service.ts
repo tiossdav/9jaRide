@@ -98,17 +98,31 @@ export class RecordingsService {
 
   // ---------------------------------------------------------------- staff
 
-  async list(q: { search?: string; page?: number; pageSize?: number }): Promise<{ total: number; items: RecordingRow[] }> {
+  /**
+   * The recordings, newest first. With `grouped` the page counts trips, not pieces: `total` is the number of trips and every piece of each trip on the page is
+   * included, in order, so a trip with eight pieces is never cut in two by the page edge.
+   */
+  async list(q: { search?: string; page?: number; pageSize?: number; grouped?: boolean }): Promise<{ total: number; items: RecordingRow[] }> {
     const pageSize = Math.min(100, Math.max(1, q.pageSize ?? 25));
     const offset = (Math.max(1, q.page ?? 1) - 1) * pageSize;
     const search = q.search?.trim() ? `%${q.search.trim().replace(/[%_\\]/g, '\\$&')}%` : null;
     const where = `($1::text IS NULL OR r.short_code ILIKE $1 OR r.id::text ILIKE $1 OR d.full_name ILIKE $1 OR d.phone ILIKE $1 OR u.full_name ILIKE $1 OR u.phone ILIKE $1 OR d.id::text ILIKE $1 OR u.id::text ILIKE $1 OR t.incident_ref ILIKE $1)`;
     const from = `FROM trip_recordings t JOIN rides r ON r.id = t.ride_id JOIN users d ON d.id = t.driver_id JOIN users u ON u.id = t.rider_id`;
-    const total = (await this.pool.query(`SELECT count(*)::int AS n ${from} WHERE ${where}`, [search])).rows[0].n as number;
-    const { rows } = await this.pool.query(
-      `SELECT t.id, t.ride_id, r.short_code, t.segment_no, t.started_at, t.ended_at, t.duration_s, t.size_bytes, t.status, t.incident_ref, t.uploaded_at, t.expires_at,
-              d.id AS d_id, d.full_name AS d_name, d.phone AS d_phone, u.id AS u_id, u.full_name AS u_name, u.phone AS u_phone
-         ${from} WHERE ${where} ORDER BY t.started_at DESC, t.segment_no LIMIT $2 OFFSET $3`, [search, pageSize, offset]);
+    const columns = `t.id, t.ride_id, r.short_code, t.segment_no, t.started_at, t.ended_at, t.duration_s, t.size_bytes, t.status, t.incident_ref, t.uploaded_at, t.expires_at,
+              d.id AS d_id, d.full_name AS d_name, d.phone AS d_phone, u.id AS u_id, u.full_name AS u_name, u.phone AS u_phone`;
+    let total: number;
+    let rows: any[];
+    if (q.grouped) {
+      total = (await this.pool.query(`SELECT count(DISTINCT t.ride_id)::int AS n ${from} WHERE ${where}`, [search])).rows[0].n as number;
+      const trips = (await this.pool.query(
+        `SELECT t.ride_id FROM trip_recordings t JOIN rides r ON r.id = t.ride_id JOIN users d ON d.id = t.driver_id JOIN users u ON u.id = t.rider_id
+          WHERE ${where} GROUP BY t.ride_id ORDER BY min(t.started_at) DESC, t.ride_id LIMIT $2 OFFSET $3`, [search, pageSize, offset])).rows.map((r) => r.ride_id as string);
+      rows = trips.length === 0 ? [] : (await this.pool.query(
+        `SELECT ${columns} ${from} WHERE t.ride_id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], t.ride_id), t.segment_no`, [trips])).rows;
+    } else {
+      total = (await this.pool.query(`SELECT count(*)::int AS n ${from} WHERE ${where}`, [search])).rows[0].n as number;
+      rows = (await this.pool.query(`SELECT ${columns} ${from} WHERE ${where} ORDER BY t.started_at DESC, t.segment_no LIMIT $2 OFFSET $3`, [search, pageSize, offset])).rows;
+    }
     return {
       total,
       items: rows.map((r) => ({
