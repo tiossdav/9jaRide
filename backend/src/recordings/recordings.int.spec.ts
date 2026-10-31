@@ -143,4 +143,24 @@ suite('trip audio recordings', () => {
     await fs.stat(join(dir, keys.find((k) => k.id === a)!.storage_key));
     await h.http().get(`/admin/recordings/${b}/audio`).set(h.auth(admin.token)).expect(410);
   });
+
+  it('lists by trip when asked: every piece of a trip together, and the total counts trips', async () => {
+    const t = await trip(true);
+    await agree(t.driver.token);
+    const ids: string[] = [];
+    for (const segmentNo of [0, 1, 2]) ids.push((await send(t.driver.token, t.rideId, { segmentNo }).expect(200)).body.id as string);
+    const admin = await h.staff('admin');
+    const incident = `SOS-${randomBytes(4).toString('hex')}`;
+    await h.http().post(`/admin/recordings/${ids[1]}/incident`).set(h.auth(admin.token)).send({ reference: incident }).expect(204);
+
+    // as before, the list is one row per piece: searching an incident finds only the piece tied to it
+    const flat = (await h.http().get('/admin/recordings').query({ search: incident }).set(h.auth(admin.token)).expect(200)).body;
+    expect(flat.items.map((i: { id: string }) => i.id)).toEqual([ids[1]]);
+    // by trip, the same search gives the trip once with all three pieces in order
+    const byTrip = (await h.http().get('/admin/recordings').query({ search: incident, grouped: '1' }).set(h.auth(admin.token)).expect(200)).body;
+    expect(byTrip.total).toBe(1);
+    expect(byTrip.items.map((i: { id: string }) => i.id)).toEqual(ids);
+    expect(byTrip.items.map((i: { segmentNo: number }) => i.segmentNo)).toEqual([0, 1, 2]);
+    await h.http().get('/admin/recordings').query({ grouped: '2' }).set(h.auth(admin.token)).expect(400);
+  });
 });
