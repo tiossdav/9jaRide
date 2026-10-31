@@ -19,6 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -209,6 +213,9 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     val ride = vm.receiptRide
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = if (rc != null && ride != null) receiptData(rc, ride) else null
+    var choosing by remember { mutableStateOf(false) }
+    var format by remember { mutableStateOf("pdf") }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -216,13 +223,28 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }
         Column(Modifier.navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (data != null) Btn("Share receipt", {
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "9jaRide receipt ${data.reference}").putExtra(android.content.Intent.EXTRA_TEXT, com.ninejaride.core.ui.components.receiptText(data))
-                runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Share receipt")) }
-            }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+            if (data != null) Btn("Share receipt", { choosing = true }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
             Btn("Done", { vm.pop() }, Modifier.fillMaxWidth())
         }
+    }
+    // The rider chooses what to send: an A4 PDF or a picture. Either is made on the phone, with no driver details, and handed to the phone's own share sheet.
+    if (choosing && data != null) SheetOverlay(onDismiss = { choosing = false }) {
+        Txt("Share receipt as", 20f, 800)
+        Gap(8.dp)
+        listOf("pdf" to ("PDF" to "A4 page. Best to print or email."), "png" to ("Picture" to "PNG. Best for WhatsApp.")).forEach { (key, text) ->
+            val on = format == key
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(if (on) C.GreenTint else C.Raised).border(1.5.dp, if (on) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).tap({ format = key }, text.first).padding(14.dp),
+            ) { Txt(text.first, 14.5f, 700); Txt(text.second, 12f, 500, C.Muted) }
+        }
+        Gap(8.dp)
+        Btn("Share", {
+            choosing = false
+            val logo = android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo)
+            val file = if (format == "pdf") com.ninejaride.core.ui.components.ReceiptFile.pdf(ctx, data, logo) else com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, data, logo)
+            com.ninejaride.core.ui.components.ReceiptFile.share(ctx, file, if (format == "pdf") "application/pdf" else "image/png", "9jaRide receipt ${data.reference}")
+        }, Modifier.fillMaxWidth())
+    }
     }
 }
 
@@ -241,6 +263,6 @@ private fun receiptData(rc: com.ninejaride.rider.data.Receipt, r: com.ninejaride
         distance = com.ninejaride.core.format.distanceText(r.distanceM ?: 0), duration = "${((r.durationS ?: 0) / 60).coerceAtLeast(1)} min",
         driver = d?.name, vehicle = listOfNotNull(d?.colour?.ifBlank { null }, d?.make?.ifBlank { null }).joinToString(" ").ifBlank { null }, plate = d?.plate?.ifBlank { null },
         lines = lines, totalKobo = rc.payableKobo, paymentMethod = if (wallet) "Wallet" else "Cash", paymentStatus = status, paid = r.paymentStatus == "PAID",
-        supportEmail = RECEIPT_SUPPORT_EMAIL,
+        supportEmail = RECEIPT_SUPPORT_EMAIL, rideType = categoryLabel(r.category),
     )
 }

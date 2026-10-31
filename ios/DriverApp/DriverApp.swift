@@ -13,12 +13,16 @@ struct DriverApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StatusBarHost(window: .light, look: .light) { // the driver app is the light design
+            StatusBarHost(window: scheme(env.vm.appearance), look: appScheme(env.vm.appearance)) { // light is the design the app has always had, and the default
                 RootView(vm: env.vm, locationSource: env.locationSource)
             }
                 .onChange(of: phase) { _, p in env.vm.setVisible(p == .active) }
         }
     }
+
+    private func scheme(_ a: String) -> ColorScheme? { a == "light" ? .light : a == "dark" ? .dark : nil }
+    /// The look the app is really in: its own choice, or the phone's when it follows the phone.
+    private func appScheme(_ a: String) -> ColorScheme { scheme(a) ?? (UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light) }
 }
 
 /// Builds everything the driver app needs once, at launch.
@@ -120,7 +124,7 @@ struct RootView: View {
             case .notRegistered: NotRegisteredSheet(vm: vm)
             case .verifying: VerifyingSheet(vm: vm)
             case .approved: ApprovedSheet(vm: vm)
-            case .goOnline, .locationDenied, .recordingPolicy, .goOffline, .sos: HomeDialogs(vm: vm)
+            case .goOnline, .locationDenied, .recordingPolicy, .goOffline, .sos, .appearance: HomeDialogs(vm: vm)
             case .dateFilter: DateFilterSheet(vm: vm)
             case .logout: LogoutSheet(vm: vm)
             case .none: EmptyView()

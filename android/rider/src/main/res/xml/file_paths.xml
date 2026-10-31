@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Receipts the rider shares (a picture or a PDF) are written here and handed to the phone's share sheet. -->
+<paths>
+    <cache-path name="receipts" path="receipts/" />
+</paths>

@@ -47,6 +47,8 @@ class TripReceiptData(
     val paymentStatus: String,
     val paid: Boolean,
     val supportEmail: String,
+    /** Comfort, Regular...: shown on the receipt file in place of the driver's details. */
+    val rideType: String? = null,
 )
 
 private val BRAND_TOP = Color(0xFF0B4A0F)

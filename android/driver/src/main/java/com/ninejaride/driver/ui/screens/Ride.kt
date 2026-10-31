@@ -74,7 +74,7 @@ private fun carMarkers(vm: DriverViewModel) = vm.carPoint?.let { listOf(MapMarke
 private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(Color.White)
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface)
             .border(1.dp, C.Border, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -149,7 +149,7 @@ fun OfferScreen(vm: DriverViewModel) {
                     }
                 }
                 Column(
-                    Modifier.size(84.dp).clip(CircleShape).background(Color.White).border(6.dp, C.Green, CircleShape),
+                    Modifier.size(84.dp).clip(CircleShape).background(C.Surface).border(6.dp, C.Green, CircleShape),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -411,7 +411,7 @@ private fun ContactRow(vm: DriverViewModel, noShow: Boolean) {
 
 @Composable
 fun ReceiptCard(r: FareReceipt, paymentIsCash: Boolean) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
         Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(C.Green), contentAlignment = Alignment.Center) { Txt("9ja", 13f, 800, Color.White) }
             Column(Modifier.weight(1f)) { Txt("9jaRide trip receipt", 14f, 800); Txt("Your fare and what you earned", 11.5f, 500, C.Muted) }
@@ -463,7 +463,7 @@ fun CollectFareScreen(vm: DriverViewModel) {
             Txt(if (wallet) "Trip fare" else "Collect cash from rider", 13f, 500, C.Muted)
             Txt(naira(r.total), 46f, 800)
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Txt("Payment method", 11.5f, 500, C.Muted)
                 Txt(if (wallet) "Wallet" else "Cash", 15f, 700)
@@ -546,12 +546,12 @@ fun SosSentScreen(vm: DriverViewModel) {
             Txt("Emergency alert sent", 20f, 800, C.RedText)
         }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SosStep(true, "Alert saved", "Your location and trip are attached")
                 SosStep(vm.sosSteps >= 2, "Admin team notified", "Phone alert sent to staff on duty")
                 SosStep(vm.sosSteps >= 3, if (vm.sosAdmin != null) "Admin has acknowledged" else "Waiting for the admin team", vm.sosAdmin ?: "Keep your phone with you. Staff will call you")
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt("SHARED WITH ADMIN", 12f, 500, C.Muted, letterSpacing = 1f)
                 Txt("Trip ${vm.offer.code} · ${vm.profile.vehicle?.plate ?: ""}", 14f, 600)
                 Txt("Live location, updated every few seconds", 13.5f, 500, C.Muted)
