@@ -94,7 +94,7 @@ fun SignInScreen(vm: DriverViewModel) {
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     decorationBox = { inner ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface)
                                 .border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -205,7 +205,7 @@ fun OtpScreen(vm: DriverViewModel) {
                 for (i in 0 until n) {
                     val active = i == vm.otp.length.coerceAtMost(n - 1)
                     Box(
-                        Modifier.width(46.dp).height(60.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                        Modifier.width(46.dp).height(60.dp).clip(RoundedCornerShape(14.dp)).background(C.Surface)
                             .border(1.5.dp, if (active) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
                     ) { Txt(vm.otp.getOrNull(i)?.toString() ?: "", 26f, 700) }

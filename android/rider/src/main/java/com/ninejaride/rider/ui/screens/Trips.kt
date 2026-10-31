@@ -18,7 +18,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -209,6 +218,8 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     val ride = vm.receiptRide
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = if (rc != null && ride != null) receiptData(rc, ride) else null
+    var choosing by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -216,13 +227,29 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }
         Column(Modifier.navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (data != null) Btn("Share receipt", {
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "9jaRide receipt ${data.reference}").putExtra(android.content.Intent.EXTRA_TEXT, com.ninejaride.core.ui.components.receiptText(data))
-                runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Share receipt")) }
-            }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+            if (data != null) Btn("Share receipt", { choosing = true }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
             Btn("Done", { vm.pop() }, Modifier.fillMaxWidth())
         }
+    }
+    // Share Receipt: the receipt as it will be sent, with "Share as image" and "Share as PDF" under it. Both are made on the phone, with no driver details.
+    if (choosing && data != null) {
+        val logo = remember { android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo) }
+        val picture = remember(data.reference) { com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, data, logo) }
+        val preview = remember(picture) { android.graphics.BitmapFactory.decodeFile(picture.path)?.asImageBitmap() }
+        BackHandler { choosing = false }
+        Column(Modifier.fillMaxSize().background(C.Bg)) {
+            Box(Modifier.statusBarsPadding()) { ScreenHeader("Share Receipt", onBack = { choosing = false }) }
+            Column(Modifier.weight(1f).softScroll().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                if (preview != null) Image(preview, "The receipt", Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
+                else Txt("Could not make the receipt. Please try again.", 14f, 500, C.RedText)
+            }
+            Row(Modifier.fillMaxWidth().background(C.Surface).navigationBarsPadding().padding(vertical = 10.dp)) {
+                Box(Modifier.weight(1f).tap({ com.ninejaride.core.ui.components.ReceiptFile.share(ctx, picture, "image/png", "9jaRide receipt ${data.reference}") }, "Share as image").padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Txt("Share as image", 15f, 700, C.GreenAccent) }
+                Box(Modifier.width(1.dp).height(28.dp).align(Alignment.CenterVertically).background(C.Border))
+                Box(Modifier.weight(1f).tap({ com.ninejaride.core.ui.components.ReceiptFile.share(ctx, com.ninejaride.core.ui.components.ReceiptFile.pdf(ctx, data, logo), "application/pdf", "9jaRide receipt ${data.reference}") }, "Share as PDF").padding(vertical = 14.dp), contentAlignment = Alignment.Center) { Txt("Share as PDF", 15f, 700, C.GreenAccent) }
+            }
+        }
+    }
     }
 }
 
@@ -241,6 +268,6 @@ private fun receiptData(rc: com.ninejaride.rider.data.Receipt, r: com.ninejaride
         distance = com.ninejaride.core.format.distanceText(r.distanceM ?: 0), duration = "${((r.durationS ?: 0) / 60).coerceAtLeast(1)} min",
         driver = d?.name, vehicle = listOfNotNull(d?.colour?.ifBlank { null }, d?.make?.ifBlank { null }).joinToString(" ").ifBlank { null }, plate = d?.plate?.ifBlank { null },
         lines = lines, totalKobo = rc.payableKobo, paymentMethod = if (wallet) "Wallet" else "Cash", paymentStatus = status, paid = r.paymentStatus == "PAID",
-        supportEmail = RECEIPT_SUPPORT_EMAIL,
+        supportEmail = RECEIPT_SUPPORT_EMAIL, rideType = categoryLabel(r.category),
     )
 }

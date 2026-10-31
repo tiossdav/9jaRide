@@ -72,7 +72,7 @@ private val NIGERIA_TIME = ZoneId.of("Africa/Lagos")
 
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = C.Ink) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(label, 11f, 600, C.Muted, letterSpacing = 0.8f)
         Txt(value, 18f, 800, valueColor)
     }
@@ -114,7 +114,7 @@ private fun DebtCard(d: com.ninejaride.driver.state.DebtSummary) {
 @Composable
 private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.state.VehicleSavings) {
     val status = when (s.status) { "active" -> "Saving"; "awaiting_agreement" -> "Needs your acceptance"; "suspended" -> "Suspended"; "completed" -> "Completed"; else -> "Cancelled" }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("VEHICLE PAYMENT SAVINGS", 12f, 700, C.Muted, Modifier.weight(1f), letterSpacing = 0.8f)
             Txt(status, 12f, 700, if (s.status == "completed") C.Green else C.Muted)
@@ -328,7 +328,7 @@ fun DateFilterSheet(vm: DriverViewModel) {
 @Composable
 private fun DateBox(label: String, value: String, modifier: Modifier, active: Boolean) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.5.dp, if (active) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).padding(12.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.5.dp, if (active) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Txt(label, 10.5f, 600, C.Muted, letterSpacing = 1f)
@@ -356,7 +356,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
                 Txt(naira(earned), 38f, 800, Color.White)
                 Txt("${trips.size} trip${if (trips.size == 1) "" else "s"} · Cash ${naira(cash)} · Wallet ${naira(wallet)}", 12.5f, 500, C.OnGreenMuted)
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
                 listOf(
                     "Total gross" to naira(gross, true),
                     "Wallet trips" to naira(wallet, true),
@@ -368,7 +368,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
                 Divider()
                 Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You earned", naira(earned, true), bold = true) }
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
                 Box(Modifier.padding(vertical = 6.dp)) { MoneyLine("Cash in your hand", naira(cash, true), labelColor = C.Ink) }
                 Box(Modifier.padding(vertical = 6.dp)) { MoneyLine("Taken from wallet", nairaMinus(takenFromWallet), amountColor = C.RedText, labelColor = C.RedText) }
             }
@@ -392,7 +392,7 @@ fun PayoutScreen(vm: DriverViewModel) {
                 StatTile(naira(vm.payouts.sumOf { it.amount }), "TOTAL PAID", Modifier.weight(1f))
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 RoundIconTile(Ic.Bank, C.GreenAccent, C.GreenTint, 42.dp, round = false, iconSize = 20.dp)
@@ -409,13 +409,13 @@ fun PayoutScreen(vm: DriverViewModel) {
             }
             if (vm.payouts.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Bank, C.Faint, 30.dp) }
+                    Box(Modifier.size(72.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Bank, C.Faint, 30.dp) }
                     Txt("No payouts yet", 16f, 700)
                     Txt("Your payouts will show here.", 13f, 500, C.Muted)
                 }
             } else {
                 vm.payouts.forEach { p ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Txt(naira(p.amount), 15f, 700); Txt(p.whenText, 12.5f, 500, C.Muted) }
                         Chip(p.status)
                     }
@@ -454,7 +454,7 @@ fun BankAccountScreen(vm: DriverViewModel) {
                         textStyle = type(15f, 500, C.Ink),
                         modifier = Modifier.fillMaxWidth(),
                         decorationBox = { inner ->
-                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp)) {
+                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp)) {
                                 if (number.isEmpty()) Txt("0123456789", 15f, 500, C.Disabled)
                                 inner()
                             }
@@ -498,11 +498,11 @@ fun TransactionsScreen(vm: DriverViewModel) {
         ScreenHeader("Transactions", null, vm::pop)
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon24(Ic.ArrowDown, C.GreenAccent, 16.dp); Txt("INFLOW", 11f, 600, C.Muted, letterSpacing = 0.8f) }
                     Txt(naira(inflow), 18f, 800)
                 }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon24(Ic.ArrowUp, C.Orange, 16.dp); Txt("OUTFLOW", 11f, 600, C.Muted, letterSpacing = 0.8f) }
                     Txt(naira(outflow), 18f, 800)
                 }
@@ -518,11 +518,11 @@ fun TransactionsScreen(vm: DriverViewModel) {
             Txt("HISTORY", 12f, 600, C.Muted, letterSpacing = 1f)
             if (shown.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Wallet, C.Faint, 30.dp) }
+                    Box(Modifier.size(72.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Wallet, C.Faint, 30.dp) }
                     Txt("No transactions yet", 15f, 700, C.Muted)
                 }
             } else shown.forEach { t ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RoundIconTile(if (t.direction == TxDirection.In) Ic.ArrowDown else Ic.ArrowUp, if (t.direction == TxDirection.In) C.GreenAccent else C.Orange, if (t.direction == TxDirection.In) C.GreenTint else C.OrangeTint, 40.dp, iconSize = 18.dp)
                     Column(Modifier.weight(1f)) { Txt(t.title, 14f, 700); Txt(t.whenText, 12f, 500, C.Muted) }
                     Txt((if (t.direction == TxDirection.In) "+" else "−") + naira(t.amount, true), 14.5f, 800, if (t.direction == TxDirection.In) C.GreenAccent else C.Ink)
@@ -545,7 +545,7 @@ fun FundWalletScreen(vm: DriverViewModel) {
         ScreenHeader("Fund wallet", null, vm::pop)
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (vm.demo && !vm.profile.emailVerified) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.GreenAccent, 28.dp) }
                     Txt("Verify your email first", 18f, 800, align = TextAlign.Center)
                     Txt("We need a verified email to start a payment and send your receipt.", 13.5f, 500, C.Muted, align = TextAlign.Center)

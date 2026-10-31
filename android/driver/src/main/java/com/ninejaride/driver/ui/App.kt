@@ -1,6 +1,7 @@
 package com.ninejaride.driver.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,15 @@ fun App(vm: DriverViewModel = viewModel()) {
         onDispose { lifecycle.removeObserver(watcher) }
     }
     LaunchedEffect(vm.toast) { if (vm.toast != null) { kotlinx.coroutines.delay(3000); vm.toast = null } }
+
+    // Light, dark, or whatever the phone is set to. Light is the default, so nobody's app changes until they choose.
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    C.dark = vm.appearance == "dark" || (vm.appearance == "system" && systemDark)
+    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+    androidx.compose.runtime.SideEffect {
+        val bar = if (C.dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        activity?.enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+    }
     LaunchedEffect(vm.phase) { vm.pendingConfirm = null } // an offer that times out takes its question with it
 
     // A sheet opening over a text field must not stay hidden behind the keyboard.

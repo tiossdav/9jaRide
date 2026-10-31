@@ -141,7 +141,7 @@ private fun PreferredRouteCard(vm: DriverViewModel) {
     val on = mode.active != null
     val spent = mode.usesLeft <= 0 && !on
     Column(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Txt("Destination Mode", 15f, 800)
@@ -244,7 +244,7 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
 private fun StatusCard(vm: DriverViewModel) {
     val v = vm.profile.vehicle
     Column(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Surface)
             .border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -272,7 +272,7 @@ private fun StatusCard(vm: DriverViewModel) {
                     Txt(v.model, 14f, 700)
                     Txt(v.colour, 12f, 500, C.Muted)
                 }
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.5.dp, C.Border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.Surface).border(1.5.dp, C.Border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 7.dp)) {
                     Txt(v.plate, 14f, 700, letterSpacing = 0.5f)
                 }
             }
@@ -306,6 +306,16 @@ fun HomeDialogs(vm: DriverViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("Cancel", { vm.dialog = null }, Modifier.weight(1f), kind = BtnKind.Outline)
                 Btn("Yes, go offline", vm::confirmGoOffline, Modifier.weight(1f))
+            }
+        }
+        Dialog.Appearance -> SheetOverlay(onDismiss = { vm.dialog = null }) {
+            Txt("Appearance", 18f, 800)
+            listOf("light" to "Light", "dark" to "Dark", "system" to "Match my phone").forEach { (key, label) ->
+                val on = vm.appearance == key
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) C.GreenTint else C.Raised).border(1.5.dp, if (on) C.GreenAccent else C.Border, RoundedCornerShape(14.dp)).tap({ vm.chooseAppearance(key) }, label).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(label, 15f, 700, modifier = Modifier.weight(1f))
+                    if (on) Icon24(Ic.Check, C.GreenAccent, 20.dp, 2.4f)
+                }
             }
         }
         Dialog.Sos -> SheetOverlay(onDismiss = { vm.dialog = null }) {
@@ -448,7 +458,7 @@ fun InboxScreen(vm: DriverViewModel) {
         if (vm.inbox.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Gap(110.dp)
-                Box(Modifier.size(96.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.Muted, 40.dp) }
+                Box(Modifier.size(96.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.Muted, 40.dp) }
                 Txt("No messages yet", 17f, 700, align = TextAlign.Center)
                 Txt("Messages from 9jaRide will show here.", 13.5f, 500, C.Muted, align = TextAlign.Center)
             }

@@ -170,6 +170,19 @@ struct HomeDialogs: View {
                     HStack(spacing: 10) { Btn("Cancel", kind: .outline) { vm.dialog = nil }; Btn("Yes, go offline") { vm.confirmGoOffline() } }
                 }.padding(20).background(C.surface)
             }
+        case .appearance:
+            SheetOverlay(onDismiss: { vm.dialog = nil }) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Txt("Appearance", 18, 800)
+                    ForEach([("light", "Light"), ("dark", "Dark"), ("system", "Match my phone")], id: \.0) { key, label in
+                        let on = vm.appearance == key
+                        Button { vm.chooseAppearance(key) } label: {
+                            HStack { Txt(label, 15, 700); Spacer(); if on { Icon24(Ic.check, C.greenAccent, 20, stroke: 2.4) } }
+                                .padding(14).background(on ? C.greenTint : C.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? C.greenAccent : C.border, lineWidth: 1.5))
+                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }.padding(20).background(C.surface)
+            }
         case .sos:
             SheetOverlay(onDismiss: { vm.dialog = nil }) {
                 VStack(alignment: .leading, spacing: 12) {

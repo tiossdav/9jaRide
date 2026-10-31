@@ -163,7 +163,50 @@ struct TripDetailsScreen: View {
 struct ReceiptScreen: View {
     @Bindable var vm: RiderViewModel
     let id: String
-    var body: some View {
+    @State private var choosing = false
+    @State private var pdfURL: URL?
+    @State private var pngURL: URL?
+    var body: some View { ZStack { content; if choosing { shareSheet } } }
+
+    /// The receipt as a file for the share sheet: never with the driver's details.
+    private func fileData() -> ReceiptFileData? {
+        guard let rc = vm.receipt, let r = vm.receiptRide else { return nil }
+        let wallet = r.paymentMethod == "wallet"
+        let status = ["PAID": "Paid", "REFUNDED": "Refunded", "HELD": "Payment held"][r.paymentStatus] ?? (wallet ? "Unpaid" : "Pay your driver in cash")
+        let lines = rc.lines.map { ReceiptFileData.Line($0.label.isEmpty ? $0.kind : $0.label, $0.amountKobo) } + (rc.discountKobo > 0 ? [ReceiptFileData.Line("Promo \(rc.promoCode ?? "")".trimmingCharacters(in: .whitespaces), rc.discountKobo, negative: true)] : [])
+        return ReceiptFileData(reference: r.shortCode, dateText: whenText(r.statusChangedAt ?? r.createdAt), timeText: "", pickup: r.pickupAddress ?? "Pickup", dropoff: r.dropoffAddress ?? "Destination",
+                               distance: distanceText(r.distanceM ?? 0), duration: "\(max(1, (r.durationS ?? 0) / 60)) min", rideType: vm.categoryLabel(r.category),
+                               lines: lines, totalKobo: rc.payableKobo, paymentMethod: wallet ? "Wallet" : "Cash", paymentStatus: status, paid: r.paymentStatus == "PAID")
+    }
+
+    private func prepare() {
+        guard let data = fileData() else { return }
+        pdfURL = ReceiptFile.pdf(data, logo: Image("brand_logo")); pngURL = ReceiptFile.picture(data, logo: Image("brand_logo"))
+        choosing = true
+    }
+
+    /// Share Receipt: the receipt as it will be sent, with "Share as image" and "Share as PDF" under it. Both are made on the phone, with no driver details.
+    @ViewBuilder private var shareSheet: some View {
+        VStack(spacing: 0) {
+            ScreenHeader("Share Receipt", onBack: { choosing = false })
+            ScrollView {
+                if let url = pngURL, let ui = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: ui).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20).padding(.vertical, 8)
+                } else { Txt("Could not make the receipt. Please try again.", 14, 500, color: C.redText).padding(20) }
+            }
+            HStack(spacing: 0) {
+                if let url = pngURL {
+                    ShareLink(item: url, subject: Text("9jaRide receipt")) { Txt("Share as image", 15, 700, color: C.greenAccent, align: .center).frame(maxWidth: .infinity).padding(.vertical, 14) }
+                }
+                Rectangle().fill(C.border).frame(width: 1, height: 28)
+                if let url = pdfURL {
+                    ShareLink(item: url, subject: Text("9jaRide receipt")) { Txt("Share as PDF", 15, 700, color: C.greenAccent, align: .center).frame(maxWidth: .infinity).padding(.vertical, 14) }
+                }
+            }.padding(.vertical, 10).background(C.surface)
+        }.background(C.bg)
+    }
+
+    @ViewBuilder private var content: some View {
         if let rc = vm.receipt, let r = vm.receiptRide {
             let wallet = r.paymentMethod == "wallet"
             let lines = rc.lines.map { ReceiptView.Line($0.label.isEmpty ? $0.kind : $0.label, naira($0.amountKobo)) }
@@ -173,9 +216,9 @@ struct ReceiptScreen: View {
                             lines: lines, payable: naira(rc.payableKobo), discount: rc.discountKobo > 0 ? "-" + naira(rc.discountKobo) : nil,
                             paidWith: "\(wallet ? "Wallet" : "Cash") · \(status)", onBack: { vm.pop() })
                 HStack(spacing: 10) {
-                    ShareLink(item: "9jaRide receipt \(r.shortCode)\n\(r.pickupAddress ?? "Pickup") to \(r.dropoffAddress ?? "Destination")\nTotal: \(naira(rc.payableKobo))\nPaid with: \(wallet ? "Wallet" : "Cash") · \(status)", subject: Text("9jaRide receipt \(r.shortCode)")) {
+                    Button { prepare() } label: {
                         Txt("Share receipt", 16, 700, align: .center).frame(maxWidth: .infinity).frame(height: 52).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border, lineWidth: 1.5))
-                    }
+                    }.buttonStyle(.plain)
                     Btn("Done") { vm.pop() }
                 }.padding(20).background(C.bg)
             }

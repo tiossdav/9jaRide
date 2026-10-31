@@ -76,7 +76,7 @@ fun TripsScreen(vm: DriverViewModel) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (vm.trips.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(88.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon24(Ic.Box, C.Faint, 36.dp) }
+                        Box(Modifier.size(88.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Box, C.Faint, 36.dp) }
                         Txt("No trips yet", 16f, 700)
                         Txt("Completed trips will show here.", 13f, 500, C.Muted)
                     }
@@ -91,7 +91,7 @@ fun TripsScreen(vm: DriverViewModel) {
 @Composable
 private fun TripCard(t: TripRecord, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).tap(onClick, "Trip ${t.code}").padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).tap(onClick, "Trip ${t.code}").padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +120,7 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
             return@Column
         }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Chip("Completed")
@@ -144,7 +144,7 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
             }
             ReceiptCardPlain(t)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Avatar(t.rider.name.take(1), 40.dp)
@@ -157,7 +157,7 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
 
 @Composable
 private fun ReceiptCardPlain(t: TripRecord) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
         t.receipt.lines.forEach { l ->
             Box(Modifier.padding(vertical = 8.dp)) {
                 com.ninejaride.core.ui.components.MoneyLine(l.label, if (l.signed) com.ninejaride.core.format.nairaSigned(l.amount) else naira(l.amount, true), labelColor = C.Ink)
@@ -172,7 +172,7 @@ private fun ReceiptCardPlain(t: TripRecord) {
 
 @Composable
 private fun Fact(label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(label, 10.5f, 600, C.Muted, letterSpacing = 0.8f)
         Txt(value, 14f, 700)
     }
@@ -203,6 +203,7 @@ fun ProfileScreen(vm: DriverViewModel) {
                     MenuRow(Ic.User, "Personal details", "Photo, contact, identity and next of kin", { vm.push(Dest.PersonalDetails) })
                     MenuRow(Ic.Car, "Vehicle", "Everything about your vehicle", { vm.push(Dest.VehicleDetails) })
                     MenuRow(Ic.Gift, "Bonus eligibility", "Daily bonus targets", { vm.push(Dest.Bonus) })
+                    MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "dark" -> "Dark"; "system" -> "Match my phone"; else -> "Light" }, { vm.dialog = Dialog.Appearance })
                     Gap(6.dp)
                     MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
                     MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)
@@ -230,7 +231,7 @@ fun LogoutSheet(vm: DriverViewModel) {
 
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier, star: Boolean = false, color: Color = C.Ink) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(16.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (star) StarFilled(C.OrangeIcon, 14.dp)
             Txt(value, 15f, 800, color, maxLines = 1)
@@ -294,7 +295,7 @@ fun PersonalDetailsScreen(vm: DriverViewModel) {
                     textStyle = type(16f, 600, C.Ink),
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp)) {
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 15.dp)) {
                             if (nin.isEmpty()) Txt("11 digits", 16f, 500, C.Disabled)
                             inner()
                         }
@@ -318,7 +319,7 @@ fun VehicleScreen(vm: DriverViewModel) {
                 Txt("No vehicle is linked to your account yet. Contact support.", 14f, 500, C.Muted)
             } else {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     RoundIconTile(Ic.Car, C.GreenAccent, C.GreenTint, 52.dp, round = false, iconSize = 26.dp)
@@ -361,7 +362,7 @@ fun BonusScreen(vm: DriverViewModel) {
                 Fact("EARNED TODAY", naira(vm.earningsKobo), Modifier.weight(1f))
             }
             Txt("TODAY'S BONUS", 12f, 600, C.Muted, letterSpacing = 1f)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt("No bonus is running today. Check back tomorrow.", 14.5f, 600)
             }
             Txt("Bonuses are paid into your wallet automatically after 12:00 am. Each day starts again at 12:00 am Nigeria time. If you qualify for more than one bonus, you get the one that pays the most.", 12.5f, 500, C.Muted)
@@ -410,7 +411,7 @@ fun DeleteAccountScreen(vm: DriverViewModel) {
                 }
             }
             checks.forEach { c ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(36.dp).clip(CircleShape).background(if (c.ok) C.GreenAccent else C.Red), contentAlignment = Alignment.Center) { Icon24(if (c.ok) Ic.Check else Ic.Close, Color.White, 18.dp, 2.4f) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { Txt(c.title, 14.5f, 700); Txt(c.detail, 12.5f, 500, C.Muted) }
                     if (c.action != null) Btn(c.action, { vm.push(Dest.FundWallet) }, Modifier.width(84.dp), height = 38.dp, size = 13.5f)

@@ -11,7 +11,7 @@ public enum DriverDest: Hashable, Sendable {
     case tripDetails(String)
 }
 
-public enum DriverDialog: Hashable, Sendable { case recordingPolicy, verifying, approved, otpMethod, signedIn, goOnline, goOffline, sos, logout, dateFilter, notRegistered, locationDenied }
+public enum DriverDialog: Hashable, Sendable { case appearance, recordingPolicy, verifying, approved, otpMethod, signedIn, goOnline, goOffline, sos, logout, dateFilter, notRegistered, locationDenied }
 
 /// Where a ride is, for the driver.
 public enum Phase: Hashable, Sendable { case none, offer, toPickup, waiting, inTrip, collect, complete, sosSent }
@@ -96,6 +96,7 @@ public final class DriverViewModel {
         self.platform = platform
         self.location = location
         self.defaults = defaults
+        self.appearance = defaults.string(forKey: "driver_appearance") ?? "light"
         self.registerPush = registerPush
         self.shrinkPhoto = shrinkPhoto
         self.pause = pause
@@ -285,6 +286,9 @@ public final class DriverViewModel {
     public var stopoverAvailable = false
     /// Flag the rider (insult, harassment, confrontation) for the support team, from the trip-complete screen. The rider is not told.
     public var flagOpen = false
+    /// Light (how the app has always looked, and the default), dark, or whatever the phone is set to.
+    public var appearance = "light" // light | dark | system
+    public func chooseAppearance(_ v: String) { appearance = v; defaults.set(v, forKey: "driver_appearance"); dialog = nil }
     public var flagReason = "insult"
     public var flagNote = ""
     public var stopover: StopoverInfo?

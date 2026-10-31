@@ -74,7 +74,7 @@ sealed interface Dest {
     data class TripDetails(val code: String) : Dest
 }
 
-enum class Dialog { RecordingPolicy, Verifying, Approved, OtpMethod, SignedIn, GoOnline, GoOffline, Sos, Logout, DateFilter, NotRegistered, LocationDenied, Battery }
+enum class Dialog { Appearance, RecordingPolicy, Verifying, Approved, OtpMethod, SignedIn, GoOnline, GoOffline, Sos, Logout, DateFilter, NotRegistered, LocationDenied, Battery }
 
 /** The sheet that asks "are you sure?" before an action runs. */
 enum class Phase { None, Offer, ToPickup, Waiting, InTrip, Collect, Complete, SosSent }
@@ -1097,8 +1097,9 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (!demo) {
                 if (!com.ninejaride.driver.alert.BookingAlert.notificationsAllowed(app)) out += Check(false, "Booking alerts are off", "Allow notifications so new bookings can ring", "Allow", soft = true, fix = "notifications")
                 if (!com.ninejaride.driver.alert.BookingAlert.fullScreenAllowed(app)) out += Check(false, "Bookings cannot open the screen", "Allow full-screen alerts so a booking shows over other apps", "Allow", soft = true, fix = "fullscreen")
-                // Xiaomi, Redmi and Poco phones also block showing on the lock screen and opening from the background
-                if (isXiaomi && !dndPrefs().getBoolean("xiaomi_asked", false)) out += Check(false, "Let bookings show on this Xiaomi phone", "In Other permissions, allow Show on lock screen, Display pop-up windows while running in the background, and Autostart", "Open", soft = true, fix = "xiaomi")
+                // Most phone makers add their own switches that block showing over the lock screen and starting from the background, and a reinstall puts them back to off.
+                // The app cannot read them, so this is asked once per install, on every Android phone, and never names a brand.
+                if (!dndPrefs().getBoolean("device_asked", false)) out += Check(false, "Let bookings show over this device", "In the app's permissions, allow it to show over other apps and on the lock screen, and to start and keep running in the background", "Open", soft = true, fix = "device")
                 if (!dndAsked() && com.ninejaride.driver.alert.BookingAlert.dndSettingsAvailable(app) && com.ninejaride.driver.alert.BookingAlert.needsDndAccess(app)) out += Check(false, "Bookings may stay silent in Do Not Disturb", "Allow Do Not Disturb access so the booking ring is heard", "Allow", soft = true, fix = "dnd")
             }
             return out
@@ -1175,6 +1176,10 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     private val isXiaomi = android.os.Build.MANUFACTURER.lowercase().let { it.contains("xiaomi") || it.contains("redmi") || it.contains("poco") }
     private fun dndPrefs() = getApplication<Application>().getSharedPreferences("driver_state", android.content.Context.MODE_PRIVATE)
+
+    /** Light (how the app has always looked, and the default), dark, or whatever the phone is set to. */
+    var appearance by mutableStateOf(dndPrefs().getString("appearance", "light") ?: "light") // light | dark | system
+    fun chooseAppearance(v: String) { appearance = v; dndPrefs().edit().putString("appearance", v).apply(); dialog = null }
     /** Some phones list the Do Not Disturb page but then say it is not available. So it is offered once and never pushed again. */
     private fun dndAsked() = dndPrefs().getBoolean("dnd_asked", false)
 
@@ -1183,11 +1188,12 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (kind == "agreement") { openAgreement(); return }
         if (kind == "recording") { dialog = Dialog.RecordingPolicy; return }
         val app = getApplication<Application>()
-        if (kind == "xiaomi") {
-            dndPrefs().edit().putBoolean("xiaomi_asked", true).apply()
+        if (kind == "device") {
+            dndPrefs().edit().putBoolean("device_asked", true).apply()
+            // Xiaomi, Redmi and Poco have their own permissions page; everywhere else the app's own settings page has the permissions
             val miui = android.content.Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", app.packageName)
             val details = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${app.packageName}"))
-            if (runCatching { app.startActivity(miui.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) runCatching { app.startActivity(details.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            if (!(isXiaomi && runCatching { app.startActivity(miui.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess)) runCatching { app.startActivity(details.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return
         }
         val intent = when (kind) {
