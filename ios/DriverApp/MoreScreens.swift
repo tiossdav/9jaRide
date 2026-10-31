@@ -71,15 +71,7 @@ struct TripDetailsScreen: View {
                                     if t.waitingSeconds > 0 { fact("WAITING", minutesSeconds(t.waitingSeconds)) }
                                 }
                             }
-                            CardBox {
-                                VStack(spacing: 14) {
-                                    ForEach(Array(t.receipt.lines.enumerated()), id: \.offset) { _, l in MoneyLine(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
-                                    DividerLine()
-                                    MoneyLine("Total", naira(t.receipt.total), bold: true)
-                                    DividerLine()
-                                    EarningsBreakdown(r: t.receipt)
-                                }
-                            }
+                            ReceiptCard(r: t.receipt)
                             HStack(spacing: 12) {
                                 Avatar(String(t.rider.name.prefix(1)), size: 40)
                                 Txt(t.rider.name, 15, 700); Spacer()
