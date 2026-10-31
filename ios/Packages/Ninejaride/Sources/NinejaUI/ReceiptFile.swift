@@ -31,13 +31,10 @@ struct ReceiptFileView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6 * k) {
-                    logo.resizable().scaledToFit().frame(height: 28 * k)
-                    Text("RIDE RECEIPT").font(f(9.5, 700)).tracking(1.4 * k).foregroundStyle(rcMuted)
-                }
+            HStack(alignment: .firstTextBaseline) {
+                Text("RIDE RECEIPT").font(f(11, 700)).tracking(1.4 * k).foregroundStyle(rcInk)
                 Spacer()
-                Text("Trip \(d.reference)").font(f(11, 700)).foregroundStyle(rcMuted).padding(.top, 4 * k)
+                Text("Trip \(d.reference)").font(f(11, 700)).foregroundStyle(rcMuted)
             }
             rule
             HStack(alignment: .bottom) {
@@ -100,6 +97,7 @@ struct ReceiptFileView: View {
                 Text("Thank you for riding with 9jaRide Pro.").font(f(10.5)).foregroundStyle(rcMuted)
                 Text("For help with this trip, contact support in the app.").font(f(10.5)).foregroundStyle(rcMuted)
             }.frame(maxWidth: .infinity).padding(.top, 12 * k)
+            logo.resizable().scaledToFit().frame(height: 26 * k).frame(maxWidth: .infinity).padding(.top, 20 * k)
         }
         .frame(width: width, alignment: .leading)
     }

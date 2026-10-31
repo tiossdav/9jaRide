@@ -54,15 +54,10 @@ object ReceiptFile {
         fun rule() { y += 14 * k; canvas.drawRect(left, y, right, y + 1f.coerceAtLeast(k * 0.8f), Paint().apply { color = RULE }); y += 14 * k }
         fun heading(s: String) { text(s, left, y + 9 * k, paint(10.5f, GREEN, bold, 0.08f)); y += 24 * k }
 
-        // header: the normal logo, smaller, with RIDE RECEIPT under it; the trip number on the right
-        val logoH = 28 * k
-        if (logo != null) {
-            val lw = logoH * logo.width / logo.height
-            canvas.drawBitmap(logo, null, RectF(left, y, left + lw, y + logoH), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        } else text("9jaRide Pro", left, y + 20 * k, paint(16f, GREEN, bold))
-        text("RIDE RECEIPT", left, y + logoH + 14 * k, paint(9.5f, MUTED, bold, 0.14f))
-        text("Trip ${d.reference}", right, y + 12 * k, paint(11f, MUTED, bold), alignRight = true)
-        y += logoH + 18 * k
+        // header: what this is, and the trip number
+        text("RIDE RECEIPT", left, y + 11 * k, paint(11f, INK, bold, 0.14f))
+        text("Trip ${d.reference}", right, y + 11 * k, paint(11f, MUTED, bold), alignRight = true)
+        y += 14 * k
         rule()
 
         // the amount and the day
@@ -130,7 +125,14 @@ object ReceiptFile {
         text("Thank you for riding with 9jaRide Pro.", mid, y + 10 * k, paint(10.5f, MUTED), center = true)
         text("For help with this trip, contact support in the app.", mid, y + 25 * k, paint(10.5f, MUTED), center = true)
         if (d.supportEmail.isNotBlank()) text(d.supportEmail, mid, y + 40 * k, paint(10.5f, MUTED), center = true)
-        y += 50 * k
+        y += 56 * k
+        // the logo, bottom centre
+        val logoH = 26 * k
+        if (logo != null) {
+            val lw = logoH * logo.width / logo.height
+            canvas.drawBitmap(logo, null, RectF(mid - lw / 2, y, mid + lw / 2, y + logoH), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        } else text("9jaRide Pro", mid, y + 18 * k, paint(15f, GREEN, bold), center = true)
+        y += logoH + 4 * k
         return y - top
     }
 
