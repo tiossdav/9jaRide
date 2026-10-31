@@ -219,11 +219,16 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val data = if (rc != null && ride != null) receiptData(rc, ride) else null
     var choosing by remember { mutableStateOf(false) }
+    // The receipt on screen is the same one that gets shared, so what the rider sees is what they send.
+    val logo = remember { android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo) }
+    val picture = remember(data?.reference) { data?.let { com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, it, logo) } }
+    val preview = remember(picture) { picture?.let { android.graphics.BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (data == null) Txt("Loading your receipt...", 14f, 500, C.Muted)
+            else if (preview != null) Image(preview, "Your receipt", Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }
         Column(Modifier.navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,10 +237,7 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
         }
     }
     // Share Receipt: the receipt as it will be sent, with "Share as image" and "Share as PDF" under it. Both are made on the phone, with no driver details.
-    if (choosing && data != null) {
-        val logo = remember { android.graphics.BitmapFactory.decodeResource(ctx.resources, com.ninejaride.rider.R.drawable.brand_logo) }
-        val picture = remember(data.reference) { com.ninejaride.core.ui.components.ReceiptFile.picture(ctx, data, logo) }
-        val preview = remember(picture) { android.graphics.BitmapFactory.decodeFile(picture.path)?.asImageBitmap() }
+    if (choosing && data != null && picture != null) {
         BackHandler { choosing = false }
         Column(Modifier.fillMaxSize().background(C.Bg)) {
             Box(Modifier.statusBarsPadding()) { ScreenHeader("Share Receipt", onBack = { choosing = false }) }
