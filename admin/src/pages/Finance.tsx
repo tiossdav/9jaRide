@@ -4,6 +4,7 @@ import { post } from '../api';
 import { ReasonModal, Segmented, Toast, useAction, useConfirm, go } from '../bits';
 import { AdjustModal } from '../adjust';
 import { Loading, Modal, Pill, Stat, dateTime, naira, title, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 // ---------------------------------------------------------------- overview (Wallet)
 
@@ -196,7 +197,7 @@ function ResolveModal({ exc, onClose, onDone }: { exc: Exc; onClose: () => void;
         <select id="res" className="select" value={resolution} onChange={(e) => setResolution(e.target.value as typeof resolution)}>
           <option value="dismissed">Dismiss: not a real problem</option><option value="contacted_user">Contacted the person</option><option value="corrected">Corrected with an adjustment</option></select></div>
       {resolution === 'corrected' && <div className="field"><label htmlFor="adj">Adjustment ID</label><input id="adj" className="input" placeholder="Must already be approved and posted" value={adj} onChange={(e) => setAdj(e.target.value.trim())} /></div>}
-      <div className="field"><label htmlFor="note">Note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></div>
+      <div className="field"><label htmlFor="note">Note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(sentence(e.target.value))} maxLength={500} /></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>

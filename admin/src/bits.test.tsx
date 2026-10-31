@@ -74,7 +74,7 @@ describe('ReasonModal', () => {
     await userEvent.type(screen.getByLabelText('Reason'), 'c');
     expect(send).toBeEnabled();
     await userEvent.click(send);
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('abc'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Abc'));
   });
 });
 

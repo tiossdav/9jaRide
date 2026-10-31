@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Injectable, Logger, Module, Param, Par
 import { Cron } from '@nestjs/schedule';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Type } from 'class-transformer';
-import { IsDateString, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Request, Response } from 'express';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
@@ -18,6 +18,8 @@ class ListQuery {
   @IsOptional() @IsString() @MaxLength(80) search?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  /** 1: count and page by trip, and give every piece of each trip on the page. */
+  @IsOptional() @IsIn(['0', '1']) grouped?: string;
 }
 class IncidentDto { @IsOptional() @IsString() @MaxLength(120) reference?: string; }
 
@@ -46,7 +48,7 @@ export class AdminRecordingsController {
   constructor(private readonly recordings: RecordingsService) {}
 
   @Get()
-  list(@Query() q: ListQuery) { return this.recordings.list(q); }
+  list(@Query() q: ListQuery) { return this.recordings.list({ ...q, grouped: q.grouped === '1' }); }
 
   @Get(':id/audio')
   async audio(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Query('download') download: string | undefined, @Req() req: Request, @Res() res: Response) {

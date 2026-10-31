@@ -16,7 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Every release uploaded to a store needs a higher versionCode than the one before it: give it with -PversionCode=N (and -PversionName=x.y.z).
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        // Without it the code is the minutes since 1 Jan 2025, so each build is newer than the last and installs over the old app (it keeps the sign-in) instead of being refused.
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: ((System.currentTimeMillis() - 1735689600000L) / 60000L).toInt()
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
 
         // The rider app talks to the real backend by default (the booking flow needs live prices and drivers).
