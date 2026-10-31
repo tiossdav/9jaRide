@@ -5,7 +5,7 @@ import { PG_POOL } from '../common/infra.module';
 export interface PricingProposal {
   category: string;
   effectiveFrom: Date;
-  baseKobo: number; perKmKobo: number; perMinuteKobo: number; waitingPerMinuteKobo: number; freeWaitingSeconds: number;
+  baseKobo: number; perKmKobo: number; perMinuteKobo: number; waitingPerMinuteKobo: number; freeWaitingSeconds: number; stopoverPerMinuteKobo?: number;
   taxKobo: number; roundingStepKobo: number; estimateLowBps: number; estimateHighBps: number;
 }
 
@@ -23,9 +23,9 @@ export class PricingAdminService {
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO pricing_versions (category, effective_from, base_kobo, per_km_kobo, per_minute_kobo, waiting_per_minute_kobo, free_waiting_seconds,
-                                       tax_kobo, rounding_step_kobo, estimate_low_bps, estimate_high_bps, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [p.category, p.effectiveFrom, p.baseKobo, p.perKmKobo, p.perMinuteKobo, p.waitingPerMinuteKobo, p.freeWaitingSeconds, p.taxKobo, p.roundingStepKobo, p.estimateLowBps, p.estimateHighBps, staffId],
+                                       tax_kobo, rounding_step_kobo, estimate_low_bps, estimate_high_bps, created_by, stopover_per_minute_kobo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+        [p.category, p.effectiveFrom, p.baseKobo, p.perKmKobo, p.perMinuteKobo, p.waitingPerMinuteKobo, p.freeWaitingSeconds, p.taxKobo, p.roundingStepKobo, p.estimateLowBps, p.estimateHighBps, staffId, p.stopoverPerMinuteKobo ?? 0],
       );
       return { id: rows[0].id };
     } catch (e: any) {

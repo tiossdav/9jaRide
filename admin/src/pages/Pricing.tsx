@@ -4,7 +4,7 @@ import { Toast, useAction, useConfirm, go } from '../bits';
 import { Loading, Modal, dateTime, naira, title, useLoad } from '../ui';
 
 interface Version {
-  id: string; category: string; zone: string; effectiveFrom: string; baseKobo: number; perKmKobo: number; perMinuteKobo: number; waitingPerMinuteKobo: number;
+  id: string; category: string; zone: string; effectiveFrom: string; baseKobo: number; perKmKobo: number; perMinuteKobo: number; waitingPerMinuteKobo: number; stopoverPerMinuteKobo?: number;
   freeWaitingSeconds: number; taxKobo: number; roundingStepKobo: number; estimateLowBps: number; estimateHighBps: number; state: 'live' | 'scheduled' | 'pending' | 'superseded';
 }
 
@@ -21,14 +21,14 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
   const [cat, setCat] = useState(category);
   const [when, setWhen] = useState(localInput(new Date(Date.now() + 24 * 3600_000)));
   const [f, setF] = useState({
-    base: naira2(base?.baseKobo), perKm: naira2(base?.perKmKobo), perMin: naira2(base?.perMinuteKobo), wait: naira2(base?.waitingPerMinuteKobo),
+    base: naira2(base?.baseKobo), perKm: naira2(base?.perKmKobo), perMin: naira2(base?.perMinuteKobo), wait: naira2(base?.waitingPerMinuteKobo), stopover: naira2(base?.stopoverPerMinuteKobo ?? 0),
     free: String(Math.round((base?.freeWaitingSeconds ?? 0) / 60)), tax: naira2(base?.taxKobo), round: naira2(base?.roundingStepKobo ?? 1000),
     low: String((base?.estimateLowBps ?? 8500) / 100), high: String((base?.estimateHighBps ?? 11000) / 100),
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') });
   const confirm = useConfirm();
   const filled = Object.values(f).every((v) => v !== '') && new Date(when).getTime() > Date.now() + 10 * 60_000;
-  const money: [keyof typeof f, string][] = [['base', 'Base fare (₦)'], ['perKm', 'Distance fee (₦ per km)'], ['perMin', 'Time fee (₦ per minute)'], ['wait', 'Waiting fee (₦ per minute)'], ['tax', 'Daily tax fee (₦)'], ['round', 'Round the total to the nearest (₦)']];
+  const money: [keyof typeof f, string][] = [['base', 'Base fare (₦)'], ['perKm', 'Distance fee (₦ per km)'], ['perMin', 'Time fee (₦ per minute)'], ['wait', 'Waiting fee (₦ per minute)'], ['stopover', 'Stopover waiting (₦ per minute, 0 = no stopovers)'], ['tax', 'Daily tax fee (₦)'], ['round', 'Round the total to the nearest (₦)']];
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Propose new fees</h3>
@@ -44,7 +44,7 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!filled} onClick={() => confirm.ask({ title: `Propose new ${label(cat)} fees?`, text: `Starting ${new Date(when).toLocaleString('en-GB')}. A different admin must approve before it counts.`, confirm: 'Yes, propose' }, () => go(() => post('/admin/console/pricing', {
-          category: cat, effectiveFrom: new Date(when).toISOString(), baseKobo: toKobo(f.base), perKmKobo: toKobo(f.perKm), perMinuteKobo: toKobo(f.perMin), waitingPerMinuteKobo: toKobo(f.wait),
+          category: cat, effectiveFrom: new Date(when).toISOString(), baseKobo: toKobo(f.base), perKmKobo: toKobo(f.perKm), perMinuteKobo: toKobo(f.perMin), waitingPerMinuteKobo: toKobo(f.wait), stopoverPerMinuteKobo: toKobo(f.stopover),
           freeWaitingSeconds: Math.round(Number(f.free) * 60), taxKobo: toKobo(f.tax), roundingStepKobo: toKobo(f.round), estimateLowBps: Math.round(Number(f.low) * 100), estimateHighBps: Math.round(Number(f.high) * 100),
         }), () => { onDone(); onClose(); }))}>Propose</button>
       </div>
@@ -91,7 +91,7 @@ export default function Pricing() {
           <table><thead><tr><th>Trip fare</th><th className="num">Amount</th><th>Type</th><th>Effective from</th><th>Status</th></tr></thead><tbody>
             {([
               ['Base fare', naira(live.baseKobo), 'Flat'], ['Distance fee', `${naira(live.perKmKobo)} / km`, 'Flat'], ['Time fee', `${naira(live.perMinuteKobo)} / min`, 'Flat'],
-              ['Waiting fee', `${naira(live.waitingPerMinuteKobo)} / min`, 'Flat'], ['Allowed waiting', `${Math.round(live.freeWaitingSeconds / 60)} minutes`, 'Minutes'],
+              ['Waiting fee', `${naira(live.waitingPerMinuteKobo)} / min`, 'Flat'], ['Stopover waiting', live.stopoverPerMinuteKobo ? `${naira(live.stopoverPerMinuteKobo)} / min` : 'Not set', 'After the first 90 seconds of each stop'], ['Allowed waiting', `${Math.round(live.freeWaitingSeconds / 60)} minutes`, 'Minutes'],
               ['Daily tax fee', naira(live.taxKobo), 'Flat'], ['Rounding step', naira(live.roundingStepKobo), 'Nearest'],
               ['Estimate range', `${live.estimateLowBps / 100}% to ${live.estimateHighBps / 100}%`, 'Percent'],
             ] as const).map(([name, amount, type]) => (

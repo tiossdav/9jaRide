@@ -220,6 +220,17 @@ private fun DriverCard(vm: RiderViewModel, r: RideView, title: String, subtitle:
                     Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.GreenTint).padding(horizontal = 11.dp, vertical = 5.dp)) { Txt("In transit", 12f, 700, C.GreenAccent) }
                 }
                 (vm.runningFareKobo ?: r.runningFareKobo)?.let { Txt("${naira(it)} so far", 15f, 700, C.GreenAccent, Modifier.padding(top = 4.dp)) }
+                vm.stopover?.let { s ->
+                    Gap(8.dp)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.OrangeTint).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Txt("STOPOVER", 10.5f, 700, C.Orange, letterSpacing = 0.8f)
+                        if (s.riderSaidNo) Txt("You told us this is not a stopover. Waiting is no longer charged, and your driver has been told.", 12.5f, 500, C.Muted)
+                        else {
+                            Txt("Your driver says you are stopping to get something. The first 90 seconds are free, then waiting is ${naira(s.ratePerMinuteKobo)} a minute.", 12.5f, 500, C.Muted)
+                            Btn("No, this is not a stopover", vm::stopoverNo, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 42.dp, size = 14f)
+                        }
+                    }
+                }
                 val left = vm.toDropM
                 val done = vm.tripTravelledM
                 if (left != null && done + left > 0) {

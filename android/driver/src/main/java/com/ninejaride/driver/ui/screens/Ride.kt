@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -297,6 +298,7 @@ fun InTripScreen(vm: DriverViewModel) {
                 Divider()
             }
             RiderRow(vm, o.rider.name, "${o.payment} · ${naira(o.fare)} estimate")
+            if (vm.stopover != null || vm.stopoverAvailable) StopoverRow(vm)
             vm.nextTrip?.let { n ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.GreenTint).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Txt("NEXT TRIP  -  STARTS AFTER THIS ONE", 10.5f, 700, C.GreenAccent, letterSpacing = 0.8f)
@@ -574,4 +576,38 @@ fun RideFlow(vm: DriverViewModel) {
         Phase.None -> {}
     }
     HomeDialogs(vm)
+}
+
+/** The Stopover button, and while one is running: how long it has been, that the first 90 seconds are free, and what the rider said. */
+@Composable
+private fun StopoverRow(vm: DriverViewModel) {
+    val s = vm.stopover
+    if (s == null) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Bg).tap({ vm.confirm("Start a stopover?", "Use this when the rider stops to get something. The first 90 seconds are free, then your waiting is paid by the minute. The rider is told.", "Yes, start", false, vm::startStopover) }, "Stopover").padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon24(Ic.Pin, C.Muted, 18.dp)
+            Column(Modifier.weight(1f)) { Txt("Stopover", 13.5f, 700); Txt("The rider is stopping to get something", 11.5f, 500, C.Muted) }
+            Icon24(Ic.Chevron, C.Faint, 18.dp)
+        }
+        return
+    }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(s.startedAtMs) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val secs = ((now - s.startedAtMs) / 1000).toInt().coerceAtLeast(0)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.OrangeTint).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt("STOPOVER", 10.5f, 700, C.Orange, Modifier.weight(1f), letterSpacing = 0.8f)
+            Txt("%d:%02d".format(secs / 60, secs % 60), 15f, 800)
+        }
+        Txt(
+            when {
+                s.riderSaidNo -> "The rider says this is not a stopover. Waiting is no longer charged."
+                secs < 90 -> "The first 90 seconds are free. Waiting is charged after that."
+                else -> "Waiting is being charged."
+            }, 12.5f, 500, C.Muted,
+        )
+        Btn("Resume trip", vm::resumeTrip, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 44.dp, size = 14f)
+    }
 }

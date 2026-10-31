@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { BonusService } from '../bonus/bonus.module';
 import { TripSafetyService } from './trip-safety.service';
+import { StopoverService } from './stopover.service';
 import { MapsService } from '../maps/maps.service';
 import { billableTime } from './trip-timing';
 import Redis from 'ioredis';
@@ -65,6 +66,7 @@ export class RidesService {
     @Optional() private readonly bonus?: BonusService,
     @Optional() private readonly safety?: TripSafetyService,
     @Optional() private readonly maps?: MapsService,
+    @Optional() private readonly stopover?: StopoverService,
   ) {}
 
   async checkPromo(riderId: string, code: string, category: Category, trip: { distanceM: number; durationS: number }) {
@@ -201,8 +203,9 @@ export class RidesService {
     // The driver's phone has stopped reporting during the trip: say so, and ask the rider's phone to report its own position (every 45 s) until the driver's returns
     const quiet = ride.status === 'IN_TRANSIT' && (!state.at || Date.now() - Number(state.at) > 60_000);
     const safetyCheck = (await this.safety?.openCheck(rideId)) ?? null;
-    if (!state.lat || !state.lng) return quiet || safetyCheck ? { ...(quiet ? { silent: true, shareYourLocation: true } : {}), ...progress, safetyCheck, runningFareKobo: await this.runningFare(rideId, ride.status, progress.tripTravelledM) } : null;
-    return { lat: Number(state.lat), lng: Number(state.lng), at: Number(state.at), ...progress, ...(quiet ? { shareYourLocation: true } : {}), safetyCheck, runningFareKobo: await this.runningFare(rideId, ride.status, progress.tripTravelledM) };
+    const stopover = (await this.stopover?.open(rideId)) ?? null;
+    if (!state.lat || !state.lng) return quiet || safetyCheck || stopover ? { ...(quiet ? { silent: true, shareYourLocation: true } : {}), ...progress, safetyCheck, stopover, runningFareKobo: await this.runningFare(rideId, ride.status, progress.tripTravelledM) } : null;
+    return { lat: Number(state.lat), lng: Number(state.lng), at: Number(state.at), ...progress, ...(quiet ? { shareYourLocation: true } : {}), safetyCheck, stopover, runningFareKobo: await this.runningFare(rideId, ride.status, progress.tripTravelledM) };
   }
 
   /** The rider's rides, newest first. `scope=active` is the ones still in progress; `history` is everything else. */
@@ -308,7 +311,8 @@ export class RidesService {
     if (!rows[0]) throw new NotFoundException('ride not found');
     const held = await this.holdAgainstEvidence(rideId, driverId, claimed, extra);
     const anyReadings = !!(await this.pool.query(`SELECT 1 FROM ride_tracking WHERE ride_id = $1 AND trip_anchor IS NOT NULL`, [rideId])).rowCount;
-    const limited = { ...held, measured: await this.guardFare(rideId, held.measured, anyReadings) };
+    // the stopover waiting is added after the guard: it is not part of what the rider was quoted, and a held fare must not take the driver's waiting money with it
+    const limited = { ...held, measured: { ...(await this.guardFare(rideId, held.measured, anyReadings)), stopoverS: held.stopoverS } };
     const fare = await this.settlement.settleCompletedTrip(rideId, limited.measured);
     await this.tracking.finish(rideId).catch((e) => this.log.error(`could not close tracking for ${rideId}: ${e}`));
     const earnings = await this.driverEarnings(rideId, fare.totalKobo, fare.taxKobo);
@@ -368,7 +372,8 @@ export class RidesService {
     try {
       const { rows } = await this.pool.query(`SELECT extract(epoch FROM now() - created_at)::float8 AS s FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1`, [rideId]);
       if (!rows[0]) return null;
-      return await this.fares.running(this.pool, rideId, { distanceM, durationS: Math.max(0, Math.round(rows[0].s)) });
+      const stop = this.stopover ? await this.stopover.windows(rideId, Date.now()) : { pauseS: 0, billableS: 0 };
+      return await this.fares.running(this.pool, rideId, { distanceM, durationS: Math.max(0, Math.round(rows[0].s) - stop.pauseS), stopoverS: stop.billableS });
     } catch (e) {
       this.log.error(`running fare of ${rideId} could not be worked out: ${e}`);
       return null;
@@ -376,15 +381,18 @@ export class RidesService {
   }
 
   /** The numbers the trip is priced on: the driver's claim, lowered where the server's own records say it cannot be true. Never stops a trip from completing. */
-  private async holdAgainstEvidence(rideId: string, driverId: string, claimed: Measured, extra: { endedAtMs?: number; attempts?: number[] } = {}): Promise<LimitedTrip> {
+  private async holdAgainstEvidence(rideId: string, driverId: string, claimed: Measured, extra: { endedAtMs?: number; attempts?: number[] } = {}): Promise<LimitedTrip & { stopoverS: number }> {
     const cfg = tripLimitConfig();
-    if (!cfg.enabled) return limitTrip(claimed, { elapsedS: null, trail: null }, cfg);
+    if (!cfg.enabled) return { ...limitTrip(claimed, { elapsedS: null, trail: null }, cfg), stopoverS: 0 };
     try {
       const evidence = await this.tripEvidence(rideId, driverId, cfg.trailMinPoints);
       // The trip's time is worked out by the server from its own records (see trip-timing.ts), not the phone's count of it: from the start to the moment the
       // drive ended, less long stops. Without a recorded start the phone's count stands.
       const timing = await this.tripTiming(rideId, extra);
-      const durationS = timing ? timing.billableS : claimed.durationS;
+      // A stop where the rider got something is not trip time: its waiting is charged on its own line, after the first 90 seconds
+      const stop = timing && this.stopover ? await this.stopover.windows(rideId, timing.endMs) : { pauseS: 0, billableS: 0 };
+      if (timing) await this.stopover?.closeOpen(rideId, timing.endMs);
+      const durationS = timing ? Math.max(0, timing.billableS - stop.pauseS) : claimed.durationS;
       // Holes in the record (a phone off, no GPS) are bridged by road, and then the phone's own count is not the one priced: it has the same holes
       const arrivedMs = timing ? (await this.pool.query(`SELECT destination_arrived_at FROM ride_tracking WHERE ride_id = $1`, [rideId])).rows[0]?.destination_arrived_at : null;
       const bridge = timing ? await this.bridgeGaps(rideId, timing.endMs, arrivedMs ? new Date(arrivedMs).getTime() : null) : null;
@@ -396,11 +404,11 @@ export class RidesService {
       }
       const limited = limitTrip(counted, timing ? { ...evidence, elapsedS: (timing.endMs - timing.startMs) / 1000, trail: bridge ? null : evidence.trail } : evidence, cfg);
       if (limited.reasons.length) this.log.warn(`ride ${rideId}: the driver's numbers were lowered: ${limited.reasons.join('; ')}`);
-      return limited;
+      return { ...limited, stopoverS: stop.billableS };
     } catch (e) {
       // evidence that cannot be read must not strand a trip: the claim stands, and the after-the-fact check below still flags it for staff
       this.log.error(`could not check the trip numbers of ${rideId}: ${e}`);
-      return limitTrip(claimed, { elapsedS: null, trail: null }, { ...cfg, enabled: false });
+      return { ...limitTrip(claimed, { elapsedS: null, trail: null }, { ...cfg, enabled: false }), stopoverS: 0 };
     }
   }
 
@@ -606,6 +614,7 @@ export class RidesService {
       unreadMessages: await this.chat.unread(driverId, r.id),
       nextTrip: await this.nextTripOf(driverId),
       safetyCheck: (await this.safety?.openCheck(r.id)) ?? null,
+      stopover: (await this.stopover?.view(r.id)) ?? { available: false, open: null },
     };
   }
 

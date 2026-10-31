@@ -13,6 +13,7 @@ import { DestinationModeService } from './destination-mode.service';
 import { LocationService, MAX_BATCH } from './location.service';
 import { RidesService } from './rides.service';
 import { TripSafetyService } from './trip-safety.service';
+import { StopoverService } from './stopover.service';
 import { ScheduledRidesService } from './scheduled-rides.service';
 
 type Cat = string;
@@ -163,6 +164,7 @@ export class RidesController {
     private readonly destination: DestinationService,
     private readonly destinationMode: DestinationModeService,
     private readonly safety: TripSafetyService,
+    private readonly stopover: StopoverService,
   ) {}
 
   // ------------------------------------------------------------------ rider
@@ -268,6 +270,17 @@ export class RidesController {
     const changed = await this.rides.waitForStatusChange(id, q.waitFor, q.wait ?? 20, q.dest);
     return changed ? this.rides.get(me, id) : first;
   }
+
+  /** Stopover: the rider is stopping along the trip to get something. The first 90 seconds are free; then the waiting is paid by the minute. */
+  @Roles('driver') @Post('driver/rides/:id/stopover/start') @HttpCode(204)
+  async startStopover(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { await this.stopover.start(me.id, id); }
+
+  @Roles('driver') @Post('driver/rides/:id/stopover/end') @HttpCode(204)
+  async endStopover(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { await this.stopover.end(me.id, id); }
+
+  /** The rider's "No": this is not a stopover. The charge stops from that moment and the driver is told. */
+  @Roles('rider') @Post('rides/:id/stopover/no') @HttpCode(204)
+  async stopoverNo(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { await this.stopover.dispute(me.id, id); }
 
   /** "Are you okay?": either person on the trip answers when the car has not moved for 5 minutes. Fine closes it; not okay goes straight to staff. */
   @Roles('rider', 'driver') @Post('rides/:id/safety-check') @HttpCode(204)

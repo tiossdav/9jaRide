@@ -216,6 +216,8 @@ public final class RiderViewModel {
     public var runningFareKobo: Kobo?
     /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
     public var safetyCheckOpen = false
+    /// The stopover running now, if the driver started one.
+    public var stopover: StopoverView?
     /// When the driver's phone last reported, and the clock the screen compares it with. A reading older than 30 s is shown as not live.
     public var carAtMs: Int64 = 0
     public var nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)

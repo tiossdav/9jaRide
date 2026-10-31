@@ -42,6 +42,8 @@ class ProposalDto {
   @IsInt() @Min(0) @Max(10_000_000) perKmKobo!: number;
   @IsInt() @Min(0) @Max(10_000_000) perMinuteKobo!: number;
   @IsInt() @Min(0) @Max(10_000_000) waitingPerMinuteKobo!: number;
+  /** Price per minute of waiting at a stopover. Left out: 0, nothing is charged for stopovers. */
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000) stopoverPerMinuteKobo?: number;
   @IsInt() @Min(0) @Max(7200) freeWaitingSeconds!: number;
   @IsInt() @Min(0) @Max(10_000_000) taxKobo!: number;
   @IsInt() @Min(1) @Max(100_000) roundingStepKobo!: number;
