@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import Redis from 'ioredis';
+import { PG_POOL, REDIS } from '../common/infra.module';
+import { keys } from '../dispatch/dispatch.types';
 import { FareService } from '../fare/fare.service';
 import { InsufficientFundsError, LedgerService } from '../ledger/ledger.service';
 import { MapsService, insideNigeria } from '../maps/maps.service';
@@ -40,6 +42,7 @@ export class DestinationService {
     private readonly ledger: LedgerService,
     private readonly maps: MapsService,
     @Optional() private readonly push?: PushService,
+    @Optional() @Inject(REDIS) private readonly redis?: Redis,
   ) {}
 
   private view(r: any): DestinationChangeView {
@@ -129,6 +132,8 @@ export class DestinationService {
     });
 
     if (!outcome.changed) return { changed: false, change: (await this.list(rideId))[0] ?? null };
+    // the trip now ends somewhere else: a driver 1 km from the new place is the one who may take a next ride
+    if (ride0.status === 'IN_TRANSIT') await this.redis?.set(keys.driverRideEnd(outcome.driverId), `${input.lat},${input.lng}`, 'EX', 4 * 3600).catch(() => undefined);
     void this.push?.toUser(outcome.driverId, {
       type: 'destination', title: 'Destination changed',
       body: `Your rider changed the drop-off${outcome.address ? ` to ${outcome.address}` : ''}. Open 9jaRide for the new route.`, data: { rideId, address: outcome.address ?? '' },

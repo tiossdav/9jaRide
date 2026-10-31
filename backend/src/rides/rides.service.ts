@@ -287,6 +287,7 @@ export class RidesService {
         [rideId, from, to, driverId],
       );
     });
+    if (to === 'IN_TRANSIT') await this.rememberTripEnd(driverId, rideId);
   }
 
   /**
@@ -302,7 +303,7 @@ export class RidesService {
     await this.tracking.finish(rideId).catch((e) => this.log.error(`could not close tracking for ${rideId}: ${e}`));
     const earnings = await this.driverEarnings(rideId, fare.totalKobo, fare.taxKobo);
     // Free the driver for matching again; their next ping puts them back on the map.
-    await this.redis.del(keys.driverState(driverId), keys.driverRide(driverId));
+    await this.releaseDriver(driverId, rideId);
     // The money is settled; a failure here must never undo or hide that, so it is logged, not thrown.
     await this.checkTripDistance(rideId, driverId, claimed.distanceM, limited.materiallyLowered).catch((e) => this.log.error(`distance check failed for ${rideId}: ${e}`));
     // Maintenance distance and first-trip referral rewards: after the money is settled, and never able to hold the trip up
@@ -311,6 +312,44 @@ export class RidesService {
     // so the app can show a wallet trip as Paid on the server's word, never on the rider's choice of Wallet.
     const paid = (await this.pool.query(`SELECT payment_method, payment_status FROM rides WHERE id = $1`, [rideId])).rows[0];
     return { ...fare, ...earnings, paymentMethod: paid.payment_method as string, paymentStatus: paid.payment_status as string };
+  }
+
+  /** The ride waiting behind the driver's current one, for the driver's screen: where to pick up and take the rider. Null when there is none. */
+  private async nextTripOf(driverId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT r.id, r.short_code, r.pickup_address, r.dropoff_address, u.full_name AS rider_name,
+              ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng
+         FROM rides r JOIN users u ON u.id = r.rider_id
+        WHERE r.driver_id = $1 AND r.follows_ride_id IS NOT NULL AND r.status = 'DRIVER_ASSIGNED' LIMIT 1`, [driverId]);
+    const n = rows[0];
+    return n ? { rideId: n.id as string, code: n.short_code as string, pickup: { lat: n.plat as number, lng: n.plng as number, address: n.pickup_address as string }, dropoffAddress: n.dropoff_address as string, riderName: String(n.rider_name).split(' ')[0] } : null;
+  }
+
+  /** Where the trip in transit ends, so each GPS ping can tell when the driver is 1 km from it (see DispatchService.recordPing). */
+  async rememberTripEnd(driverId: string, rideId: string): Promise<void> {
+    try {
+      const { rows } = await this.pool.query(`SELECT ST_Y(dropoff::geometry) AS lat, ST_X(dropoff::geometry) AS lng FROM rides WHERE id = $1`, [rideId]);
+      if (rows[0]) await this.redis.set(keys.driverRideEnd(driverId), `${rows[0].lat},${rows[0].lng}`, 'EX', 4 * 3600);
+    } catch (e) {
+      this.log.error(`could not note where trip ${rideId} ends: ${e}`);
+    }
+  }
+
+  /**
+   * A ride the driver was on has ended (finished or cancelled). If a next trip was waiting behind it, that one becomes their current ride; otherwise they are free
+   * for matching again (their next ping puts them back on the map). If the ride that ended was the waiting one, only the waiting place is cleared.
+   */
+  private async releaseDriver(driverId: string, endedRideId: string): Promise<void> {
+    const next = await this.redis.get(keys.driverNextRide(driverId));
+    if (next && next === endedRideId) { await this.redis.del(keys.driverNextRide(driverId)); return; }
+    if (next) {
+      const { rows } = await this.pool.query(`UPDATE rides SET follows_ride_id = NULL, updated_at = now() WHERE id = $1 AND driver_id = $2 AND status = 'DRIVER_ASSIGNED' RETURNING id`, [next, driverId]);
+      if (rows[0]) {
+        await this.redis.multi().set(keys.driverRide(driverId), next, 'EX', 4 * 3600).del(keys.driverNextRide(driverId), keys.driverRideEnd(driverId)).hset(keys.driverState(driverId), 'status', 'on_trip').exec();
+        return;
+      }
+    }
+    await this.redis.del(keys.driverState(driverId), keys.driverRide(driverId), keys.driverNextRide(driverId), keys.driverRideEnd(driverId));
   }
 
   /** What a trip in progress costs so far, or null when it is not in progress (or was never priced). The final price is worked out the same way, so it never falls below this. */
@@ -445,7 +484,7 @@ export class RidesService {
               ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
               q.expected_kobo, a.label AS category_label
          FROM rides r JOIN users u ON u.id = r.rider_id LEFT JOIN fare_quotes q ON q.id = r.fare_quote_id LEFT JOIN asset_types a ON a.code = r.category
-        WHERE r.driver_id = $1 AND r.status IN ('DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT') ORDER BY r.updated_at DESC LIMIT 1`, [driverId],
+        WHERE r.driver_id = $1 AND r.follows_ride_id IS NULL AND r.status IN ('DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT') ORDER BY r.updated_at DESC LIMIT 1`, [driverId],
     );
     const r = rows[0];
     if (!r) return null;
@@ -457,6 +496,7 @@ export class RidesService {
       destinationChange: (await this.destination.list(r.id))[0] ?? null,
       tracking: await this.tracking.progress(r.id),
       unreadMessages: await this.chat.unread(driverId, r.id),
+      nextTrip: await this.nextTripOf(driverId),
     };
   }
 
@@ -476,7 +516,7 @@ export class RidesService {
       await this.ledger.releaseHold(client, rideId);
       return true;
     });
-    if (outcome) await this.redis.del(keys.driverState(driverId), keys.driverRide(driverId));
+    if (outcome) await this.releaseDriver(driverId, rideId);
     return { cancelled: outcome };
   }
 
@@ -580,7 +620,7 @@ export class RidesService {
 
     // Redis is cleaned up after the commit: a leftover key only costs a driver a few seconds of not seeing offers.
     await this.redis.del(keys.rideOffer(rideId), ...outcome.offeredTo.map((d) => keys.driverOffer(d)));
-    if (outcome.driverId) await this.redis.del(keys.driverState(outcome.driverId), keys.driverRide(outcome.driverId));
+    if (outcome.driverId) await this.releaseDriver(outcome.driverId, rideId);
     return { cancelled: true };
   }
 }

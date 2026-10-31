@@ -13,6 +13,8 @@ export const keys = {
   // The ride a driver is on. Unlike driverState it does not expire after 20 s, so a driver who loses signal on a
   // trip is not put back into matching when their pings resume. A long expiry is only a safety net.
   driverRide: (driverId: string) => `driver:${driverId}:ride`,
+  driverNextRide: (driverId: string) => `driver:${driverId}:next-ride`, // the one trip accepted to start after the current one
+  driverRideEnd: (driverId: string) => `driver:${driverId}:ride-end`, // "lat,lng" where the current trip in transit ends
   rideOffer: (rideId: string) => `ride:${rideId}:offer`, // driver the ride is currently offered to
   rideAcceptLock: (rideId: string) => `lock:ride:${rideId}:accept`,
   rideAdvanceLock: (rideId: string) => `lock:ride:${rideId}:advance`,
@@ -70,3 +72,6 @@ export interface OfferNotifier {
   noDriverFound(riderId: string, rideId: string): Promise<void>;
 }
 export const OFFER_NOTIFIER = Symbol('OFFER_NOTIFIER');
+
+/** A driver this close to where their trip ends (km) may be offered, and may accept, one more ride to start after it. */
+export const NEXT_TRIP_RADIUS_KM = 1;

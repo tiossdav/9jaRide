@@ -190,7 +190,7 @@ class LocationService : Service() {
      */
     private suspend fun watchOffers() {
         while (true) {
-            if (tripMode) { delay(10_000); continue } // on a trip there are no new offers to wait for
+            // On a trip the server has nothing to offer until the driver is within 1 km of where it ends: then it may offer one more ride, so the asking goes on
             try {
                 val started = System.currentTimeMillis()
                 val offer = com.ninejaride.driver.data.parseOffer(api.call("GET", "/driver/offer?wait=20", auth = true, patient = true))

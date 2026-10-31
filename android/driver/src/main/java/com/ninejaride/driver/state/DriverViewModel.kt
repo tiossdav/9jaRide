@@ -1147,7 +1147,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 if (a.accepted) {
                     // the ride is this driver's now: load it from the server so the pickup screen has everything
                     val r = runCatching { api.activeRide() }.getOrNull()
-                    if (r != null) { rideJob?.cancel(); restoreRide(r) } else if (realRideId == a.rideId) beginPickupLeg()
+                    if (phase == Phase.InTrip) { nextOffer = null; nextTrip = r?.nextTrip } // accepted to start after the current trip: stay on it
+                    else if (r != null) { rideJob?.cancel(); restoreRide(r) } else if (realRideId == a.rideId) beginPickupLeg()
                 } else if (realRideId == a.rideId || phase == Phase.Offer) { rideJob?.cancel(); clearRide(); realRideId = null; phase = Phase.None }
             }
         }
@@ -1156,6 +1157,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             com.ninejaride.driver.alert.OfferFeed.offer.collect { o ->
                 if (o == null) { lastOfferShown = null; return@collect }
                 if (!demo && online && phase == Phase.None && o.rideId != lastOfferShown && o.secondsLeft > 2) { lastOfferShown = o.rideId; showRealOffer(o) }
+                // near the end of a trip the server may offer one more ride, to start after this one
+                else if (!demo && online && phase == Phase.InTrip && nextTrip == null && nextOffer == null && o.rideId != realRideId && o.rideId != lastOfferShown && o.secondsLeft > 2) { lastOfferShown = o.rideId; showNextOffer(o) }
             }
         }
         // While online the service already follows the phone, so the Home map borrows its position instead of running a second listener.
@@ -1379,7 +1382,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r)
                 }
             }
-            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r) }
+            Phase.InTrip -> api.activeRide()?.let { r -> destination.observe(r.destinationVersion, listOfNotNull(r.destinationChange)); applyDestination(r); nextTrip = r.nextTrip }
             else -> {}
         }
     }
@@ -1409,6 +1412,44 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun kmToMinutes(km: Double?) = if (km == null) 0 else Math.max(1, Math.round(km / 25.0 * 60).toInt())
+
+    /** A ride offered while the current trip is nearly over. It is answered on the trip screen, and does not touch the current trip. */
+    var nextOffer by mutableStateOf<com.ninejaride.driver.data.ServerOffer?>(null)
+    var nextOfferSeconds by mutableIntStateOf(0)
+    /** The ride waiting behind the current trip, once accepted. */
+    var nextTrip by mutableStateOf<com.ninejaride.driver.data.NextTripInfo?>(null)
+    private var nextOfferJob: Job? = null
+
+    private fun showNextOffer(o: com.ninejaride.driver.data.ServerOffer) {
+        nextOffer = o; nextOfferSeconds = o.secondsLeft
+        com.ninejaride.driver.alert.BookingAlert.start(getApplication(), o.rideId, o.riderName, o.pickupAddress ?: "Pickup point", o.secondsLeft)
+        nextOfferJob?.cancel()
+        nextOfferJob = viewModelScope.launch {
+            while (nextOfferSeconds > 0 && nextOffer?.rideId == o.rideId) { delay(1000); nextOfferSeconds-- }
+            if (nextOffer?.rideId == o.rideId) closeNextOffer() // not answered in time: the server moves on to another driver
+        }
+    }
+
+    private fun closeNextOffer() { nextOfferJob?.cancel(); nextOffer = null; com.ninejaride.driver.alert.BookingAlert.stop(getApplication()) }
+
+    fun acceptNextTrip() {
+        val o = nextOffer ?: return
+        closeNextOffer()
+        viewModelScope.launch {
+            try {
+                loading.run("Please wait while the ride is being accepted...") {
+                    if (api.accept(o.rideId)) nextTrip = runCatching { api.activeRide() }.getOrNull()?.nextTrip
+                    else say("Too late", "That ride was taken or timed out.")
+                }
+            } catch (e: ApiException) { say("Could not accept", if (e.status >= 500) "Something went wrong. Please try again." else e.message) }
+        }
+    }
+
+    fun declineNextTrip() {
+        val o = nextOffer ?: return
+        closeNextOffer()
+        viewModelScope.launch { runCatching { api.decline(o.rideId) } }
+    }
 
     private fun showRealOffer(o: com.ninejaride.driver.data.ServerOffer) {
         realRideId = o.rideId
@@ -1701,6 +1742,9 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         realRideId = null
         phase = Phase.None
         tab = Tab.Home
+        closeNextOffer()
+        // A ride was waiting behind this trip: the server made it the current one when this ended, so go straight to it
+        if (nextTrip != null && !demo) { nextTrip = null; viewModelScope.launch { runCatching { api.activeRide() }.getOrNull()?.let { restoreRide(it) } } } else nextTrip = null
         if (online && demo) scheduleOffer(25)
     }
 

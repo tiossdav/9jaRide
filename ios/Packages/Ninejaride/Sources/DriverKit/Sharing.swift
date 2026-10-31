@@ -188,7 +188,7 @@ public final class OnlineSharing {
     /// about three requests a minute instead of twenty, and still hears of a booking at once.
     private func watchOffers() async {
         while !Task.isCancelled {
-            if tripMode { await pause(10); continue } // on a trip there are no new offers to wait for
+            // On a trip the server has nothing to offer until the driver is within 1 km of where it ends: then it may offer one more ride, so the asking goes on
             do {
                 let started = now()
                 let offer = parseOffer(try await client.call("GET", "/driver/offer?wait=20", auth: true, patient: true))

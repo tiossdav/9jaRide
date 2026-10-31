@@ -66,6 +66,8 @@ extension DriverViewModel {
     func offerArrived(_ o: ServerOffer?) {
         guard let o else { lastOfferShown = nil; return }
         if online && phase == .none && o.rideId != lastOfferShown && o.secondsLeft > 2 { lastOfferShown = o.rideId; showRealOffer(o) }
+        // near the end of a trip the server may offer one more ride, to start after this one
+        else if online && phase == .inTrip && nextTrip == nil && nextOffer == nil && o.rideId != realRideId && o.rideId != lastOfferShown && o.secondsLeft > 2 { lastOfferShown = o.rideId; showNextOffer(o) }
     }
 
     // MARK: the ride loop
@@ -98,7 +100,7 @@ extension DriverViewModel {
                 say("Ride cancelled", "The rider cancelled this ride.")
             }
         case .inTrip:
-            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r) }
+            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip }
         default: break
         }
     }
@@ -110,6 +112,43 @@ extension DriverViewModel {
     }
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
+
+    func showNextOffer(_ o: ServerOffer) {
+        nextOffer = o; nextOfferSeconds = o.secondsLeft
+        platform.startBookingAlert(rideId: o.rideId, riderName: o.riderName, pickup: o.pickupAddress ?? "Pickup point", seconds: o.secondsLeft)
+        nextOfferJob?.cancel()
+        nextOfferJob = Task { [weak self] in
+            while let me = self, me.nextOfferSeconds > 0, me.nextOffer?.rideId == o.rideId {
+                await me.pause(1)
+                if Task.isCancelled { return }
+                me.nextOfferSeconds -= 1
+            }
+            if let me = self, me.nextOffer?.rideId == o.rideId { me.closeNextOffer() } // not answered in time: the server moves on to another driver
+        }
+    }
+
+    func closeNextOffer() { nextOfferJob?.cancel(); nextOffer = nil; platform.stopBookingAlert() }
+
+    public func acceptNextTrip() {
+        guard let o = nextOffer else { return }
+        closeNextOffer()
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await self.loading.run("Please wait while the ride is being accepted...") {
+                    if try await self.api.accept(o.rideId) { self.nextTrip = try? await self.api.activeRide()?.nextTrip }
+                    else { self.say("Too late", "That ride was taken or timed out.") }
+                }
+            } catch let e as ApiException { self.say("Could not accept", e.status >= 500 ? "Something went wrong. Please try again." : e.message) }
+            catch { self.say("Could not accept", "Something went wrong. Please try again.") }
+        }
+    }
+
+    public func declineNextTrip() {
+        guard let o = nextOffer else { return }
+        closeNextOffer()
+        server("Could not decline") { [api] in try await api.decline(o.rideId) }
+    }
 
     func showRealOffer(_ o: ServerOffer) {
         realRideId = o.rideId
@@ -395,6 +434,12 @@ extension DriverViewModel {
         realRideId = nil
         go(.none)
         tab = .home
+        closeNextOffer()
+        // A ride was waiting behind this trip: the server made it the current one when this ended, so go straight to it
+        if nextTrip != nil {
+            nextTrip = nil
+            Task { [weak self] in if let r = (try? await self?.api.activeRide()) ?? nil { self?.restoreRide(r) } }
+        }
     }
 
     // MARK: SOS

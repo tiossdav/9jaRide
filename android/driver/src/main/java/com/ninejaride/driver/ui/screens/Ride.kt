@@ -297,6 +297,12 @@ fun InTripScreen(vm: DriverViewModel) {
                 Divider()
             }
             RiderRow(vm, o.rider.name, "${o.payment} · ${naira(o.fare)} estimate")
+            vm.nextTrip?.let { n ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.GreenTint).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt("NEXT TRIP  -  STARTS AFTER THIS ONE", 10.5f, 700, C.GreenAccent, letterSpacing = 0.8f)
+                    Txt("${n.riderName}  -  pickup at ${n.pickupAddress?.substringBefore(',') ?: "the pickup point"}", 13.5f, 700, maxLines = 1)
+                }
+            }
             if (!vm.atDestination) {
                 // the four reasons are only needed when the car has stopped, so they sit behind one row
                 Row(
@@ -312,6 +318,26 @@ fun InTripScreen(vm: DriverViewModel) {
         }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
         if (stopSheet) StopReasonSheet(vm) { stopSheet = false }
+        vm.nextOffer?.let { n ->
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).navigationBarsPadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt("NEW TRIP REQUEST", 11f, 700, C.GreenAccent, Modifier.weight(1f), letterSpacing = 1f)
+                    Txt("${vm.nextOfferSeconds}s", 13f, 700, C.Muted)
+                }
+                Txt("${n.riderName}  -  ${naira(n.expectedKobo ?: 0L)} estimate", 17f, 800)
+                Txt("Pickup: ${n.pickupAddress?.substringBefore(',') ?: "Pickup point"}", 13.5f, 600)
+                Txt("To: ${n.dropoffAddress?.substringBefore(',') ?: "Drop-off point"}", 13.5f, 600)
+                Txt("It starts after you finish this trip. This trip's price does not change.", 12.5f, 500, C.Muted)
+                Gap(4.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Btn("Decline", vm::declineNextTrip, Modifier.weight(1f), kind = BtnKind.Outline)
+                    Btn("Accept", vm::acceptNextTrip, Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

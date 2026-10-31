@@ -221,6 +221,12 @@ struct InTripScreen: View {
                     DividerLine()
                 }
                 RiderRow(vm: vm, name: o.rider.name, detail: "\(o.payment) · \(naira(o.fare)) estimate")
+                if let n = vm.nextTrip {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Txt("NEXT TRIP  -  STARTS AFTER THIS ONE", 10.5, 700, color: C.greenAccent, spacing: 0.8)
+                        Txt("\(n.riderName)  -  pickup at \(n.pickupAddress?.components(separatedBy: ",").first ?? "the pickup point")", 13.5, 700, maxLines: 1)
+                    }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(C.greenTint, in: RoundedRectangle(cornerRadius: 14))
+                }
                 if !vm.atDestination {
                     // the four reasons are only needed when the car has stopped, so they sit behind one row
                     Button { stopSheet = true } label: {
@@ -235,6 +241,21 @@ struct InTripScreen: View {
             }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "driver") { vm.destination.dismiss() } } }
             if stopSheet { SheetOverlay(onDismiss: { stopSheet = false }) { stopReasonSheet } }
+            if let n = vm.nextOffer {
+                SheetOverlay(onDismiss: {}) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { Txt("NEW TRIP REQUEST", 11, 700, color: C.greenAccent, spacing: 1); Spacer(); Txt("\(vm.nextOfferSeconds)s", 13, 700, color: C.muted) }
+                        Txt("\(n.riderName)  -  \(naira(n.expectedKobo ?? 0)) estimate", 17, 800)
+                        Txt("Pickup: \(n.pickupAddress?.components(separatedBy: ",").first ?? "Pickup point")", 13.5, 600)
+                        Txt("To: \(n.dropoffAddress?.components(separatedBy: ",").first ?? "Destination")", 13.5, 600)
+                        Txt("It starts after you finish this trip. This trip's price does not change.", 12.5, 500, color: C.muted)
+                        HStack(spacing: 10) {
+                            Btn("Decline", kind: .outline) { vm.declineNextTrip() }
+                            Btn("Accept") { vm.acceptNextTrip() }
+                        }.padding(.top, 4)
+                    }
+                }
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: stopSheet)
     }
