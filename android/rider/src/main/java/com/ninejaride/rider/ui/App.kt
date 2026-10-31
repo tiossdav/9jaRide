@@ -141,6 +141,7 @@ fun App(vm: RiderViewModel = viewModel()) {
         // A ride in progress covers everything else until it ends.
         if (live) Box(Modifier.fillMaxSize().background(C.Bg)) { RideOverlay(vm) }
         if (vm.dialog == Dialog.NoDriver) NoDriverSheet(vm)
+        if (vm.safetyCheckOpen) com.ninejaride.core.ui.components.SafetyCheckSheet(onFine = { vm.answerSafety(true) }, onNeedHelp = { vm.answerSafety(false) })
         vm.toast?.let { com.ninejaride.core.ui.components.TopToast(it.first, it.second) }
         vm.pendingConfirm?.let { com.ninejaride.core.ui.components.ConfirmSheet(it) { vm.pendingConfirm = null } }
         com.ninejaride.core.ui.components.LoadingOverlay(vm.loading.message)

@@ -575,6 +575,22 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     var tripTravelledM by mutableStateOf(0)
     /** From the latest position answer; the ride itself carries the figure from when it was last fetched. */
     var runningFareKobo by mutableStateOf<Long?>(null)
+    private var lastSharedAtMs = 0L
+    /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
+    var safetyCheckOpen by mutableStateOf(false)
+    fun answerSafety(ok: Boolean) {
+        val id = ride?.id ?: return
+        safetyCheckOpen = false
+        viewModelScope.launch { runCatching { api.answerSafetyCheck(id, ok) } }
+        if (!ok) say("We have told the team you need help. If you are in danger, use the SOS button now.")
+    }
+    private suspend fun shareMyLocation(rideId: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastSharedAtMs < 45_000) return
+        val here = location.point ?: return
+        lastSharedAtMs = now
+        runCatching { api.sendMyLocation(rideId, here) }
+    }
     /** When the driver's phone last reported, and the clock the screen compares it with. A reading older than 30 s is shown as not live. */
     var carAtMs by mutableStateOf(0L)
     var nowMs by mutableStateOf(System.currentTimeMillis())
@@ -665,9 +681,12 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val r = ride
                 if (visible && r != null && r.status in watchedStatuses) {
-                    runCatching { api.driverLocation(id) }.getOrNull()?.let { fix ->
-                        pickupTravelledM = fix.pickupTravelledM; tripTravelledM = fix.tripTravelledM; runningFareKobo = fix.runningFareKobo ?: runningFareKobo; carAtMs = fix.atMs
-                        followRoad(r, fix.point)
+                    runCatching { api.driverLocation(id) }.getOrNull()?.let { ans ->
+                        pickupTravelledM = ans.pickupTravelledM; tripTravelledM = ans.tripTravelledM; runningFareKobo = ans.runningFareKobo ?: runningFareKobo
+                        ans.fix?.let { fix -> carAtMs = fix.atMs; followRoad(r, fix.point) }
+                        // The driver's phone has stopped reporting: the rider's phone reports its own position every 45 seconds, until the driver's is back
+                        if (ans.shareYourLocation) shareMyLocation(id)
+                        safetyCheckOpen = ans.safetyCheckOpen
                     }
                     nowMs = System.currentTimeMillis()
                     runCatching { updateEtas(r) }

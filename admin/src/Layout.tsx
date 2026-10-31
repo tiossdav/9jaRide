@@ -10,7 +10,7 @@ import logoOnLight from './assets/logo-on-light.png';
 
 type Role = 'support' | 'finance' | 'admin' | 'business';
 interface Child { label: string; icon: IconName; to?: string; roles?: Role[]; badge?: 'bonus' }
-interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean }
+interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean; badge?: 'reviews' }
 const OPS: Role[] = ['support', 'admin'];
 const MONEY: Role[] = ['finance', 'admin'];
 
@@ -29,6 +29,7 @@ const NAV: { group: string; items: Item[] }[] = [
     items: [
       { label: 'Live operations', icon: 'map', to: '/live', roles: OPS },
       { label: 'Live trip GPS', icon: 'pin', to: '/gps-monitoring', roles: OPS },
+      { label: 'Trip Reviews', icon: 'shield', to: '/trip-reviews', roles: OPS, badge: 'reviews' },
       { label: 'Safety Center', icon: 'shield', to: '/safety', roles: OPS },
       { label: 'Users', icon: 'users', roles: OPS, children: [{ label: 'Drivers', icon: 'steer', to: '/drivers' }, { label: 'Customers', icon: 'users', to: '/customers' }] },
       { label: 'Vehicles', icon: 'car', to: '/vehicles', roles: OPS },
@@ -70,7 +71,7 @@ const NAV: { group: string; items: Item[] }[] = [
 
 /** Breadcrumb trail for each page, like "Dashboard / Setup / Trip Fees". */
 const CRUMBS: [string, string[]][] = [
-  ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']],
+  ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']], ['/trip-reviews', ['Operations', 'Trip Reviews']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
   ['/setup/bonus-rules', ['Setup', 'Bonus Rules']], ['/setup/bonus-awards', ['Setup', 'Bonus Awards']], ['/referrals', ['Referrals']], ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
   ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
@@ -102,6 +103,15 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
   useEffect(() => { get('/me').then(setMe).catch(() => undefined); }, []);
   // awards waiting for approval, shown beside "Bonus Awards" in the menu (only those who can approve ask)
   const [pendingBonus, setPendingBonus] = useState(0);
+  // trips that need staff (a quiet phone, a stopped car, a driver stuck at the destination, a held fare), beside Trip Reviews in the menu
+  const [openReviews, setOpenReviews] = useState(0);
+  useEffect(() => {
+    if (me?.role !== 'support' && me?.role !== 'admin') return;
+    const load = () => get('/admin/trip-reviews/count').then((s) => setOpenReviews(s?.open ?? 0)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 20_000);
+    return () => clearInterval(t);
+  }, [me?.role, loc.pathname]);
   useEffect(() => {
     if (me?.role !== 'finance' && me?.role !== 'admin') return;
     const load = () => get('/admin/bonus/summary').then((s) => setPendingBonus(s?.pendingCount ?? 0)).catch(() => undefined);
@@ -153,7 +163,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
                   );
                 }
                 return i.to
-                  ? <NavLink key={i.label} to={i.to} end={i.to === '/' || i.end} title={collapsed ? i.label : undefined} className={({ isActive }) => 'nav' + (isActive ? ' on' : '')}><Icon name={i.icon} size={19} /><span>{i.label}</span></NavLink>
+                  ? <NavLink key={i.label} to={i.to} end={i.to === '/' || i.end} title={collapsed ? i.label : undefined} className={({ isActive }) => 'nav' + (isActive ? ' on' : '')}><Icon name={i.icon} size={19} /><span>{i.label}</span>{i.badge === 'reviews' && openReviews > 0 && <span className="nav-count" aria-label={`${openReviews} waiting`}>{openReviews}</span>}</NavLink>
                   : <Soon key={i.label} icon={i.icon} label={i.label} collapsed={collapsed} />;
               })}
             </Fragment>

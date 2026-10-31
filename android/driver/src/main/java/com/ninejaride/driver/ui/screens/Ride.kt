@@ -314,10 +314,16 @@ fun InTripScreen(vm: DriverViewModel) {
                     Icon24(Ic.Chevron, C.Faint, 18.dp)
                 }
             }
-            Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
+            if (vm.endPending) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.OrangeTint).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt("Trip ended. Saving it...", 14f, 800)
+                    Txt("There is no network right now. Your end time is kept, and the trip is saved as soon as the network is back. You do not need to do anything.", 12.5f, 500, C.Muted)
+                }
+            } else Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
         }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
         if (stopSheet) StopReasonSheet(vm) { stopSheet = false }
+        if (vm.safetyCheckOpen) com.ninejaride.core.ui.components.SafetyCheckSheet(onFine = { vm.answerSafety(true) }, onNeedHelp = { vm.answerSafety(false) })
         vm.nextOffer?.let { n ->
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).navigationBarsPadding().padding(20.dp),

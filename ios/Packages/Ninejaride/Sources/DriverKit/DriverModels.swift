@@ -232,6 +232,8 @@ public struct ServerRide: Equatable, Sendable {
     public var destinationChange: DestinationChange?
     /// The one ride accepted to start after this one, when there is one.
     public var nextTrip: NextTripInfo?
+    /// True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes).
+    public var safetyCheckOpen = false
 }
 
 /// A ride waiting behind the current trip: who and where, so the driver knows what comes next.

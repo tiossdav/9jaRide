@@ -40,7 +40,9 @@ class ServerRide(val rideId: String, val code: String, val status: String, val c
                  val destinationVersion: String = "",
                  val destinationChange: com.ninejaride.core.data.DestinationChange? = null,
                  /** The one ride accepted to start after this one, when there is one. */
-                 val nextTrip: NextTripInfo? = null)
+                 val nextTrip: NextTripInfo? = null,
+                 /** True while the server is asking "are you okay?" for this trip (the car has not moved for 5 minutes). */
+                 val safetyCheckOpen: Boolean = false)
 
 /** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
 class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
@@ -347,20 +349,29 @@ class Api(context: Context) {
             (o.obj("tracking")?.lng("pickupTravelledM") ?: 0).toInt(), (o.obj("tracking")?.lng("tripTravelledM") ?: 0).toInt(),
             o.obj("rider")?.str("phone"), o.str("destinationVersion") ?: "", com.ninejaride.core.data.parseDestinationChange(o.obj("destinationChange")),
             o.obj("nextTrip")?.let { n -> NextTripInfo(n.str("rideId") ?: return@let null, n.str("code") ?: "", n.obj("pickup")?.str("address"), n.str("dropoffAddress"), n.str("riderName") ?: "Rider") },
+            o.obj("safetyCheck") != null,
         )
     }
 
     /** True when the ride is now this driver's; false when it was taken, timed out or cancelled. */
     suspend fun accept(rideId: String): Boolean = client.call("POST", "/driver/rides/$rideId/accept", "{}", auth = true)["ok"]?.jsonPrimitive?.booleanOrNull == true
     suspend fun decline(rideId: String) { client.call("POST", "/driver/rides/$rideId/decline", "{}", auth = true) }
+    /** Answers "are you okay?" for the trip. Not okay tells the team at once. */
+    suspend fun answerSafetyCheck(rideId: String, ok: Boolean) { client.call("POST", "/rides/$rideId/safety-check", buildJsonObject { put("ok", ok) }.toString(), auth = true) }
     suspend fun arrive(rideId: String) { client.call("POST", "/driver/rides/$rideId/arrive", "{}", auth = true) }
     suspend fun startTrip(rideId: String) { client.call("POST", "/driver/rides/$rideId/start", "{}", auth = true) }
     suspend fun cancelRide(rideId: String, reason: String?) {
         client.call("POST", "/driver/rides/$rideId/cancel", buildJsonObject { reason?.let { put("reason", it) } }.toString(), auth = true)
     }
 
-    suspend fun completeTrip(rideId: String, distanceM: Int, durationS: Int, waitingS: Int): ServerFare {
-        val o = client.call("POST", "/driver/rides/$rideId/complete", buildJsonObject { put("distanceM", distanceM); put("durationS", durationS); put("waitingS", waitingS) }.toString(), auth = true)
+    /** [endedAt] is when End trip was tapped (epoch ms) and [attempts] the times a tap could not be sent: the server bills the trip up to the real end and keeps the attempts as proof. */
+    suspend fun completeTrip(rideId: String, distanceM: Int, durationS: Int, waitingS: Int, endedAt: Long? = null, attempts: List<Long> = emptyList()): ServerFare {
+        val body = buildJsonObject {
+            put("distanceM", distanceM); put("durationS", durationS); put("waitingS", waitingS)
+            endedAt?.let { put("endedAt", it) }
+            if (attempts.isNotEmpty()) put("attempts", kotlinx.serialization.json.JsonArray(attempts.takeLast(20).map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        val o = client.call("POST", "/driver/rides/$rideId/complete", body.toString(), auth = true)
         val lines = o["lines"]?.jsonArray?.map { val l = it.jsonObject; (l.str("label") ?: "") to (l.lng("amountKobo") ?: 0L) } ?: emptyList()
         return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine())
     }

@@ -24,6 +24,7 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live'; rateLimit?: boo
   // Specs finish trips in an instant with made-up distances and times; on a live service the server holds those against its own clock and GPS records
   // (rides/trip-limits.ts). The limits have their own spec.
   process.env.TRIP_METRIC_LIMITS = opts.tripLimits ? 'on' : 'off';
+  process.env.FARE_HOLD_MULTIPLIER = '0'; // the fare guard is switched on by the tests that are about it
   const provider = new FakeProvider();
   const codes = new Map<string, string>();
   /** Every code the server tried to send, with the channel (text or email). */

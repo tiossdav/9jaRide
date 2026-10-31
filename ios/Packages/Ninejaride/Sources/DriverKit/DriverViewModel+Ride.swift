@@ -76,7 +76,7 @@ extension DriverViewModel {
     func startRideLoop() {
         pollJob?.cancel()
         pollJob = Task { [weak self] in
-            if let self, let r = (try? await self.api.activeRide()) ?? nil { self.restoreRide(r) }
+            if let self, let r = (try? await self.api.activeRide()) ?? nil { self.restoreRide(r); self.resumePendingEnd(r.rideId) } else { self?.defaults.removeObject(forKey: "pending_end") }
             while !Task.isCancelled {
                 guard let self else { return }
                 do { try await self.watchRide() } catch let e as ApiException {
@@ -100,7 +100,7 @@ extension DriverViewModel {
                 say("Ride cancelled", "The rider cancelled this ride.")
             }
         case .inTrip:
-            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip }
+            if let r = try await api.activeRide() { destination.observe(version: r.destinationVersion, changes: r.destinationChange.map { [$0] } ?? []); applyDestination(r); nextTrip = r.nextTrip; safetyCheckOpen = r.safetyCheckOpen }
         default: break
         }
     }
@@ -112,6 +112,13 @@ extension DriverViewModel {
     }
 
     func kmToMinutes(_ km: Double?) -> Int { km.map { max(1, Int(($0 / 25.0 * 60).rounded())) } ?? 0 }
+
+    public func answerSafety(ok: Bool) {
+        guard let id = realRideId else { return }
+        safetyCheckOpen = false
+        Task { [api] in try? await api.answerSafetyCheck(id, ok: ok) }
+        if !ok { say("The team has been told", "We have been told you need help. If you are in danger, use the SOS button now.") }
+    }
 
     func showNextOffer(_ o: ServerOffer) {
         nextOffer = o; nextOfferSeconds = o.secondsLeft
@@ -406,12 +413,50 @@ extension DriverViewModel {
     }
 
     public func endTrip() {
-        guard let id = realRideId else { return }
-        server("Could not end the trip", wait: "Please wait while the trip is being completed...") { [weak self] in
+        guard let id = realRideId, !endPending else { return }
+        endTappedAt = Int64(Date().timeIntervalSince1970 * 1000); endAttempts = []
+        let distance = Int((tripKm * 1000).rounded()), secs = tripSeconds, waiting = waitingSeconds
+        Task { [weak self] in
             guard let self else { return }
-            let distance = await MainActor.run { Int((self.tripKm * 1000).rounded()) }, secs = await MainActor.run { self.tripSeconds }, waiting = await MainActor.run { self.waitingSeconds }
-            let fare = try await self.api.completeTrip(id, distanceM: distance, durationS: secs, waitingS: waiting)
+            do { _ = try await self.loading.run("Please wait while the trip is being completed...") { try await self.sendEnd(id, distance, secs, waiting) } }
+            catch let e as ApiException {
+                if e.isNetwork { self.endAttempts.append(Int64(Date().timeIntervalSince1970 * 1000)); self.keepTryingToEnd(id, distance, secs, waiting) }
+                else { self.say("Could not end the trip", e.status >= 500 ? "Something went wrong. Please try again." : e.message) }
+            } catch { self.say("Could not end the trip", "Something went wrong. Please try again.") }
+        }
+    }
+
+    /// The tap is kept (and written down, in case the app is closed) and sent again every few seconds until it gets through.
+    func keepTryingToEnd(_ id: String, _ distance: Int, _ secs: Int, _ waiting: Int) {
+        endPending = true
+        defaults.set("\(id)|\(distance)|\(secs)|\(waiting)|\(endTappedAt)|\(endAttempts.map(String.init).joined(separator: ","))", forKey: "pending_end")
+        endRetryJob?.cancel()
+        endRetryJob = Task { [weak self] in
+            while let me = self, me.endPending, !Task.isCancelled {
+                await me.pause(8)
+                if Task.isCancelled { return }
+                do { try await me.sendEnd(id, distance, secs, waiting) }
+                catch let e as ApiException {
+                    if e.isNetwork { me.endAttempts.append(Int64(Date().timeIntervalSince1970 * 1000)) }
+                    else { me.endPending = false; me.defaults.removeObject(forKey: "pending_end"); me.say("Could not end the trip", e.message) }
+                } catch {}
+            }
+        }
+    }
+
+    /// The app was closed with an End trip still waiting to be sent: carry on sending it for the trip that is still open.
+    func resumePendingEnd(_ rideId: String) {
+        guard let parts = defaults.string(forKey: "pending_end")?.components(separatedBy: "|"), parts.count >= 5, parts[0] == rideId else { defaults.removeObject(forKey: "pending_end"); return }
+        endTappedAt = Int64(parts[4]) ?? Int64(Date().timeIntervalSince1970 * 1000)
+        endAttempts = parts.count > 5 ? parts[5].split(separator: ",").compactMap { Int64($0) } : []
+        keepTryingToEnd(rideId, Int(parts[1]) ?? 0, Int(parts[2]) ?? 0, Int(parts[3]) ?? 0)
+    }
+
+    private func sendEnd(_ id: String, _ distance: Int, _ secs: Int, _ waiting: Int) async throws {
+            await self.sharing.sendSavedReadings() // the whole route first, then the end of the trip
+            let fare = try await self.api.completeTrip(id, distanceM: distance, durationS: secs, waitingS: waiting, endedAt: endTappedAt, attempts: endAttempts)
             await MainActor.run {
+                self.endPending = false; self.endRetryJob?.cancel(); self.defaults.removeObject(forKey: "pending_end")
                 self.rideJob?.cancel()
                 self.recorder.stop() // the trip is over: the audio stops here
                 let rate = fare.totalKobo > 0 ? Int((Double(fare.commissionKobo) * 100.0 / Double(max(1, fare.totalKobo - fare.taxKobo))).rounded()) : 0
@@ -423,7 +468,6 @@ extension DriverViewModel {
                 self.loadAccount() // today's earnings, the trip list and the wallet now include this trip
                 self.destinationMode.active = nil; self.loadDestinationMode() // a finished trip ends Preferred Route: another use is needed for the next one
             }
-        }
     }
 
     /// The server settled the trip when it ended, so this just moves on to the trip-complete page. (Riders rate drivers; drivers do not rate riders.)
