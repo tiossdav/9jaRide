@@ -321,3 +321,7 @@ The website (`website-next`, page `/drive/apply/`) has the same step form as the
 - **Safety check:** the 5-minute "Are you okay?" is not asked while a stopover is running (the car is meant to be stopped), and is asked again once the rider has said No or the driver has resumed.
 - **Running fare:** the rider's "so far" figure includes the stopover waiting and leaves the stopped minutes out of the time charge.
 - **Try it:** set a Stopover price in Trip Fees and approve it with a second admin. On a test trip, tap Stopover on the driver app, watch the rider's card, wait past 90 seconds, then Resume trip (or tap No on the rider app). End the trip and check the receipt has the "Stopover waiting" line.
+
+## Where bonus top-ups come from
+- Admin portal, Setup, **Bonus Rules**: "Top-ups are taken from". Admin chooses the account from the list (Platform cash by default) and can **Add a source account** (a name, for example the bank account the bonus money is held in). Finance can see which one is chosen but not change it.
+- **Record a top-up** then moves the amount from the chosen source into the bonus account. A source account you add is kept outside the app's own books, so it shows as negative as it funds the bonus account. It can never be a person's wallet or the bonus account itself.

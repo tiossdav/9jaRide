@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Pool } from 'pg';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { PG_POOL } from '../common/infra.module';
@@ -25,6 +25,8 @@ class FundDto {
   @IsInt() @Min(100) @Max(1_000_000_000_00) amountKobo!: number;
   @IsString() @MaxLength(120) reference!: string;
 }
+class SourceDto { @IsString() @MaxLength(60) code!: string; }
+class NewSourceDto { @IsString() @MinLength(3) @MaxLength(60) name!: string; }
 class ApplyDto { @IsString() @MaxLength(20) code!: string; }
 
 const PAGE = 25;
@@ -206,13 +208,48 @@ export class BonusService {
 
   /** Records money put into the bonus account from outside (a bank transfer to 9jaRide, for example). The reference is kept in the ledger. */
   async fund(amountKobo: number, reference: string) {
+    const source = await this.sourceAccount();
     await this.ledger.withTransaction(async (client) => {
       await this.ledger.post(client, {
-        kind: 'bonus', reference, idempotencyKey: `bonus-fund:${reference.trim()}`, memo: `Bonus account top-up: ${reference.trim()}`,
-        postings: [{ account: 'platform:cash', amountKobo: -amountKobo }, { account: BONUS_FUND, amountKobo }],
-      }, { allowNegative: ['platform:cash'] });
+        kind: 'bonus', reference, idempotencyKey: `bonus-fund:${reference.trim()}`, memo: `Bonus account top-up from ${source}: ${reference.trim()}`,
+        postings: [{ account: source, amountKobo: -amountKobo }, { account: BONUS_FUND, amountKobo }],
+      }, { allowNegative: [source] });
     });
     return { fundBalanceKobo: await this.fundBalance() };
+  }
+
+  // ---------------------------------------------------------------- the account a top-up is taken from
+
+  /** The ledger account a top-up comes out of: what admin chose, platform:cash until then. */
+  async sourceAccount(): Promise<string> {
+    return (await this.pool.query(`SELECT source_account FROM bonus_settings WHERE id`)).rows[0]?.source_account ?? 'platform:cash';
+  }
+
+  /** The accounts a top-up can come from: the platform's own, and any source account staff have added. Never a person's wallet or the bonus account itself. */
+  async sources() {
+    const chosen = await this.sourceAccount();
+    const { rows } = await this.pool.query(
+      `SELECT a.code, a.kind, COALESCE((SELECT sum(e.amount_kobo) FROM ledger_entries e WHERE e.account_id = a.id), 0)::bigint AS balance
+         FROM ledger_accounts a WHERE (a.code = 'platform:cash' OR a.code LIKE 'source:%') ORDER BY a.code`);
+    return rows.map((r) => ({
+      code: r.code as string, name: r.code === 'platform:cash' ? 'Platform cash (default)' : String(r.code).replace(/^source:/, '').replace(/-/g, ' '),
+      balanceKobo: Number(r.balance), chosen: r.code === chosen,
+    }));
+  }
+
+  async setSource(code: string, staffId: string) {
+    if (!(await this.sources()).some((s) => s.code === code)) throw new BadRequestException({ code: 'unknown_source', message: 'That is not an account a top-up can come from.' });
+    await this.pool.query(`UPDATE bonus_settings SET source_account = $1, updated_by = $2, updated_at = now() WHERE id`, [code, staffId]);
+  }
+
+  /** A named source account, for example the bank account the bonus money is held in. It is an outside account: it goes negative as it funds the bonus account. */
+  async addSource(name: string) {
+    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    if (slug.length < 3) throw new BadRequestException('give the account a name of at least 3 letters or numbers');
+    const code = `source:${slug}`;
+    const res = await this.pool.query(`INSERT INTO ledger_accounts (code, kind, allow_negative) VALUES ($1, 'platform', true) ON CONFLICT (code) DO NOTHING RETURNING code`, [code]);
+    if (!res.rows[0]) throw new ConflictException({ code: 'exists', message: 'There is already a source account with that name.' });
+    return { code };
   }
 
   async referrals(page = 1) {
@@ -266,6 +303,10 @@ export class AdminBonusController {
   fund(@Body() dto: FundDto) { return this.bonus.fund(dto.amountKobo, dto.reference); }
 
   @Get('referrals') referrals(@Query() q: AwardsQuery) { return this.bonus.referrals(q.page); }
+
+  @Get('sources') sources() { return this.bonus.sources(); }
+  @Roles('admin') @Put('source') @HttpCode(204) async setSource(@CurrentUser() me: Principal, @Body() dto: SourceDto) { await this.bonus.setSource(dto.code, me.id); }
+  @Roles('admin') @Post('sources') @HttpCode(200) addSource(@Body() dto: NewSourceDto) { return this.bonus.addSource(dto.name); }
 }
 
 @Module({ imports: [LedgerModule], controllers: [ReferralController, AdminBonusController], providers: [BonusService], exports: [BonusService] })

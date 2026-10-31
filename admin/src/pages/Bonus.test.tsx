@@ -14,6 +14,7 @@ const rules = [
   { kind: 'referral', amountKobo: 50_000, thresholdKm: null, active: true, updatedAt: '2026-10-30T10:00:00Z' },
 ];
 
+const sources = [{ code: 'platform:cash', name: 'Platform cash (default)', balanceKobo: 0, chosen: true }, { code: 'source:gtbank', name: 'gtbank', balanceKobo: -5000, chosen: false }];
 const as = (role: string, routes: Record<string, unknown>) => api.get.mockImplementation(async (path: string) => {
   if (path === '/me') return { role };
   const hit = Object.keys(routes).find((k) => path.startsWith(k));
@@ -68,7 +69,7 @@ describe('Bonus Rules', () => {
   const show = () => render(<MemoryRouter><BonusRules /></MemoryRouter>);
 
   it('shows both bonuses and the account, lets an admin set the amount, and tells when nothing is awarded yet', async () => {
-    as('admin', { '/admin/bonus/rules': rules, '/admin/bonus/summary': { pendingCount: 2, fundBalanceKobo: 1_000_000 } });
+    as('admin', { '/admin/bonus/rules': rules, '/admin/bonus/summary': { pendingCount: 2, fundBalanceKobo: 1_000_000 }, '/admin/bonus/sources': sources });
     api.call.mockResolvedValue(undefined);
     show();
     expect(await screen.findByText('Maintenance bonus')).toBeInTheDocument();
@@ -85,12 +86,26 @@ describe('Bonus Rules', () => {
   });
 
   it('shows finance the rules without the buttons to change them', async () => {
-    as('finance', { '/admin/bonus/rules': rules, '/admin/bonus/summary': { pendingCount: 0, fundBalanceKobo: 0 } });
+    as('finance', { '/admin/bonus/rules': rules, '/admin/bonus/summary': { pendingCount: 0, fundBalanceKobo: 0 }, '/admin/bonus/sources': sources });
     show();
     await screen.findByText('Maintenance bonus');
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/me'));
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Record a top-up' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a source account' })).toBeNull();
+    expect(screen.getByText('Platform cash (default)')).toBeInTheDocument(); // finance can see where top-ups come from
+  });
+
+  it('lets an admin choose where top-ups come from, and add a source account', async () => {
+    as('admin', { '/admin/bonus/rules': rules, '/admin/bonus/summary': { pendingCount: 0, fundBalanceKobo: 0 }, '/admin/bonus/sources': sources });
+    api.call.mockResolvedValue(undefined); api.post.mockResolvedValue({ code: 'source:new' });
+    show();
+    await userEvent.selectOptions(await screen.findByLabelText('Top-up source account'), 'source:gtbank');
+    await waitFor(() => expect(api.call).toHaveBeenCalledWith('PUT', '/admin/bonus/source', { code: 'source:gtbank' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a source account' }));
+    await userEvent.type(screen.getByLabelText('Account name'), 'Bonus account GTBank');
+    await userEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/bonus/sources', { name: 'Bonus account GTBank' }));
   });
 });
 
