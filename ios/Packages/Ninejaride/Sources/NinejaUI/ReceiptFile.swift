@@ -39,7 +39,7 @@ struct ReceiptFileView: View {
             rule
             VStack(spacing: 4 * k) {
                 Text("Total paid").font(f(11)).foregroundStyle(rcMuted)
-                Text(naira(d.totalKobo)).font(f(30, 700)).foregroundStyle(rcGreen)
+                Text(naira(d.totalKobo)).font(f(30, 800)).foregroundStyle(rcGreen)
                 Text("COMPLETED").font(f(11, 700)).tracking(0.6 * k).foregroundStyle(rcGreen).padding(.top, 2 * k)
                 Text([d.dateText, d.timeText].filter { !$0.isEmpty }.joined(separator: " · ")).font(f(11)).foregroundStyle(rcMuted)
             }.frame(maxWidth: .infinity)
@@ -77,11 +77,11 @@ struct ReceiptFileView: View {
                 HStack(alignment: .top) {
                     Text(l.label).font(f(12)).foregroundStyle(l.negative ? rcGreen : rcMuted)
                     Spacer(minLength: 12 * k)
-                    Text((l.negative ? "−" : "") + naira(l.amountKobo)).font(f(12, 700)).foregroundStyle(l.negative ? rcGreen : rcInk)
+                    Text((l.negative ? "−" : "") + naira(l.amountKobo)).font(f(12.5, 800)).foregroundStyle(l.negative ? rcGreen : rcInk)
                 }.padding(.vertical, 3.5 * k)
             }
             Rectangle().fill(rcRule).frame(height: 1).padding(.vertical, 8 * k)
-            HStack { Text("Total paid").font(f(13.5, 700)).foregroundStyle(rcInk); Spacer(); Text(naira(d.totalKobo)).font(f(14, 700)).foregroundStyle(rcInk) }
+            HStack { Text("Total paid").font(f(13.5, 700)).foregroundStyle(rcInk); Spacer(); Text(naira(d.totalKobo)).font(f(15, 800)).foregroundStyle(rcInk) }
             HStack {
                 VStack(alignment: .leading, spacing: 3 * k) { Text("PAYMENT METHOD").font(f(10, 700)).tracking(0.8 * k).foregroundStyle(rcMuted); Text(d.paymentMethod).font(f(12.5, 700)).foregroundStyle(rcInk) }
                 Spacer()

@@ -59,7 +59,6 @@ import com.ninejaride.core.ui.components.MapPanel
 import com.ninejaride.core.ui.components.MarkerKind
 import com.ninejaride.core.ui.components.Ic
 import com.ninejaride.core.ui.components.Icon24
-import com.ninejaride.core.ui.components.MoneyLine
 import com.ninejaride.core.ui.components.RouteBlock
 import com.ninejaride.core.ui.components.StarFilled
 import com.ninejaride.core.ui.components.StreetMap
@@ -409,22 +408,32 @@ private fun ContactRow(vm: DriverViewModel, noShow: Boolean) {
     }
 }
 
+/** One line of the receipt: the words in the regular weight, the price in the heaviest stroke so it is the first thing read. */
+@Composable
+private fun ReceiptLine(label: String, amount: String, labelColor: Color = C.Muted, amountColor: Color = C.Ink, strong: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Txt(label, if (strong) 14.5f else 13f, if (strong) 700 else 500, labelColor, Modifier.weight(1f).padding(end = 12.dp))
+        Txt(amount, if (strong) 15.5f else 13.5f, 800, amountColor)
+    }
+}
+
+@Composable
+private fun ReceiptHeading(text: String) = Txt(text, 10.5f, 700, C.GreenAccent, Modifier.padding(top = 4.dp, bottom = 4.dp), letterSpacing = 1f)
+
+/** The fare as the rider was charged it, then what the driver earned from it: the same clean layout as the rider's receipt. */
 @Composable
 fun ReceiptCard(r: FareReceipt, paymentIsCash: Boolean) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
-        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(C.Green), contentAlignment = Alignment.Center) { Txt("9ja", 13f, 800, Color.White) }
-            Column(Modifier.weight(1f)) { Txt("9jaRide trip receipt", 14f, 800); Txt("Your fare and what you earned", 11.5f, 500, C.Muted) }
-        }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 16.dp)) {
+        ReceiptHeading("FARE DETAILS")
+        r.lines.forEach { l -> ReceiptLine(l.label, if (l.signed) nairaSigned(l.amount) else naira(l.amount, true), labelColor = C.Muted) }
         Divider()
-        r.lines.forEach { l ->
-            Box(Modifier.padding(vertical = 9.dp)) {
-                MoneyLine(l.label, if (l.signed) nairaSigned(l.amount) else naira(l.amount, true), labelColor = C.Ink)
-            }
-        }
-        Divider()
-        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("Fare", naira(r.total), bold = false, labelColor = C.Ink) }
+        ReceiptLine("Fare", naira(r.total), labelColor = C.Ink, strong = true)
+        Box(Modifier.padding(top = 10.dp)) { ReceiptHeading("YOUR EARNINGS") }
         EarningsBreakdown(r)
+        Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.ninejaride.driver.R.drawable.brand_logo), "9jaRide Pro", Modifier.height(24.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        }
+        Txt("Thank you for driving with 9jaRide Pro.", 10.5f, 500, C.Muted, Modifier.fillMaxWidth().padding(top = 10.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -435,21 +444,19 @@ fun ReceiptCard(r: FareReceipt, paymentIsCash: Boolean) {
  */
 @Composable
 fun EarningsBreakdown(r: FareReceipt) {
-    Box(Modifier.padding(vertical = 9.dp)) {
-        MoneyLine("9jaRide service charge · ${r.serviceRatePercent}%", naira(r.serviceCharge, true), labelColor = C.Ink)
-    }
+    ReceiptLine("9jaRide service charge · ${r.serviceRatePercent}%", naira(r.serviceCharge, true))
     val hasVehicle = r.vehicleDeduction > 0
-    Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(if (hasVehicle) "You earn (before the vehicle payment)" else "You earn", naira(r.earn, true), bold = false, labelColor = C.Ink) }
+    ReceiptLine(if (hasVehicle) "You earn (before the vehicle payment)" else "You earn", naira(r.earn, true), labelColor = C.Ink, strong = !hasVehicle)
     if (hasVehicle) {
         val v = r.vehicle
         val pct = v?.percent?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: r.vehicleSharePercent.takeIf { it > 0 }?.toString()
-        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine((v?.label ?: "Vehicle payment") + (if (pct != null) " · $pct%" else ""), naira(r.vehicleDeduction, true), labelColor = C.Ink) }
+        ReceiptLine((v?.label ?: "Vehicle payment") + (if (pct != null) " · $pct%" else ""), naira(r.vehicleDeduction, true))
         if (v != null) {
-            Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(if (v.kind == "savings") "Saved so far" else "Repaid so far", naira(v.cumulativeKobo, true), labelColor = C.Muted) }
-            v.outstandingKobo?.let { left -> Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(if (v.kind == "savings") "Still owed on your vehicle" else "Still to repay", naira(left, true), labelColor = C.Muted) } }
+            ReceiptLine(if (v.kind == "savings") "Saved so far" else "Repaid so far", naira(v.cumulativeKobo, true))
+            v.outstandingKobo?.let { left -> ReceiptLine(if (v.kind == "savings") "Still owed on your vehicle" else "Still to repay", naira(left, true)) }
         }
         Divider()
-        Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You keep", naira(r.earn - r.vehicleDeduction, true), bold = true, labelColor = C.Ink) }
+        ReceiptLine("You keep", naira(r.earn - r.vehicleDeduction, true), labelColor = C.Ink, strong = true)
     }
 }
 

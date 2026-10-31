@@ -156,19 +156,7 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
 }
 
 @Composable
-private fun ReceiptCardPlain(t: TripRecord) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
-        t.receipt.lines.forEach { l ->
-            Box(Modifier.padding(vertical = 8.dp)) {
-                com.ninejaride.core.ui.components.MoneyLine(l.label, if (l.signed) com.ninejaride.core.format.nairaSigned(l.amount) else naira(l.amount, true), labelColor = C.Ink)
-            }
-        }
-        com.ninejaride.core.ui.components.Divider()
-        Box(Modifier.padding(vertical = 8.dp)) { com.ninejaride.core.ui.components.MoneyLine("Total", naira(t.receipt.total), bold = true) }
-        com.ninejaride.core.ui.components.Divider()
-        EarningsBreakdown(t.receipt)
-    }
-}
+private fun ReceiptCardPlain(t: TripRecord) = ReceiptCard(t.receipt, false)
 
 @Composable
 private fun Fact(label: String, value: String, modifier: Modifier) {

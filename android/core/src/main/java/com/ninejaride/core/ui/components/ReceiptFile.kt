@@ -36,8 +36,8 @@ object ReceiptFile {
     private fun draw(ctx: Context, canvas: Canvas, d: TripReceiptData, logo: Bitmap?, left: Float, top: Float, width: Float): Float {
         val k = width / W
         val base = ResourcesCompat.getFont(ctx, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
-        val bold = Typeface.create(base, Typeface.BOLD)
-        fun paint(size: Float, color: Int, face: Typeface = base, spacing: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * k; this.color = color; typeface = face; letterSpacing = spacing }
+        // the font is variable: each piece of text asks for its own stroke weight (500 text, 700 labels, 800 prices)
+        fun paint(size: Float, color: Int, weight: Int = 500, spacing: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * k; this.color = color; typeface = base; fontVariationSettings = "'wght' $weight"; letterSpacing = spacing }
         val right = left + width
         var y = top
 
@@ -52,19 +52,19 @@ object ReceiptFile {
             return layout.height.toFloat()
         }
         fun rule() { y += 14 * k; canvas.drawRect(left, y, right, y + 1f.coerceAtLeast(k * 0.8f), Paint().apply { color = RULE }); y += 14 * k }
-        fun heading(s: String) { text(s, left, y + 9 * k, paint(10.5f, GREEN, bold, 0.08f)); y += 24 * k }
+        fun heading(s: String) { text(s, left, y + 9 * k, paint(10.5f, GREEN, 700, 0.08f)); y += 24 * k }
 
         // header: what this is, and the trip number
-        text("RIDE RECEIPT", left, y + 11 * k, paint(11f, INK, bold, 0.14f))
-        text("Trip ${d.reference}", right, y + 11 * k, paint(11f, MUTED, bold), alignRight = true)
+        text("RIDE RECEIPT", left, y + 11 * k, paint(11f, INK, 700, 0.14f))
+        text("Trip ${d.reference}", right, y + 11 * k, paint(11f, MUTED, 700), alignRight = true)
         y += 14 * k
         rule()
 
         // the amount, centred at the top, with the status and the day under it
         val mid0 = left + width / 2
         text("Total paid", mid0, y + 10 * k, paint(11f, MUTED), center = true)
-        text(naira(d.totalKobo), mid0, y + 44 * k, paint(30f, GREEN, bold), center = true)
-        text("COMPLETED", mid0, y + 64 * k, paint(11f, GREEN, bold, 0.06f), center = true)
+        text(naira(d.totalKobo), mid0, y + 44 * k, paint(30f, GREEN, 800), center = true)
+        text("COMPLETED", mid0, y + 64 * k, paint(11f, GREEN, 700, 0.06f), center = true)
         text(listOf(d.dateText, d.timeText).filter { it.isNotBlank() }.joinToString(" · "), mid0, y + 80 * k, paint(11f, MUTED), center = true)
         y += 84 * k
         rule()
@@ -72,7 +72,7 @@ object ReceiptFile {
         // trip details
         heading("TRIP DETAILS")
         val cell = (width - 20 * k) / 2
-        fun detail(label: String, value: String, x: Float, yy: Float) { text(label, x, yy + 9 * k, paint(11f, MUTED)); text(value, x, yy + 25 * k, paint(12.5f, INK, bold)) }
+        fun detail(label: String, value: String, x: Float, yy: Float) { text(label, x, yy + 9 * k, paint(11f, MUTED)); text(value, x, yy + 25 * k, paint(12.5f, INK, 700)) }
         detail("Ride type", d.rideType ?: "Ride", left, y); detail("Distance", d.distance, left + cell + 20 * k, y); y += 38 * k
         detail("Duration", d.duration, left, y); detail("Trip No.", d.reference, left + cell + 20 * k, y); y += 34 * k
         rule()
@@ -83,12 +83,12 @@ object ReceiptFile {
         val textX = left + 26 * k
         val textW = width - 26 * k - 60 * k
         val startY = y
-        val h1 = para(d.pickup, textX, y, textW, paint(12.5f, INK, bold))
+        val h1 = para(d.pickup, textX, y, textW, paint(12.5f, INK, 700))
         val l1 = y + h1 + 2 * k
         text("Pickup point", textX, l1 + 10 * k, paint(11f, MUTED))
         y = l1 + 34 * k
         val endY = y
-        val h2 = para(d.dropoff, textX, y, textW, paint(12.5f, INK, bold))
+        val h2 = para(d.dropoff, textX, y, textW, paint(12.5f, INK, 700))
         text(d.timeText, right, y + 11 * k, paint(11f, MUTED), alignRight = true)
         text("Drop-off point", textX, y + h2 + 12 * k, paint(11f, MUTED))
         canvas.drawCircle(dotX, startY + 8 * k, 5.5f * k, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * k; color = GREEN })
@@ -101,22 +101,22 @@ object ReceiptFile {
         heading("FARE DETAILS")
         for (l in d.lines) {
             val label = para(l.label, left, y, width - 90 * k, paint(12f, if (l.negative) GREEN else MUTED))
-            text((if (l.negative) "−" else "") + naira(l.amountKobo), right, y + 11 * k, paint(12f, if (l.negative) GREEN else INK, bold), alignRight = true)
+            text((if (l.negative) "−" else "") + naira(l.amountKobo), right, y + 11 * k, paint(12.5f, if (l.negative) GREEN else INK, 800), alignRight = true)
             y += label + 7 * k
         }
         y += 2 * k
         canvas.drawRect(left, y, right, y + 1f.coerceAtLeast(k * 0.8f), Paint().apply { color = RULE })
         y += 14 * k
-        text("Total paid", left, y + 10 * k, paint(13.5f, INK, bold))
-        text(naira(d.totalKobo), right, y + 10 * k, paint(14f, INK, bold), alignRight = true)
+        text("Total paid", left, y + 10 * k, paint(13.5f, INK, 700))
+        text(naira(d.totalKobo), right, y + 10 * k, paint(15f, INK, 800), alignRight = true)
         y += 30 * k
 
         // how it was paid
         val boxH = 50 * k
         canvas.drawRoundRect(RectF(left, y, right, y + boxH), 14 * k, 14 * k, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TINT })
-        text("PAYMENT METHOD", left + 14 * k, y + 19 * k, paint(10f, MUTED, bold, 0.08f))
-        text(d.paymentMethod, left + 14 * k, y + 38 * k, paint(12.5f, INK, bold))
-        text(if (d.paid) "Paid in full" else d.paymentStatus, right - 14 * k, y + 30 * k, paint(11f, if (d.paid) GREEN else MUTED, bold), alignRight = true)
+        text("PAYMENT METHOD", left + 14 * k, y + 19 * k, paint(10f, MUTED, 700, 0.08f))
+        text(d.paymentMethod, left + 14 * k, y + 38 * k, paint(12.5f, INK, 700))
+        text(if (d.paid) "Paid in full" else d.paymentStatus, right - 14 * k, y + 30 * k, paint(11f, if (d.paid) GREEN else MUTED, 700), alignRight = true)
         y += boxH + 22 * k
 
         // the logo, then thanks and where to get help
@@ -127,7 +127,7 @@ object ReceiptFile {
         if (logo != null) {
             val lw = logoH * logo.width / logo.height
             canvas.drawBitmap(logo, null, RectF(mid - lw / 2, y, mid + lw / 2, y + logoH), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        } else text("9jaRide Pro", mid, y + 18 * k, paint(15f, GREEN, bold), center = true)
+        } else text("9jaRide Pro", mid, y + 18 * k, paint(15f, GREEN, 700), center = true)
         y += logoH + 16 * k
         text("Thank you for riding with 9jaRide Pro.", mid, y + 10 * k, paint(10.5f, MUTED), center = true)
         text("For help with this trip, contact support in the app.", mid, y + 25 * k, paint(10.5f, MUTED), center = true)

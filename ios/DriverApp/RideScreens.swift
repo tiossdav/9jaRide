@@ -319,23 +319,33 @@ private struct ContactRow: View {
     }
 }
 
+/// One line of the receipt: the words in the regular weight, the price in the heaviest stroke so it is the first thing read.
+func receiptLine(_ label: String, _ amount: String, strong: Bool = false, muted: Bool = false) -> some View {
+    HStack(alignment: .top) {
+        Txt(label, strong ? 14.5 : 13, strong ? 700 : 500, color: muted || !strong ? C.muted : C.ink)
+        Spacer(minLength: 12)
+        Txt(amount, strong ? 15.5 : 13.5, 800, color: C.ink)
+    }.padding(.vertical, 6)
+}
+
+func receiptHeading(_ s: String) -> some View { Txt(s, 10.5, 700, color: C.greenAccent, spacing: 1).padding(.vertical, 4) }
+
+/// The fare as the rider was charged it, then what the driver earned from it: the same clean layout as the rider's receipt.
 struct ReceiptCard: View {
     let r: FareReceipt
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Txt("9ja", 13, 800, color: .white, align: .center).frame(width: 32, height: 32).background(C.green, in: RoundedRectangle(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 0) { Txt("9jaRide trip receipt", 14, 800); Txt("Your fare and what you earned", 11.5, 500, color: C.muted) }
-            }.padding(.bottom, 6)
+            receiptHeading("FARE DETAILS")
+            ForEach(Array(r.lines.enumerated()), id: \.offset) { _, l in receiptLine(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
             DividerLine()
-            ForEach(Array(r.lines.enumerated()), id: \.offset) { _, l in line(l.label, l.signed ? nairaSigned(l.amount) : naira(l.amount, forceDecimals: true)) }
-            DividerLine()
-            line("Fare", naira(r.total))
+            receiptLine("Fare", naira(r.total), strong: true)
+            receiptHeading("YOUR EARNINGS").padding(.top, 10)
             EarningsBreakdown(r: r)
+            Image("brand_logo").resizable().scaledToFit().frame(height: 24).frame(maxWidth: .infinity).padding(.top, 16)
+            Txt("Thank you for driving with 9jaRide Pro.", 10.5, 500, color: C.muted, align: .center).frame(maxWidth: .infinity).padding(.top, 10)
         }
-        .padding(16).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+        .padding(.horizontal, 18).padding(.vertical, 16).background(C.surface, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(C.border))
     }
-    private func line(_ l: String, _ a: String) -> some View { HStack { Txt(l, 14, 500); Spacer(); Txt(a, 14, 600) }.padding(.vertical, 9) }
 }
 
 /// What came off the fare, in the order it came off: the service charge and the tax first (the tax is in the fare lines above), then what the driver earned,
@@ -346,22 +356,19 @@ struct EarningsBreakdown: View {
     var body: some View {
         let hasVehicle = r.vehicleDeduction > 0
         VStack(spacing: 0) {
-            row("9jaRide service charge · \(r.serviceRatePercent)%", naira(r.serviceCharge, forceDecimals: true))
-            row(hasVehicle ? "You earn (before the vehicle payment)" : "You earn", naira(r.earn, forceDecimals: true))
+            receiptLine("9jaRide service charge · \(r.serviceRatePercent)%", naira(r.serviceCharge, forceDecimals: true))
+            receiptLine(hasVehicle ? "You earn (before the vehicle payment)" : "You earn", naira(r.earn, forceDecimals: true), strong: !hasVehicle)
             if hasVehicle {
                 let pct: String? = r.vehicle.map { $0.percent.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0.percent)) : String($0.percent) } ?? (r.vehicleSharePercent > 0 ? String(r.vehicleSharePercent) : nil)
-                row((r.vehicle?.label ?? "Vehicle payment") + (pct.map { " · \($0)%" } ?? ""), naira(r.vehicleDeduction, forceDecimals: true))
+                receiptLine((r.vehicle?.label ?? "Vehicle payment") + (pct.map { " · \($0)%" } ?? ""), naira(r.vehicleDeduction, forceDecimals: true))
                 if let v = r.vehicle {
-                    row(v.kind == "savings" ? "Saved so far" : "Repaid so far", naira(v.cumulativeKobo, forceDecimals: true), muted: true)
-                    if let left = v.outstandingKobo { row(v.kind == "savings" ? "Still owed on your vehicle" : "Still to repay", naira(left, forceDecimals: true), muted: true) }
+                    receiptLine(v.kind == "savings" ? "Saved so far" : "Repaid so far", naira(v.cumulativeKobo, forceDecimals: true), muted: true)
+                    if let left = v.outstandingKobo { receiptLine(v.kind == "savings" ? "Still owed on your vehicle" : "Still to repay", naira(left, forceDecimals: true), muted: true) }
                 }
                 DividerLine()
-                HStack { Txt("You keep", 15, 700); Spacer(); Txt(naira(r.earn - r.vehicleDeduction, forceDecimals: true), 16, 800) }.padding(.vertical, 9)
+                receiptLine("You keep", naira(r.earn - r.vehicleDeduction, forceDecimals: true), strong: true)
             }
         }
-    }
-    private func row(_ l: String, _ a: String, muted: Bool = false) -> some View {
-        HStack { Txt(l, muted ? 13 : 14, 500, color: muted ? C.muted : C.ink); Spacer(); Txt(a, muted ? 13 : 14, 600, color: muted ? C.muted : C.ink) }.padding(.vertical, muted ? 6 : 9)
     }
 }
 
