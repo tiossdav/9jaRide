@@ -166,6 +166,8 @@ struct ReceiptScreen: View {
     @State private var choosing = false
     @State private var pdfURL: URL?
     @State private var pngURL: URL?
+    @State private var shown: UIImage?
+    @State private var shownRef: String?
     var body: some View { ZStack { content; if choosing { shareSheet } } }
 
     /// The receipt as a file for the share sheet: never with the driver's details.
@@ -179,9 +181,16 @@ struct ReceiptScreen: View {
                                lines: lines, totalKobo: rc.payableKobo, paymentMethod: wallet ? "Wallet" : "Cash", paymentStatus: status, paid: r.paymentStatus == "PAID")
     }
 
+    /// The receipt on screen is the same picture that gets shared, so what the rider sees is what they send.
+    private func makeShown() {
+        guard let data = fileData(), shownRef != data.reference, let url = ReceiptFile.picture(data, logo: Image("brand_logo")), let ui = UIImage(contentsOfFile: url.path) else { return }
+        pngURL = url; shown = ui; shownRef = data.reference
+    }
+
     private func prepare() {
         guard let data = fileData() else { return }
-        pdfURL = ReceiptFile.pdf(data, logo: Image("brand_logo")); pngURL = ReceiptFile.picture(data, logo: Image("brand_logo"))
+        makeShown()
+        pdfURL = ReceiptFile.pdf(data, logo: Image("brand_logo"))
         choosing = true
     }
 
@@ -207,14 +216,14 @@ struct ReceiptScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let rc = vm.receipt, let r = vm.receiptRide {
-            let wallet = r.paymentMethod == "wallet"
-            let lines = rc.lines.map { ReceiptView.Line($0.label.isEmpty ? $0.kind : $0.label, naira($0.amountKobo)) }
-            let status = ["PAID": "Paid", "REFUNDED": "Refunded", "HELD": "Payment held"][r.paymentStatus] ?? (wallet ? "Unpaid" : "Pay your driver in cash")
+        if vm.receipt != nil, let r = vm.receiptRide {
             VStack(spacing: 0) {
-                ReceiptView(from: r.pickupAddress ?? "Pickup", to: r.dropoffAddress ?? "Destination", whenText: whenText(r.statusChangedAt ?? r.createdAt),
-                            lines: lines, payable: naira(rc.payableKobo), discount: rc.discountKobo > 0 ? "-" + naira(rc.discountKobo) : nil,
-                            paidWith: "\(wallet ? "Wallet" : "Cash") · \(status)", onBack: { vm.pop() })
+                ScreenHeader("Receipt", onBack: { vm.pop() })
+                ScrollView {
+                    if let ui = shown, shownRef == r.shortCode {
+                        Image(uiImage: ui).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20).padding(.vertical, 8)
+                    } else { Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20) }
+                }
                 HStack(spacing: 10) {
                     Button { prepare() } label: {
                         Txt("Share receipt", 16, 700, align: .center).frame(maxWidth: .infinity).frame(height: 52).overlay(RoundedRectangle(cornerRadius: 16).stroke(C.border, lineWidth: 1.5))
@@ -222,7 +231,9 @@ struct ReceiptScreen: View {
                     Btn("Done") { vm.pop() }
                 }.padding(20).background(C.bg)
             }
-            .task(id: id) { vm.loadReceipt(id) }
+            .task(id: id) { vm.loadReceipt(id); makeShown() }
+            .onChange(of: vm.receiptRide?.shortCode) { _, _ in makeShown() }
+            .onChange(of: vm.receipt?.payableKobo) { _, _ in makeShown() }
         } else {
             ScreenPage { VStack { ScreenHeader("Receipt", onBack: { vm.pop() }); Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20); Spacer() } }
                 .task(id: id) { vm.loadReceipt(id) }
