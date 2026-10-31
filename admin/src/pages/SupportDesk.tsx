@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Segmented, SearchBox, Toast, go, useConfirm } from '../bits';
 import { Loading, Pill, Stat, dateTime, initials, title, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 interface Queue {
   counts: { open: number; inProgress: number; resolved: number; medianResolveSeconds: number | null };
@@ -83,7 +84,7 @@ export function TicketDetail() {
             </div>
             {t.status !== 'RESOLVED' && (
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                <input className="input" aria-label="Add a note" placeholder="Add a note for your team" value={note} onChange={(e) => setNote(e.target.value)} />
+                <input className="input" aria-label="Add a note" placeholder="Add a note for your team" value={note} onChange={(e) => setNote(sentence(e.target.value))} />
                 <button className="btn" disabled={!note.trim()} onClick={() => confirm.ask({ title: 'Add this note?', text: 'Notes are permanent and visible to staff only.', confirm: 'Yes, add' }, () => go(() => post(`/admin/support/${t.id}/notes`, { body: note.trim() }), () => { setNote(''); done('Note added')(); }))}>Add</button>
               </div>
             )}
@@ -100,7 +101,7 @@ export function TicketDetail() {
           ) : (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3>Resolve</h3>
-              <div className="field"><label htmlFor="res">What was done (the person sees this)</label><textarea id="res" className="input" value={resolution} onChange={(e) => setResolution(e.target.value)} maxLength={1000} /></div>
+              <div className="field"><label htmlFor="res">What was done (the person sees this)</label><textarea id="res" className="input" value={resolution} onChange={(e) => setResolution(sentence(e.target.value))} maxLength={1000} /></div>
               <button className="btn" disabled={resolution.trim().length < 3} onClick={() => confirm.ask({ title: 'Mark as resolved?', text: 'The person sees your message in their app.', confirm: 'Yes, resolve' }, () => go(() => post(`/admin/support/${t.id}/status`, { status: 'RESOLVED', resolution: resolution.trim() }), done('Resolved')))}>Mark resolved</button>
             </div>
           )}

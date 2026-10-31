@@ -65,7 +65,7 @@ fun PlaceSearchScreen(title: String, prompt: String, current: String?, near: Map
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 BasicTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, keyboardType = KeyboardType.Text),
                     textStyle = type(14.5f, 600, C.Ink), cursorBrush = SolidColor(C.GreenAccent), modifier = Modifier.weight(1f),
                     decorationBox = { inner -> Box { if (query.isEmpty()) Txt(prompt, 14.5f, 500, C.Disabled); inner() } },
                 )

@@ -102,7 +102,7 @@ public struct DestinationPicker: View {
                 ScreenHeader(title, onBack: onClose)
                 VStack(alignment: .leading, spacing: 12) {
                     if let current { Txt("\(currentPrefix) \(current)", 13, 500, color: C.muted) }
-                    InputField(text: $query, placeholder: placeholder)
+                    InputField(text: $query, placeholder: placeholder, capitalization: .words)
                     if let error { Txt(error, 12.5, 600, color: C.redText) }
                     if searching { ProgressView().tint(C.green) }
                     ScrollView {
