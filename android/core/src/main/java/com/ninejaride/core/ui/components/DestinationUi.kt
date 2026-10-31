@@ -103,7 +103,7 @@ fun DestinationPicker(controller: DestinationController, current: MapPoint, curr
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     BasicTextField(
-                        value = query, onValueChange = { query = it; controller.dismiss() }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        value = query, onValueChange = { query = it; controller.dismiss() }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, keyboardType = KeyboardType.Text),
                         textStyle = type(14.5f, 600, C.Ink), cursorBrush = SolidColor(C.GreenAccent), modifier = Modifier.weight(1f),
                         decorationBox = { inner -> Box { if (query.isEmpty()) Txt("New destination", 14.5f, 500, C.Disabled); inner() } },
                     )

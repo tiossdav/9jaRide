@@ -269,3 +269,12 @@ td, th, td .note { overflow-wrap: normal; word-break: normal; }
 
 /* a small count beside a menu entry that has something waiting */
 .nav .nav-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+/* the logo picture: white lettering on the dark theme, green on the light one; collapsed, only the 9 is shown */
+.brand .logo { display: flex; align-items: center; line-height: 0; }
+.brand .logo img { height: 40px; width: auto; display: block; }
+.brand .logo img.on-light { display: none; }
+:root[data-theme='light'] .brand .logo img.on-light { display: block; }
+:root[data-theme='light'] .brand .logo img.on-dark { display: none; }
+.side.collapsed .brand .logo { width: 18px; overflow: hidden; }
+.side.collapsed .brand .logo::before { content: none; }

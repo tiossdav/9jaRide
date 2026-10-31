@@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
 import { del, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Icon, Loading, Modal, Pill, dateTime, useLoad } from '../ui';
+import { words } from '../capitalize';
 
 // ---------------------------------------------------------------- shapes (mirror the server's settings)
 
@@ -114,7 +115,7 @@ function RevenueForm({ initial, onSubmit, onClose }: { initial: RevenueRules; on
       <div className="field"><label>Who shares the service charge</label>
         {shares.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-            <input className="input" aria-label={`Party ${i + 1} name`} placeholder="Name" value={s.name} onChange={(e) => set(i, 'name', e.target.value)} />
+            <input className="input" aria-label={`Party ${i + 1} name`} placeholder="Name" value={s.name} onChange={(e) => set(i, 'name', words(e.target.value))} />
             <input className="input" aria-label={`Party ${i + 1} share`} style={{ width: 90 }} inputMode="decimal" value={s.pct} onChange={(e) => set(i, 'pct', e.target.value)} />
             <span style={{ alignSelf: 'center' }}>%</span>
             {shares.length > 1 && <button className="icon-btn" aria-label={`Remove party ${i + 1}`} onClick={() => setShares(shares.filter((_, n) => n !== i))}><Icon name="x" size={16} /></button>}
@@ -213,7 +214,7 @@ function OperatingAreaForm({ initial, onSubmit, onClose }: { initial: ServiceAre
       <div className="field"><label>Areas (a centre point and how far it reaches)</label>
         {areas.map((a, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-            <input className="input" aria-label={`Area ${i + 1} name`} placeholder="Name" value={a.name} onChange={(e) => set(i, 'name', e.target.value)} />
+            <input className="input" aria-label={`Area ${i + 1} name`} placeholder="Name" value={a.name} onChange={(e) => set(i, 'name', words(e.target.value))} />
             <input className="input" aria-label={`Area ${i + 1} latitude`} style={{ width: 90 }} placeholder="Lat" inputMode="decimal" value={a.lat} onChange={(e) => set(i, 'lat', e.target.value)} />
             <input className="input" aria-label={`Area ${i + 1} longitude`} style={{ width: 90 }} placeholder="Lng" inputMode="decimal" value={a.lng} onChange={(e) => set(i, 'lng', e.target.value)} />
             <input className="input" aria-label={`Area ${i + 1} radius in km`} style={{ width: 70 }} placeholder="km" inputMode="decimal" value={a.km} onChange={(e) => set(i, 'km', e.target.value)} />

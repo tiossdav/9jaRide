@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { call, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, title, useLoad } from '../ui';
+import { sentence } from '../capitalize';
 
 interface Promo {
   id: string; code: string; description: string; kind: 'percent' | 'fixed'; value: number; maxDiscountKobo: number | null; minFareKobo: number;
@@ -96,7 +97,7 @@ function PromoForm({ promo, onClose, onDone }: { promo: Promo | null; onClose: (
         <div className="field"><label htmlFor="pst">Starts</label><input id="pst" className="input" type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} /></div>
         <div className="field"><label htmlFor="pen">Ends (optional)</label><input id="pen" className="input" type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />{ends && new Date(ends) <= new Date(starts) && <div className="error">Must end after it starts.</div>}</div>
         <div className="field"><label htmlFor="pmu">Total uses (blank for unlimited)</label><input id="pmu" className="input" inputMode="numeric" value={maxUses} onChange={(e) => setMaxUses(e.target.value.replace(/[^0-9]/g, ''))} /></div>
-        <div className="field"><label htmlFor="pd">Note for your team</label><input id="pd" className="input" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} /></div>
+        <div className="field"><label htmlFor="pd">Note for your team</label><input id="pd" className="input" value={description} onChange={(e) => setDescription(sentence(e.target.value))} maxLength={200} /></div>
       </div>
       <div className="field"><label>Applies to</label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
