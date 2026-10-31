@@ -231,7 +231,7 @@ private fun AddressInput(label: String, value: String, active: Boolean, hint: St
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         BasicTextField(
             value = field, onValueChange = { field = it; if (it.text != value) { echoes.addLast(it.text); if (echoes.size > 12) echoes.removeFirst(); onChange(it.text) } }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
             textStyle = type(14.5f, 600, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
             modifier = Modifier.weight(1f).let { if (focus != null) it.focusRequester(focus) else it }
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() },
@@ -281,7 +281,9 @@ fun WhereToScreen(vm: RiderViewModel) {
 
 @Composable
 fun SetOnMapScreen(vm: RiderViewModel) {
-    val start = vm.previewStart ?: (if (vm.activeField == 0) vm.pickup?.point else vm.dropoff?.point) ?: vm.location.point
+    // Fixed when the screen opens. Moving the map clears previewStart, and a start worked out again after that would fall back to the
+    // rider's own location and pull the map away from the spot they were dragging to.
+    val start = remember { vm.previewStart ?: (if (vm.activeField == 0) vm.pickup?.point else vm.dropoff?.point) ?: vm.location.point }
     val known = start != null
     Box(Modifier.fillMaxSize()) {
         MapPanel(Modifier.fillMaxSize(), center = start ?: NIGERIA_CENTRE, zoom = if (known) 15.5 else NIGERIA_ZOOM, interactive = true, onCenterChange = vm::onMapMoved)
