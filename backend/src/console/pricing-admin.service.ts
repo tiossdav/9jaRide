@@ -18,8 +18,7 @@ export class PricingAdminService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
   async propose(staffId: string, p: PricingProposal): Promise<{ id: string }> {
-    // Far enough ahead that nobody is quoted a price that then changes under them, and never in the past.
-    if (p.effectiveFrom.getTime() < Date.now() + 10 * 60_000) throw new BadRequestException('the new fees must start at least 10 minutes from now');
+    // The start time is the proposer's choice. One that is already past means "as soon as it is approved" (see approve).
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO pricing_versions (category, effective_from, base_kobo, per_km_kobo, per_minute_kobo, waiting_per_minute_kobo, free_waiting_seconds,
@@ -41,8 +40,13 @@ export class PricingAdminService {
     if (!v) throw new NotFoundException('fee version not found');
     if (v.approved_at) throw new ConflictException({ code: 'wrong_state', message: 'that version is already approved' });
     if (v.created_by === staffId) throw new ConflictException({ code: 'same_person', message: 'a different admin must approve your change' });
-    if (new Date(v.effective_from).getTime() < Date.now() + 60_000) throw new ConflictException({ code: 'too_late', message: 'its start time has passed or is about to: discard it and propose a new one' });
-    await this.pool.query(`UPDATE pricing_versions SET approved_by = $2, approved_at = now() WHERE id = $1 AND approved_at IS NULL`, [id, staffId]);
+    // The date set in the proposal is kept. If it has already arrived, the fees start the moment they are approved, never earlier, so no trip is re-priced after the fact.
+    try {
+      await this.pool.query(`UPDATE pricing_versions SET approved_by = $2, approved_at = now(), effective_from = GREATEST(effective_from, now()) WHERE id = $1 AND approved_at IS NULL`, [id, staffId]);
+    } catch (e: any) {
+      if (e?.code === '23505') throw new ConflictException('fees for that category already start at that exact time: try again');
+      throw e;
+    }
   }
 
   async discard(id: string): Promise<void> {
