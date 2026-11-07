@@ -1,23 +1,40 @@
-# Hosting a test copy on Render
+# Hosting a test copy: API on Render, admin portal and website on Vercel
 
-`render.yaml` describes everything: the API, a PostGIS database, a Redis-compatible cache and the admin portal. You do the account steps; the code is ready.
+`render.yaml` describes the API, a PostGIS database and a Redis-compatible cache. The staging admin portal (`admin/`) and website (`website-next/`) are hosted on Vercel; each folder has a `vercel.json`. You do the account steps; the code is ready.
 
 ## 1. Put the code on GitHub
-Render builds from your repository. Push `main` (it already contains `render.yaml`).
+Render and Vercel build from your repository. Push `main` (it already contains `render.yaml`).
 
-## 2. Create it on Render
+## 2. Create the API on Render
 1. Sign in at render.com and connect your GitHub account.
 2. **New, Blueprint**, choose the `9jaRide` repository, branch `main`.
-3. Render shows the four things it will create. It asks for two values:
+3. Render shows the three things it will create. It asks for two values:
    - `ADMIN_BOOTSTRAP_EMAIL`: the email of the first admin.
    - `ADMIN_BOOTSTRAP_PASSWORD`: at least 12 characters. Use a strong one; the portal is on the internet.
 4. **Apply**. The first build takes several minutes.
 
-When it is live:
-- API: `https://ninejaride-api.onrender.com/health` should answer `{"ok":true}`.
-- Admin portal: `https://ninejaride-admin.onrender.com`, sign in with the email and password above.
+API: `https://ninejaride-api.onrender.com/health` should answer `{"ok":true}`.
 
-If Render says a name is taken, rename it in `render.yaml` and update `ADMIN_ORIGIN` (api) and `VITE_API_BASE` (admin) to match.
+## 3. Create the admin portal and website on Vercel
+Do this twice, once per site: **Add New, Project**, import the `9jaRide` repository, then set:
+
+| | Admin portal | Website |
+|---|---|---|
+| Project name | `ninejaride-admin` | `ninejaride` |
+| Root Directory | `admin` | `website-next` |
+| Framework | Vite (detected) | Next.js (detected) |
+| Production Branch | `staging` | `staging` |
+| Environment variable | `VITE_API_BASE` = `https://ninejaride-api.onrender.com` | `NEXT_PUBLIC_API_BASE` = `https://ninejaride-api.onrender.com` |
+| Optional | `VITE_MAPBOX_TOKEN` (public `pk.` token, for the live map) | |
+
+Set Node.js to 22 under Settings, General. These variables are read when the site is built, so after changing one, redeploy.
+
+## 4. Tell the API where the sites are
+The API only accepts browser calls from addresses it was told about. In `render.yaml`, `ADMIN_ORIGIN` and `WEBSITE_ORIGIN` are set to `https://ninejaride-admin.vercel.app` and `https://ninejaride.vercel.app`. If Vercel gave you different addresses (a name was taken, or a custom domain), change them in the Render dashboard (ninejaride-api, Environment) or in `render.yaml`, then let Render redeploy. Without this the portal loads but every call fails with a network error. Vercel's per-branch preview addresses are not allowed; only the production address is.
+
+When it is live:
+- Admin portal: `https://ninejaride-admin.vercel.app`, sign in with the email and password above.
+- Website: `https://ninejaride.vercel.app`.
 
 On the first start the API runs the migrations, creates the first admin, and adds the starting fares (change them under Trip Fees; a second admin approves changes, so create one under Team).
 
