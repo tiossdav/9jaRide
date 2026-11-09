@@ -124,3 +124,32 @@ public func moneyDigits(_ typed: String, maxLength: Int = 12) -> String {
     let trimmed = String(digits.drop(while: { $0 == "0" }))
     return trimmed.isEmpty ? "0" : trimmed
 }
+
+/// A capital letter at the start of every word, as it is typed ("ada obi" is "Ada Obi", "ade-bayo" is "Ade-Bayo"). Only the first letter of a word changes, so
+/// "McDonald" stays as typed, and nothing is added or removed (the cursor stays where it is). The same rule as the website, the admin portal and Android.
+public func capitaliseWords(_ text: String) -> String {
+    var out = ""
+    var atStart = true
+    for ch in text {
+        out.append(atStart && ch.isLowercase && String(ch).uppercased().count == 1 ? Character(String(ch).uppercased()) : ch)
+        atStart = ch.isWhitespace || ch == "-" || ch == "/" || ch == "("
+    }
+    return out
+}
+
+/// A capital letter at the start of the text and of each sentence or line (for notes and comments). Length unchanged.
+public func capitaliseSentences(_ text: String) -> String {
+    var out = ""
+    var atStart = true
+    for ch in text {
+        if atStart && !ch.isWhitespace {
+            out.append(ch.isLowercase && String(ch).uppercased().count == 1 ? Character(String(ch).uppercased()) : ch)
+            atStart = false
+        } else {
+            out.append(ch)
+            if ch == "\n" { atStart = true }
+        }
+        if ch == "." || ch == "!" || ch == "?" { atStart = true }
+    }
+    return out
+}

@@ -537,7 +537,7 @@ private fun FlagRiderSheet(vm: DriverViewModel) {
             ) { Txt(label, 14f, if (on) 700 else 500) }
         }
         Gap(8.dp)
-        com.ninejaride.core.ui.components.InputField("What happened (optional)", vm.flagNote, { vm.flagNote = it.take(500) }, "A few words help the team")
+        com.ninejaride.core.ui.components.InputField("What happened (optional)", vm.flagNote, { vm.flagNote = it.take(500) }, "A few words help the team", capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences)
         Gap(10.dp)
         Btn("Send to the support team", vm::sendFlag, Modifier.fillMaxWidth())
     }

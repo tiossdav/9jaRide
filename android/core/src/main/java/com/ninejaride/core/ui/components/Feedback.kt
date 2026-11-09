@@ -74,7 +74,8 @@ fun FeedbackForm(
             }
         }
         BasicTextField(
-            value = comment, onValueChange = { onComment(it.take(QuickComments.MAX_COMMENT)) }, textStyle = type(14.5f, 500, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
+            value = comment, onValueChange = { onComment(com.ninejaride.core.format.capitaliseSentences(it.take(QuickComments.MAX_COMMENT))) }, textStyle = type(14.5f, 500, C.Ink), cursorBrush = SolidColor(C.GreenAccent),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 70.dp).clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {

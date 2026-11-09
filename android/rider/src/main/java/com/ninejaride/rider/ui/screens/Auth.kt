@@ -98,7 +98,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, hint: String
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Txt(label, 12.5f, 600, C.Muted)
         BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true,
+            value = value, onValueChange = { onChange(if (keyboard == KeyboardType.Text && !phone) com.ninejaride.core.format.capitaliseWords(it) else it) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = if (keyboard == KeyboardType.Text && !phone) KeyboardCapitalization.Words else KeyboardCapitalization.None),
             textStyle = type(15f, 500, C.Ink),
             cursorBrush = SolidColor(C.GreenAccent),
