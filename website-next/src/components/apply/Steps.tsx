@@ -57,7 +57,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
               <span className="text-[13px] leading-[1.5] text-muted">Take a new photo with your camera: face the camera in good light, with no sunglasses or hat. Riders and our team will see it. You cannot choose a photo from your gallery.</span>
             </div>
             <div className="flex flex-wrap justify-center gap-2.5 sm:justify-start">
-              <CameraButton label={d.uploads.selfie ? "Retake photo" : "Take photo"} facing="user" name="selfie.jpg" busy={photo.busy} onPhoto={photo.pick}
+              <CameraButton label={d.uploads.selfie ? "Retake photo" : "Take photo"} facing="user" frame="face" name="selfie.jpg" busy={photo.busy} onPhoto={photo.pick}
                 title="Take your photo" hint="Face the camera in good light, with no sunglasses or hat. The photo is taken with your camera; you cannot choose one from your files." />
             </div>
           </div>

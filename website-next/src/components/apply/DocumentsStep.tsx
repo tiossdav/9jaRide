@@ -4,6 +4,7 @@ import { latestExpiryIso, neededDocuments, tomorrowIso } from "@/lib/applyRules"
 import { VERIFY_MESSAGES } from "@/lib/messages";
 import type { DocKind } from "@/lib/applyRules";
 import { CameraButton } from "./Camera";
+import type { Frame } from "./Camera";
 import { availabilityStatus, DocCard, ErrorText, Field, FileRow, Notice, UploadButton } from "./ui";
 import { useAvailability } from "./draft";
 import { useLicenceCheck } from "./useLicenceCheck";
@@ -17,7 +18,7 @@ const IMAGES_OR_PDF = "image/*,application/pdf";
 /** The photo of the car: from the camera only, so it shows the car as it is right now. */
 function VehicleCamera({ label, ghost, busy, onPhoto }: { label: string; ghost?: boolean; busy: boolean; onPhoto: (f: File) => void }) {
   return (
-    <CameraButton label={label} kind={ghost ? "ghost" : "primary"} facing="environment" name="vehicle_photo.jpg" busy={busy} onPhoto={onPhoto}
+    <CameraButton label={label} kind={ghost ? "ghost" : "primary"} facing="environment" frame="car" name="vehicle_photo.jpg" busy={busy} onPhoto={onPhoto}
       title="Take a photo of the car" hint="Stand back so the whole car and its plate number can be read. The photo is taken with your camera; you cannot choose one from your files." />
   );
 }
@@ -26,10 +27,10 @@ function VehicleCamera({ label, ghost, busy, onPhoto }: { label: string; ghost?:
  * The same two ways in for every document that is not camera-only (the licence, the LASDRI card and the insurance policy): take a photo with the live camera
  * (the one the face and car photos use, ./Camera.tsx, so it works the same everywhere), or choose a file from the phone's gallery or the computer.
  */
-function DocumentChoices({ file, have, busy, onFile, accept, title, hint }: { file: string; have: boolean; busy: boolean; onFile: (f: File) => void; accept: string; title: string; hint: string }) {
+function DocumentChoices({ file, frame, have, busy, onFile, accept, title, hint }: { file: string; frame: Frame; have: boolean; busy: boolean; onFile: (f: File) => void; accept: string; title: string; hint: string }) {
   return (
     <>
-      <CameraButton label={have ? "Retake photo" : "Take photo"} kind={have ? "ghost" : "primary"} facing="environment" name={`${file}.jpg`} busy={busy} onPhoto={onFile} title={title} hint={hint} />
+      <CameraButton label={have ? "Retake photo" : "Take photo"} kind={have ? "ghost" : "primary"} facing="environment" frame={frame} name={`${file}.jpg`} busy={busy} onPhoto={onFile} title={title} hint={hint} />
       <UploadButton label={have ? "Replace" : "Choose from files"} accept={accept} onFile={onFile} busy={busy} kind="ghost" />
     </>
   );
@@ -68,8 +69,8 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, 
 
           </div>
           {up.drivers_licence
-            ? <div className="flex flex-col gap-2.5"><FileRow name={up.drivers_licence.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="drivers_licence" accept={IMAGES} title="Take a photo of your licence" hint="Lay the licence flat in good light and fill the frame, so the number and your name can be read." have busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} /></div></div>
-            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="drivers_licence" accept={IMAGES} title="Take a photo of your licence" hint="Lay the licence flat in good light and fill the frame, so the number and your name can be read." have={false} busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} />{err("drivers_licence")}</div>}
+            ? <div className="flex flex-col gap-2.5"><FileRow name={up.drivers_licence.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="drivers_licence" frame="card" accept={IMAGES} title="Take a photo of your licence" hint="Lay the licence flat in good light and fill the frame, so the number and your name can be read." have busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} /></div></div>
+            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="drivers_licence" frame="card" accept={IMAGES} title="Take a photo of your licence" hint="Lay the licence flat in good light and fill the frame, so the number and your name can be read." have={false} busy={busyKind === "drivers_licence"} onFile={(f) => onUpload("drivers_licence", f)} />{err("drivers_licence")}</div>}
           {sent("drivers_licence")}
         </DocCard>
       ) : null}
@@ -77,8 +78,8 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, 
       {need.includes("lassdri") ? (
         <DocCard title="LASDRI card" done={!!up.lassdri} note="A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.">
           {up.lassdri
-            ? <div className="flex flex-col gap-2.5"><FileRow name={up.lassdri.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="lassdri" accept={IMAGES} title="Take a photo of your LASDRI card" hint="Lay the card flat in good light and fill the frame, so the number and your name can be read." have busy={busyKind === "lassdri"} onFile={(f) => onUpload("lassdri", f)} /></div></div>
-            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="lassdri" accept={IMAGES} title="Take a photo of your LASDRI card" hint="Lay the card flat in good light and fill the frame, so the number and your name can be read." have={false} busy={busyKind === "lassdri"} onFile={(f) => onUpload("lassdri", f)} />{err("lassdri_file")}</div>}
+            ? <div className="flex flex-col gap-2.5"><FileRow name={up.lassdri.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="lassdri" frame="card" accept={IMAGES} title="Take a photo of your LASDRI card" hint="Lay the card flat in good light and fill the frame, so the number and your name can be read." have busy={busyKind === "lassdri"} onFile={(f) => onUpload("lassdri", f)} /></div></div>
+            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="lassdri" frame="card" accept={IMAGES} title="Take a photo of your LASDRI card" hint="Lay the card flat in good light and fill the frame, so the number and your name can be read." have={false} busy={busyKind === "lassdri"} onFile={(f) => onUpload("lassdri", f)} />{err("lassdri_file")}</div>}
           {sent("lassdri")}
         </DocCard>
       ) : null}
@@ -100,8 +101,8 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, 
             <Field label="Expiry date" name="insurance_expiry" type="date" value={d.insuranceExpiry} onChange={(v) => set({ insuranceExpiry: v })} min={expiryMin} max={latestExpiryIso("insurance")} error={problems.insuranceExpiry} />
           </div>
           {up.insurance
-            ? <div className="flex flex-col gap-2.5"><FileRow name={up.insurance.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="insurance" accept={IMAGES_OR_PDF} title="Take a photo of your insurance policy" hint="Lay the policy or certificate flat in good light and fill the frame, so the policy number, the car and the dates can be read." have busy={busyKind === "insurance"} onFile={(f) => onUpload("insurance", f)} /></div></div>
-            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="insurance" accept={IMAGES_OR_PDF} title="Take a photo of your insurance policy" hint="Lay the policy or certificate flat in good light and fill the frame, so the policy number, the car and the dates can be read." have={false} busy={busyKind === "insurance"} onFile={(f) => onUpload("insurance", f)} />{err("insurance")}</div>}
+            ? <div className="flex flex-col gap-2.5"><FileRow name={up.insurance.name} action={null} /><div className="flex flex-wrap gap-2"><DocumentChoices file="insurance" frame="page" accept={IMAGES_OR_PDF} title="Take a photo of your insurance policy" hint="Lay the policy or certificate flat in good light and fill the frame, so the policy number, the car and the dates can be read." have busy={busyKind === "insurance"} onFile={(f) => onUpload("insurance", f)} /></div></div>
+            : <div className="flex flex-wrap items-center gap-3"><DocumentChoices file="insurance" frame="page" accept={IMAGES_OR_PDF} title="Take a photo of your insurance policy" hint="Lay the policy or certificate flat in good light and fill the frame, so the policy number, the car and the dates can be read." have={false} busy={busyKind === "insurance"} onFile={(f) => onUpload("insurance", f)} />{err("insurance")}</div>}
           {sent("insurance")}
         </DocCard>
       ) : null}
