@@ -22,7 +22,7 @@ Do this twice, once per site: **Add New, Project**, import the `9jaRide` reposit
 |---|---|---|
 | Project name | `ninejaride-admin` | `ninejaride` |
 | Root Directory | `admin` | `website-next` |
-| Framework | Vite (detected) | Next.js (detected) |
+| Framework | Vite (detected) | Other: `vercel.json` sets it, the site is static files |
 | Production Branch | `staging` | `staging` |
 | Environment variable | `VITE_API_BASE` = `https://ninejaride-api.onrender.com` | `NEXT_PUBLIC_API_BASE` = `https://ninejaride-api.onrender.com` |
 | Optional | `VITE_MAPBOX_TOKEN` (public `pk.` token, for the live map) | |
