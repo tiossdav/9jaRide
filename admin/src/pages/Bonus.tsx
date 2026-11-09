@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { sentence } from '../capitalize';
 import { Link } from 'react-router-dom';
 import { call, get, post } from '../api';
 import { Pager, Segmented, Toast, useAction, useConfirm } from '../bits';
@@ -110,7 +111,7 @@ function SourceForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       <h3 style={{ marginTop: 0 }}>Add a source account</h3>
       <p className="note">A name for where the bonus money comes from, for example the bank account it is held in. It is kept outside the app's own books, so it shows as negative as it funds the bonus account. After adding it, choose it above.</p>
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
-      <div className="field"><label htmlFor="sn">Account name</label><input id="sn" className="input" value={name} maxLength={60} placeholder="For example Bonus account, GTBank" onChange={(e) => setName(e.target.value)} autoFocus /></div>
+      <div className="field"><label htmlFor="sn">Account name</label><input id="sn" className="input" value={name} maxLength={60} placeholder="For example Bonus account, GTBank" onChange={(e) => setName(sentence(e.target.value))} autoFocus /></div>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={act.busy || name.trim().length < 3} onClick={() => act.run(async () => { await post('/admin/bonus/sources', { name: name.trim() }); onDone(); })}>{act.busy ? 'Saving...' : 'Add account'}</button>

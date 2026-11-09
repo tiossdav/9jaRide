@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { DatePicker } from "./DatePicker";
 import { formatMoneyInput } from "@/lib/money";
+import { capitaliseWords } from "@/lib/text";
 import type { Availability } from "./draft";
 
 /** The look of the driver form: small, calm, dark green like the rest of the site. */
@@ -65,6 +66,8 @@ interface FieldProps {
   max?: string;
   /** Money: shown with thousands separators as it is typed ("whole" naira, or "decimal" for kobo). The value given to onChange is the formatted text; use amountToKobo to read it. */
   money?: "whole" | "decimal";
+  /** A name, address or similar free text: every word gets a capital letter as it is typed. Never for an email, a number, a code or a password. */
+  capitalise?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
   /** Pressing Enter in this box does this instead of submitting the step (for a box with its own button, like the email code). */
@@ -111,7 +114,7 @@ export function AutofillForm({ onSubmit, children, label }: { onSubmit: () => vo
   );
 }
 
-export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, disabled, readOnly, onEnter, onBlur, why }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, type = "text", inputMode, autoComplete, maxLength, hint, error, status, okText, prefix, optional, name, min, max, money, capitalise, disabled, readOnly, onEnter, onBlur, why }: FieldProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const isDate = type === "date";
@@ -135,11 +138,20 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
               label={typeof label === "string" ? label : "Date"}
               className={`${inputBase} w-full ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`} />
           ) : <input
-            ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength}
+            ref={box} id={id} name={name} type={type} min={min} max={max} inputMode={inputMode} autoComplete={autoComplete ?? "off"} maxLength={maxLength} autoCapitalize={capitalise ? "words" : type === "email" ? "none" : undefined}
             onBlur={onBlur}
             onKeyDown={onEnter ? (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } } : undefined}
             value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly}
             onChange={(e) => {
+              if (capitalise && !money) {
+                const el = e.target;
+                const typed = el.value;
+                const fixed = capitaliseWords(typed);
+                onChange(fixed);
+                // the box is rewritten when a letter changes case, which moves the cursor to the end: put it back
+                if (fixed !== typed) { const at = el.selectionStart ?? fixed.length; requestAnimationFrame(() => { try { box.current?.setSelectionRange(at, at); } catch { /* not supported here */ } }); }
+                return;
+              }
               if (!money) { onChange(e.target.value); return; }
               // format as it is typed and put the cursor back where it was, so editing in the middle does not jump to the end
               const el = e.target;
