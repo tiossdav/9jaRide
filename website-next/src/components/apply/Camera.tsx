@@ -78,7 +78,7 @@ function CameraWindow({ facing, title, hint, name, onPhoto, onClose }: { facing:
       <div className="flex max-h-full w-full max-w-[520px] flex-col gap-4 overflow-auto rounded-t-2xl border border-line bg-panel p-5 sm:rounded-2xl">
         <div className="flex flex-col gap-1">
           <h2 className="display text-[20px]">{title}</h2>
-          <p className="text-[13px] leading-[1.5] text-muted">{hint}</p>
+          <p className="text-[13px] leading-[1.5] text-soft">{hint}</p>
         </div>
         <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-black">
           {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -56,7 +56,7 @@ export function Hero() {
               Become a Driver &rarr;
             </Link>
           </div>
-          <ul className="mt-[34px] flex flex-wrap gap-x-[22px] gap-y-2 text-[13px] font-medium text-muted">
+          <ul className="mt-[34px] flex flex-wrap gap-x-[22px] gap-y-2 text-[13px] font-medium text-soft">
             {FACTS.map((f) => (
               <li key={f} className="flex items-center gap-[7px]">
                 <Tick />

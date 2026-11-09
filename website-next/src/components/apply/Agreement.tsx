@@ -36,7 +36,7 @@ export function AgreementBlock({ d, set, problems }: { d: Draft; set: (p: Partia
   if (kind === "fully_paid") {
     return (
       <Box title="CONFIRM YOUR CAR">
-        <p className="text-[13px] leading-[1.55] text-muted">{FULLY_PAID_STATEMENT}</p>
+        <p className="text-[13px] leading-[1.55] text-soft">{FULLY_PAID_STATEMENT}</p>
         <Accept d={d} set={set} error={problems.agreed} label="I confirm that my car is fully paid for." />
       </Box>
     );
@@ -46,7 +46,7 @@ export function AgreementBlock({ d, set, problems }: { d: Draft; set: (p: Partia
     const ready = owedOk(d.owed) && shareOk(d.share);
     return (
       <Box title="YOUR REPAYMENT AGREEMENT">
-        <p className="text-[13px] leading-[1.55] text-muted">
+        <p className="text-[13px] leading-[1.55] text-soft">
           An agreed percentage of your daily earnings is set aside toward the balance you owe on your car. It is worked out on what you earn <strong className="text-[#eaf5ee]">after</strong> the
           9jaRide service charge and tax, is kept in its own balance apart from your spendable wallet, and stops when the balance is paid. Our team confirms the final share
           before anything starts, and you accept it again in the driver app.

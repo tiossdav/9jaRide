@@ -34,7 +34,7 @@ export function RideExperience() {
         <Reveal className="min-w-0 flex-[1_1_440px]">
           <div className="eyebrow text-neon">THE RIDE EXPERIENCE</div>
           <h2 className="display mt-3 max-w-[460px] text-[34px] leading-[1.1]">Watch a ride happen, start to finish.</h2>
-          <p className="mt-3.5 max-w-[440px] text-[15px] leading-[1.6] text-muted">This is the real flow inside the 9jaRide app. Pick a moment, or let it play.</p>
+          <p className="mt-3.5 max-w-[440px] text-[15px] leading-[1.6] text-soft">This is the real flow inside the 9jaRide app. Pick a moment, or let it play.</p>
           <div className="mt-[26px] flex max-w-[440px] flex-col gap-[7px]">
             {STEPS.map(([t, s], i) => (
               <button
@@ -49,7 +49,7 @@ export function RideExperience() {
                   i === step ? "bg-neon/[.12] outline outline-1 -outline-offset-1 outline-neon" : "outline outline-1 -outline-offset-1 outline-white/10"
                 }`}
               >
-                <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[11.5px] font-bold ${i === step ? "bg-neon text-night" : "bg-white/[.07] text-muted"}`}>0{i + 1}</span>
+                <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-[11.5px] font-bold ${i === step ? "bg-neon text-night" : "bg-white/[.07] text-soft"}`}>0{i + 1}</span>
                 <span className="flex-1">
                   <span className="block text-[14.5px] font-semibold">{t}</span>
                   <span className="mt-px block text-[12.5px] text-quiet">{s}</span>

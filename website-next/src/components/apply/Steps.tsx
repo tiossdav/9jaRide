@@ -54,7 +54,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
           <div className="flex flex-col gap-2.5 text-center sm:text-left">
             <div className="flex flex-col gap-0.5">
               <span className="text-[14.5px] font-bold">{d.uploads.selfie ? "Photo added" : "Add a clear photo of your face"}</span>
-              <span className="text-[13px] leading-[1.5] text-muted">Take a new photo with your camera: face the camera in good light, with no sunglasses or hat. Riders and our team will see it. You cannot choose a photo from your gallery.</span>
+              <span className="text-[13px] leading-[1.5] text-soft">Take a new photo with your camera: face the camera in good light, with no sunglasses or hat. Riders and our team will see it. You cannot choose a photo from your gallery.</span>
             </div>
             <div className="flex flex-wrap justify-center gap-2.5 sm:justify-start">
               <CameraButton label={d.uploads.selfie ? "Retake photo" : "Take photo"} facing="user" name="selfie.jpg" busy={photo.busy} onPhoto={photo.pick}
@@ -64,7 +64,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
         </div>
         <ErrorText>{photo.problem ?? problems.selfie}</ErrorText>
       </div>
-      <div className="flex items-center gap-3 rounded-[10px] border border-line bg-deep px-3.5 py-3 text-[13px] leading-[1.5] text-muted">
+      <div className="flex items-center gap-3 rounded-[10px] border border-line bg-deep px-3.5 py-3 text-[13px] leading-[1.5] text-soft">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7cff80" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>
         We will email you about your application, at the address above.
       </div>
@@ -100,7 +100,7 @@ export function VehicleStep({ d, set, problems, arr }: StepProps) {
             <Field label="Model" name="vehicle_make" value={d.make} onChange={(v) => set({ make: v })} placeholder="Toyota Corolla" error={problems.make} />
             <Field label="Colour" name="vehicle_colour" value={d.colour} onChange={(v) => set({ colour: v })} placeholder="Silver" error={problems.colour} />
           </div>
-          <p className="text-[12.5px] font-semibold text-muted">{arr.asksForOwner ? "Who you are paying for the vehicle: details below." : arr.asksForPaymentDetails ? "The vehicle is yours. Tell us what you still owe below." : "The vehicle is yours."}</p>
+          <p className="text-[12.5px] font-semibold text-soft">{arr.asksForOwner ? "Who you are paying for the vehicle: details below." : arr.asksForPaymentDetails ? "The vehicle is yours. Tell us what you still owe below." : "The vehicle is yours."}</p>
         </>
       ) : null}
       {arr?.asksForPaymentDetails ? (

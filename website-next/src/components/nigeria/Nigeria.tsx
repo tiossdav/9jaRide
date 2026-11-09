@@ -45,7 +45,7 @@ export function Nigeria() {
             <div className="eyebrow text-neon">ACROSS NIGERIA</div>
             <h2 className="display mt-3 text-[34px] leading-[1.1]">Built for how Nigeria moves.</h2>
           </div>
-          <p className="m-0 max-w-[380px] text-[15px] leading-[1.6] text-muted">
+          <p className="m-0 max-w-[380px] text-[15px] leading-[1.6] text-soft">
             People move between cities, markets, campuses and neighbourhoods every day. 9jaRide is being built to connect all of it, one city at a time.
           </p>
         </Reveal>
@@ -117,7 +117,7 @@ export function Nigeria() {
             <div className="mt-[22px] min-h-[128px] rounded-[14px] border border-neon/25 bg-panel px-[22px] py-5" aria-live="polite">
               <div className="display text-2xl">{cur.name}</div>
               <div className="mt-0.5 text-[13px] font-semibold text-neon">{cur.tag}</div>
-              <p className="mt-2.5 text-sm leading-[1.55] text-muted">{cur.text}</p>
+              <p className="mt-2.5 text-sm leading-[1.55] text-soft">{cur.text}</p>
             </div>
             <p className="mt-4 text-xs leading-[1.5] text-[#6f8878]">
               The routes show the connections we are building toward, not where rides run today. Availability depends on where drivers have joined; the app always shows you what is available near you.

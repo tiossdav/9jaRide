@@ -81,7 +81,7 @@ export function EmailVerify({ email, verified, onVerified }: { email: string; ve
   }
   return (
     <div className="flex flex-col gap-3 rounded-[12px] border border-line bg-deep p-3.5">
-      <p className="text-[13px] leading-[1.5] text-muted">Verify this email address to continue. We send a code to it; typing the address is not enough.</p>
+      <p className="text-[13px] leading-[1.5] text-soft">Verify this email address to continue. We send a code to it; typing the address is not enough.</p>
       {sentTo === address ? (
         <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
           <Field label="Verification code" inputMode="numeric" autoComplete="one-time-code" name="email_code" onEnter={() => { if (busy === null && code.length >= codeLength) void verify(); }} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} placeholder={"0".repeat(codeLength)} maxLength={6} />

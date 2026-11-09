@@ -126,7 +126,7 @@ export function Safety() {
         <Reveal className="min-w-0 flex-[1_1_400px]">
           <div className="eyebrow text-neon">SAFETY</div>
           <h2 className="display mt-3 max-w-[420px] text-[34px] leading-[1.1]">Your safety matters every kilometre.</h2>
-          <p className="mt-3.5 max-w-[420px] text-[15px] leading-[1.6] text-muted">
+          <p className="mt-3.5 max-w-[420px] text-[15px] leading-[1.6] text-soft">
             Safety is built into every part of a trip, from who picks you up to what happens if something feels wrong. Pick a feature to see where it lives in the app.
           </p>
           <div className="mt-6 flex max-w-[420px] flex-col gap-1.5">
@@ -157,7 +157,7 @@ export function Safety() {
             <RiderPhone />
             <div className="w-full max-w-[320px] rounded-xl border border-neon bg-neon/[.12] px-3 py-2.5" aria-live="polite">
               <div className="text-[13px] font-bold">{FEATURES[on].t}</div>
-              <div className="mt-0.5 text-[11.5px] leading-[1.4] text-muted">{FEATURES[on].s}</div>
+              <div className="mt-0.5 text-[11.5px] leading-[1.4] text-soft">{FEATURES[on].s}</div>
             </div>
             <div className="text-[10px] text-[#6f8878]">Map data &copy; OpenStreetMap contributors</div>
           </div>
@@ -201,7 +201,7 @@ export function Safety() {
                 }}
               >
                 <div className="text-[13px] font-bold">{f.t}</div>
-                <div className="mt-0.5 text-[11.5px] leading-[1.4] text-muted">{f.s}</div>
+                <div className="mt-0.5 text-[11.5px] leading-[1.4] text-soft">{f.s}</div>
               </div>
             ))}
           </div>

@@ -31,7 +31,7 @@ export function CardHead({ step, total, title, intro }: { step?: number; total?:
     <div className="flex flex-col gap-1.5">
       {step ? <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">STEP {step} OF {total}</span> : null}
       <h2 className="display text-[26px] leading-[1.15]">{title}</h2>
-      {intro ? <p className="text-[14px] leading-[1.55] text-muted">{intro}</p> : null}
+      {intro ? <p className="text-[14px] leading-[1.55] text-soft">{intro}</p> : null}
     </div>
   );
 }
@@ -124,7 +124,7 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
   }, []);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-[12.5px] font-semibold text-muted">
+      <label htmlFor={id} className="text-[12.5px] font-semibold text-soft">
         {label}{optional ? <span className="ml-1 font-medium text-quiet">(optional)</span> : null}
       </label>
       <div className="flex gap-2">
@@ -181,7 +181,7 @@ export function Buttons({ children }: { children: ReactNode }) {
 }
 
 export function Notice({ children, tone = "bad" }: { children: ReactNode; tone?: "bad" | "info" | "warn" }) {
-  const look = tone === "bad" ? "border-[#7a2f2f] bg-[#2a1313] text-[#ffb0b0]" : tone === "warn" ? "border-[#6b5420] bg-[#241d0b] text-[#f2c14e]" : "border-line bg-deep text-muted";
+  const look = tone === "bad" ? "border-[#7a2f2f] bg-[#2a1313] text-[#ffb0b0]" : tone === "warn" ? "border-[#6b5420] bg-[#241d0b] text-[#f2c14e]" : "border-line bg-deep text-soft";
   return <div role={tone === "bad" ? "alert" : "status"} className={`rounded-[10px] border px-3.5 py-2.5 text-[13px] leading-[1.5] ${look}`}>{children}</div>;
 }
 
@@ -190,7 +190,7 @@ export function Pills<T extends string>({ value, options, onChange, label }: { v
     <div role="group" aria-label={label} className="flex gap-2.5">
       {options.map((o) => (
         <button key={o.code} type="button" aria-pressed={value === o.code} onClick={() => onChange(o.code)}
-          className={`h-10 flex-1 rounded-full border text-[14px] transition ${value === o.code ? "border-2 border-neon bg-[#0d2b1c] font-bold text-[#eaf5ee]" : "border-line bg-deep font-semibold text-muted hover:border-[#2a4a37]"}`}>
+          className={`h-10 flex-1 rounded-full border text-[14px] transition ${value === o.code ? "border-2 border-neon bg-[#0d2b1c] font-bold text-[#eaf5ee]" : "border-line bg-deep font-semibold text-soft hover:border-[#2a4a37]"}`}>
           {o.label}
         </button>
       ))}
@@ -225,7 +225,7 @@ export function ChoiceCard({ title, info, selected, onSelect }: { title: string;
         </span>
         <span className="min-w-0 flex-1 text-[15px] font-bold leading-snug">{title}</span>
         <button type="button" onClick={() => setOpen((o) => !o)} onMouseEnter={() => setOpen(true)} aria-expanded={open} aria-controls={panelId} aria-label={`About ${title}`}
-          className="pointer-events-auto -my-2 -mr-2 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 motion-reduce:transition-none">
+          className="pointer-events-auto -my-2 -mr-2 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-soft transition hover:text-neon focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-neon/40 motion-reduce:transition-none">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5M12 7.6v.2" /></svg>
         </button>
       </div>
@@ -280,7 +280,7 @@ export function DocCard({ title, done, note, children }: { title: string; done?:
         <span className="text-[15.5px] font-bold">{title}</span>
         {done ? <span className="rounded-full border border-neon bg-[#0d2b1c] px-2.5 py-0.5 text-[11.5px] font-bold text-neon">Uploaded</span> : null}
       </div>
-      {note ? <div className="text-[13px] leading-[1.5] text-muted">{note}</div> : null}
+      {note ? <div className="text-[13px] leading-[1.5] text-soft">{note}</div> : null}
       {children}
     </div>
   );
