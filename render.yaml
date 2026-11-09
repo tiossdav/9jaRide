@@ -1,6 +1,6 @@
-# Render blueprint for a hosted TEST copy of 9jaRide: the API, its database and cache, and the admin portal.
+# Render blueprint for a hosted TEST copy of 9jaRide: the API, its database and cache. (The admin portal and website are on Vercel.)
 # Steps are in DEPLOY.md. Names become the web addresses (https://<name>.onrender.com); if Render says a name is taken,
-# change it here and in ADMIN_ORIGIN / VITE_API_BASE below.
+# change it here and in the Vercel projects' VITE_API_BASE / NEXT_PUBLIC_API_BASE.
 
 databases:
   - name: ninejaride-db
@@ -63,9 +63,9 @@ services:
       - key: NIN_PROVIDER
         value: stub
       - key: ADMIN_ORIGIN
-        value: https://ninejaride-admin.onrender.com
+        value: https://ninejaride-admin.vercel.app   # the staging admin portal on Vercel; if Vercel gives a different address, change it here
       - key: WEBSITE_ORIGIN        # the staging website may call the API (CORS)
-        value: https://ninejaride.onrender.com
+        value: https://ninejaride.vercel.app   # same for the staging website
       - key: ADMIN_BOOTSTRAP_EMAIL     # asked for when the blueprint is applied; creates the first admin
         sync: false
       - key: ADMIN_BOOTSTRAP_PASSWORD  # at least 12 characters; change it after the first sign-in
@@ -77,43 +77,5 @@ services:
       - key: MAPBOX_ACCESS_TOKEN       # place search, addresses and routes in the rider and driver apps; paste it in the dashboard, never in git
         sync: false
 
-  # The admin portal (static files)
-  - type: web
-    name: ninejaride-admin
-    runtime: static
-    rootDir: admin
-    buildCommand: npm ci --include=dev && npm run build
-    staticPublishPath: dist
-    envVars:
-      - key: VITE_API_BASE
-        value: https://ninejaride-api.onrender.com
-      - key: VITE_MAPBOX_TOKEN      # public Mapbox token (pk.) for the live map: set it in the Render dashboard
-        sync: false
-    routes:
-      - type: rewrite              # the portal's own pages (/trips, /drivers...) all load index.html
-        source: /*
-        destination: /index.html
-    headers:                       # the same protections as the live sites (deploy/hostinger/nginx-security-headers.conf)
-      - { path: /*, name: X-Content-Type-Options, value: nosniff }
-      - { path: /*, name: X-Frame-Options, value: DENY }
-      - { path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin }
-      - { path: /*, name: Permissions-Policy, value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" }
-
-  # The public website (static files), staging copy: the driver sign-up form here talks to the staging API above
-  - type: web
-    name: ninejaride
-    runtime: static
-    rootDir: website-next
-    buildCommand: npm ci --include=dev && npm run build     # next.config.ts exports static files to out/
-    staticPublishPath: out
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: NEXT_PUBLIC_API_BASE
-        value: https://ninejaride-api.onrender.com
-    headers:                       # the same protections as the live site (deploy/hostinger/nginx-security-headers.conf)
-      - { path: /*, name: X-Content-Type-Options, value: nosniff }
-      - { path: /*, name: X-Frame-Options, value: DENY }
-      - { path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin }
-      - { path: /*, name: Permissions-Policy, value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" }
-      - { path: /_next/static/*, name: Cache-Control, value: "public, max-age=31536000, immutable" }
+  # The staging admin portal (admin/) and website (website-next/) are NOT here: they are hosted on Vercel (admin/vercel.json, website-next/vercel.json).
+  # Render keeps only the API, its database and its cache. See DEPLOY.md.
