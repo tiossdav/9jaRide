@@ -196,7 +196,9 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
             </div>
           )}
         </header>
-        <main className="page"><Outlet context={{ me, today }} /></main>
+        {/* Someone invited with a one-time password must choose their own before anything else. The server refuses every other request until they do, so the page is held
+            back until then: opened behind the dialog it would load into an error that stays on screen after the password is changed. */}
+        <main className="page">{me?.mustChangePassword ? null : <Outlet context={{ me, today }} />}</main>
         <NotificationStack api={notices} />
       </div>
       {confirm.node}

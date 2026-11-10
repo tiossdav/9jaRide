@@ -12,7 +12,7 @@ test('changing the commission needs a different admin, and shares must add up', 
   await signInAs(page, 'ADMIN');
   await page.goto('/setup/revenue');
   await page.getByRole('button', { name: 'Propose a change' }).click();
-  await page.getByLabel('Commission (% of the fare)').fill('15');
+  await page.getByLabel('9jaRide service charge (% of the fare)').fill('15');
   await page.getByLabel('Party 1 share').fill('60'); // now adds up to 60%
   await expect(page.getByText(/must be 100%/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send for approval' })).toBeDisabled();

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from './api';
 import Layout from './Layout';
@@ -68,5 +68,25 @@ describe('sidebar by role', () => {
     await userEvent.click(side.getByRole('button', { name: 'Collapse sidebar' }));
     expect(localStorage.getItem('side')).toBe('1');
     expect(side.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
+  });
+});
+
+describe('a newly invited person', () => {
+  const show = async (mustChangePassword: boolean) => {
+    vi.spyOn(api, 'get').mockResolvedValue({ id: '1', name: 'New Person', role: 'support', email: 'n@example.test', mustChangePassword });
+    render(<MemoryRouter initialEntries={['/']}><Routes><Route element={<Layout toggleTheme={() => undefined} />}><Route index element={<div>THE PAGE</div>} /></Route></Routes></MemoryRouter>);
+    await screen.findByText('New Person');
+  };
+
+  it('is asked for their own password first, and the page behind waits (it would load into an error the server gives until then)', async () => {
+    await show(true);
+    expect(await screen.findByText('Choose your own password')).toBeInTheDocument();
+    expect(screen.queryByText('THE PAGE')).not.toBeInTheDocument();
+  });
+
+  it('sees the page at once when no password change is waiting', async () => {
+    await show(false);
+    expect(await screen.findByText('THE PAGE')).toBeInTheDocument();
+    expect(screen.queryByText('Choose your own password')).not.toBeInTheDocument();
   });
 });
