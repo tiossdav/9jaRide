@@ -19,7 +19,7 @@ export function Footer() {
         <Reveal delay={0} className="grid grid-cols-2 gap-7 md:grid-cols-[1.6fr_repeat(4,1fr)]">
           <div className="col-span-2 md:col-span-1">
             <Link href="/" aria-label="9jaRide Pro home" className="block">
-              <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-11 w-auto" />
+              <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-14 w-auto" />
             </Link>
             <p className="mt-3.5 max-w-[240px] text-[13.5px] leading-[1.6] text-quiet">Modern mobility, built in Nigeria. Safe, reliable rides, wherever the journey goes.</p>
           </div>
