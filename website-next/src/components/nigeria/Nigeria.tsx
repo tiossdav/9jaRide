@@ -39,7 +39,7 @@ export function Nigeria() {
 
   return (
     <section id="about" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
-      <div className="relative mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
+      <div className="relative mx-auto max-w-(--wrap) px-5 sm:px-7 lg:px-[38px]">
         <Reveal className="flex flex-wrap items-end justify-between gap-9">
           <div className="max-w-[560px]">
             <div className="eyebrow text-neon">ACROSS NIGERIA</div>

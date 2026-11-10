@@ -122,7 +122,7 @@ export function Safety() {
 
   return (
     <section id="safety" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
-      <div className="mx-auto flex max-w-(--wrap) flex-wrap items-center gap-10 px-5 sm:px-[38px]">
+      <div className="mx-auto flex max-w-(--wrap) flex-wrap items-center gap-10 px-5 sm:px-7 lg:px-[38px]">
         <Reveal className="min-w-0 flex-[1_1_400px]">
           <div className="eyebrow text-neon">SAFETY</div>
           <h2 className="display mt-3 max-w-[420px] text-[34px] leading-[1.1]">Your safety matters every kilometre.</h2>

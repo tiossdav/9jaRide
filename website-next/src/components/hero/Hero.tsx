@@ -39,7 +39,7 @@ export function Hero() {
       {/* on phones the words sit on a darker wash so they stay easy to read */}
       <div className="absolute inset-0 bg-night/55 lg:hidden" />
 
-      <div className="relative z-[2] mx-auto max-w-(--wrap) px-5 pb-48 pt-32 sm:px-[38px] sm:pb-36 lg:pb-28 lg:pt-[150px]">
+      <div className="relative z-[2] mx-auto max-w-(--wrap) px-5 pb-48 pt-32 sm:px-7 lg:px-[38px] sm:pb-36 lg:pb-28 lg:pt-[150px]">
         <div className="anim-rise max-w-[540px]">
           <div className="inline-flex items-center gap-[9px] rounded-full border border-neon/30 bg-neon/[.07] px-[13px] py-1.5 text-[12.5px] font-semibold text-neon-soft">
             <span className="h-1.5 w-1.5 rounded-full bg-neon" />
@@ -114,7 +114,7 @@ export function Hero() {
       </div>
 
       <div className="absolute inset-x-0 bottom-0 z-[2]">
-        <div className="mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
+        <div className="mx-auto max-w-(--wrap) px-5 sm:px-7 lg:px-[38px]">
           <ul className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/10 py-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-0 lg:py-5">
             {TRUST.map(({ label, Icon }, i) => (
               <li key={label} className={`flex items-center gap-3 text-[13.5px] font-semibold leading-tight text-[#dbe8df] lg:px-5 lg:first:pl-0 lg:last:pr-0 ${i > 0 ? "lg:border-l lg:border-white/10" : ""}`}>
