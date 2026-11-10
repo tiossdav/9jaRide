@@ -1,2 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- the document camera asks for this on screen, the first time it opens -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- a phone without a camera can still install the app: it just cannot take pictures (the gallery still works) -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <application>
+        <activity
+            android:name="com.ninejaride.core.ui.capture.DocumentCameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+</manifest>

@@ -177,7 +177,8 @@ class PictureSource(val camera: (kind: String) -> Unit, val gallery: (kind: Stri
 @Composable
 private fun rememberPictureSource(vm: DriverViewModel): PictureSource {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) vm.pictureArrived() else vm.pictureCancelled() }
+    // the same capture screen for every document (live view, a frame that fits the item, a light, then Retake or Use photo), instead of Android's own camera app
+    val camera = rememberLauncherForActivityResult(com.ninejaride.core.ui.capture.CaptureDocument()) { ok -> if (ok) vm.pictureArrived() else vm.pictureCancelled() }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.pictureArrived(uri) else vm.pictureCancelled() }
     return remember(camera, gallery) {
         PictureSource(
@@ -185,11 +186,27 @@ private fun rememberPictureSource(vm: DriverViewModel): PictureSource {
                 val dir = java.io.File(ctx.cacheDir, "photos").apply { mkdirs() }
                 val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(dir, "shot_${System.currentTimeMillis()}.jpg"))
                 vm.expectPicture(kind, uri.toString())
-                camera.launch(uri)
+                val frame = when (kind) {
+                    "selfie" -> com.ninejaride.core.ui.capture.CaptureFrame.Face
+                    "vehicle_photo" -> com.ninejaride.core.ui.capture.CaptureFrame.Car
+                    "insurance" -> com.ninejaride.core.ui.capture.CaptureFrame.Page
+                    else -> com.ninejaride.core.ui.capture.CaptureFrame.Card
+                }
+                camera.launch(com.ninejaride.core.ui.capture.CaptureRequest(uri, frame, front = kind == "selfie", title = captureTitle(kind)))
             },
             gallery = { kind -> vm.expectPicture(kind); gallery.launch("image/*") },
         )
     }
+}
+
+/** What the capture screen says it is for. */
+private fun captureTitle(kind: String) = when (kind) {
+    "selfie" -> "Take your photo"
+    "vehicle_photo" -> "Take a photo of the car"
+    "drivers_licence" -> "Take a photo of your licence"
+    "lassdri" -> "Take a photo of your LASDRI card"
+    "insurance" -> "Take a photo of your insurance"
+    else -> "Take a photo"
 }
 
 /** Documents that must be photographed on the spot: the driver's own face and the car. Everything else may also come from the gallery. */
