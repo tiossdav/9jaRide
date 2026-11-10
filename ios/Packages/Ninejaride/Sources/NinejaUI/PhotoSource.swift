@@ -13,31 +13,9 @@ public struct PictureRequest: Identifiable, Equatable {
     public init(kind: String, camera: Bool) { self.kind = kind; self.camera = camera }
 }
 
-/// The camera as a full-screen page.
-struct CameraPage: UIViewControllerRepresentable {
-    let onShot: (Data?) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(onShot) }
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let p = UIImagePickerController()
-        p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
-        p.delegate = context.coordinator
-        return p
-    }
-    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onShot: (Data?) -> Void
-        init(_ f: @escaping (Data?) -> Void) { onShot = f }
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            let image = info[.originalImage] as? UIImage
-            onShot(image?.jpegData(compressionQuality: 0.95))
-        }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onShot(nil) }
-    }
-}
-
 public extension View {
     /// Shows the camera or the gallery when `request` is set, and calls `onPicture` with the picture's bytes (a JPEG or whatever the gallery holds).
-    /// The camera is used only when the person has allowed it; the system asks the first time.
+    /// The camera is the same capture screen for every document (DocumentCamera.swift); it asks for permission the first time.
     func pictureSource(_ request: Binding<PictureRequest?>, onPicture: @escaping (String, Data) -> Void) -> some View {
         modifier(PictureSourceModifier(request: request, onPicture: onPicture))
     }
@@ -60,7 +38,7 @@ struct PictureSourceModifier: ViewModifier {
                 request = nil
             }
             .fullScreenCover(isPresented: $showCamera) {
-                CameraPage { data in showCamera = false; if let data { onPicture(kind, data) } }.ignoresSafeArea()
+                DocumentCameraPage(kind: kind) { data in showCamera = false; if let data { onPicture(kind, data) } }
             }
             .photosPicker(isPresented: $showGallery, selection: $galleryItem, matching: .images)
             .onChange(of: galleryItem) { _, item in
