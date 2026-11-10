@@ -130,7 +130,7 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
       <AutofillForm onSubmit={() => void ask(creating ? "sms" : method)} label={creating ? "Create your account" : "Sign in"}>
       <CardHead step={creating ? 1 : undefined} total={6} title={creating ? "Create your account" : "Sign in to continue"}
         intro={creating ? "We'll send a one-time code to confirm it's you." : "Use the number you applied with. We'll send you a one-time code."} />
-      {creating ? <Field label="Full name" value={name} onChange={setName} placeholder="As on your driver's licence" autoComplete="name" name="name" /> : null}
+      {creating ? <Field capitalise label="Full name" value={name} onChange={setName} placeholder="As on your driver's licence" autoComplete="name" name="name" /> : null}
       <Field
         label="Mobile number" value={spacedPhone(phone)} onChange={(v) => setPhone(nationalPhone(v))} placeholder="0803 000 0010" name="tel-national" type="tel" inputMode="tel" autoComplete="tel-national"
         prefix={<span className="flex h-11 items-center rounded-[10px] border border-line bg-deep px-3 text-[13.5px] font-semibold text-soft">NG +234</span>}

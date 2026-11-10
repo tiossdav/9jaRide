@@ -34,7 +34,7 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
         <Field label="Email address" name="email" type="email" inputMode="email" value={d.email} onChange={(v) => set({ email: v.trim() })} placeholder="you@example.com" autoComplete="email" error={problems.email} hint="We email you about your application, and use it for sign-in codes." />
       </div>
       <EmailVerify email={d.email} verified={d.emailVerified} onVerified={(email) => set({ emailVerified: email })} />
-      <Field label="Home address" name="address" value={d.address} onChange={(v) => set({ address: v })} placeholder="House number, street, area, city" autoComplete="street-address" error={problems.address} />
+      <Field capitalise label="Home address" name="address" value={d.address} onChange={(v) => set({ address: v })} placeholder="House number, street, area, city" autoComplete="street-address" error={problems.address} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="NIN (National Identification Number)" name="nin" inputMode="numeric" value={d.nin} onChange={(v) => set({ nin: onlyDigits(v, 11) })} placeholder="11 digits"
           error={problems.nin ?? (nin === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(nin)} okText="Available."
@@ -76,11 +76,11 @@ export function KinStep({ d, set, problems }: Omit<StepProps, "arr">) {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Full name" name="kin_name" value={d.kinName} onChange={(v) => set({ kinName: v })} placeholder="Next of kin's full name" error={problems.kinName} />
+        <Field capitalise label="Full name" name="kin_name" value={d.kinName} onChange={(v) => set({ kinName: v })} placeholder="Next of kin's full name" error={problems.kinName} />
         <Field label="Phone number" name="kin_phone" type="tel" inputMode="tel" value={spacedPhone(d.kinPhone)} onChange={(v) => set({ kinPhone: nationalPhone(v) })} placeholder="0803 000 0010" error={problems.kinPhone} />
       </div>
-      <Field label="Relationship" name="kin_relationship" optional value={d.kinRelationship} onChange={(v) => set({ kinRelationship: v })} placeholder="Spouse, parent, sibling..." />
-      <Field label="Address" name="kin_address" value={d.kinAddress} onChange={(v) => set({ kinAddress: v })} placeholder="Next of kin's address" error={problems.kinAddress} />
+      <Field capitalise label="Relationship" name="kin_relationship" optional value={d.kinRelationship} onChange={(v) => set({ kinRelationship: v })} placeholder="Spouse, parent, sibling..." />
+      <Field capitalise label="Address" name="kin_address" value={d.kinAddress} onChange={(v) => set({ kinAddress: v })} placeholder="Next of kin's address" error={problems.kinAddress} />
     </>
   );
 }
@@ -97,8 +97,8 @@ export function VehicleStep({ d, set, problems, arr }: StepProps) {
         <>
           <Field label="Plate number" name="plate" value={showPlate(d.plate)} onChange={(v) => set({ plate: cleanPlate(v) })} placeholder="ABC-123XY" autoComplete="off" error={problems.plate} hint="Three letters, three digits, two letters" />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Model" name="vehicle_make" value={d.make} onChange={(v) => set({ make: v })} placeholder="Toyota Corolla" error={problems.make} />
-            <Field label="Colour" name="vehicle_colour" value={d.colour} onChange={(v) => set({ colour: v })} placeholder="Silver" error={problems.colour} />
+            <Field capitalise label="Model" name="vehicle_make" value={d.make} onChange={(v) => set({ make: v })} placeholder="Toyota Corolla" error={problems.make} />
+            <Field capitalise label="Colour" name="vehicle_colour" value={d.colour} onChange={(v) => set({ colour: v })} placeholder="Silver" error={problems.colour} />
           </div>
           <p className="text-[12.5px] font-semibold text-soft">{arr.asksForOwner ? "Who you are paying for the vehicle: details below." : arr.asksForPaymentDetails ? "The vehicle is yours. Tell us what you still owe below." : "The vehicle is yours."}</p>
         </>
@@ -116,7 +116,7 @@ export function VehicleStep({ d, set, problems, arr }: StepProps) {
         <div className="flex flex-col gap-4 rounded-[14px] border border-line p-4">
           <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">WHO OWNS THE CAR</span>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Owner name" name="owner_name" value={d.ownerName} onChange={(v) => set({ ownerName: v })} placeholder="Full name of the owner" error={problems.ownerName} />
+            <Field capitalise label="Owner name" name="owner_name" value={d.ownerName} onChange={(v) => set({ ownerName: v })} placeholder="Full name of the owner" error={problems.ownerName} />
             <Field label="Owner phone number" name="owner_phone" type="tel" inputMode="tel" value={spacedPhone(d.ownerPhone)} onChange={(v) => set({ ownerPhone: nationalPhone(v) })} placeholder="0803 000 0010" error={problems.ownerPhone} />
           </div>
           <Field label="Share of your earnings toward the car (%)" inputMode="decimal" value={d.share} onChange={(v) => set({ share: v.replace(/[^\d.]/g, "").slice(0, 5) })} placeholder="e.g. 20" error={problems.share}
