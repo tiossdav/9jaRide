@@ -30,7 +30,7 @@ export function RideExperience() {
   return (
     <section id="ride" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
       <div className="pointer-events-none absolute right-[120px] top-20 h-[760px] w-[760px] rounded-full" style={{ background: "radial-gradient(closest-side,rgba(1,255,7,.11),rgba(1,255,7,0) 70%)" }} />
-      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-14 px-5 sm:px-7">
+      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-14 px-5 sm:px-[38px]">
         <Reveal className="min-w-0 flex-[1_1_440px]">
           <div className="eyebrow text-neon">THE RIDE EXPERIENCE</div>
           <h2 className="display mt-3 max-w-[460px] text-[34px] leading-[1.1]">Watch a ride happen, start to finish.</h2>

@@ -59,7 +59,7 @@ export default function Drive() {
             <Image src="/images/car-driving.jpg" alt="A 9jaRide driver at the wheel of a green car" fill priority sizes="100vw" className="object-cover" style={{ objectPosition: "66% 50%" }} />
           </div>
           <div className="absolute inset-0 bg-night/50 lg:bg-transparent" />
-          <div className="relative mx-auto max-w-(--wrap) px-5 sm:px-7">
+          <div className="relative mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
             <div className="eyebrow text-neon-soft">FOR DRIVERS</div>
             <h1 className="display mt-3 max-w-[11em] text-[40px] leading-[1.04] sm:text-[52px]">
               Drive when you want. <span className="text-neon">Earn every trip.</span>
@@ -79,7 +79,7 @@ export default function Drive() {
         </section>
 
         <section className="bg-deep py-[76px] text-[#eaf5ee]">
-          <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+          <div className="mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
             <Reveal>
               <div className="eyebrow text-neon">GETTING STARTED</div>
               <h2 className="display mt-3 text-[34px] leading-[1.1]">Four steps to your first trip</h2>
@@ -97,7 +97,7 @@ export default function Drive() {
         </section>
 
         <section id="requirements" className="bg-paper py-[76px] text-ink">
-          <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+          <div className="mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
             <Reveal className="max-w-[640px]">
               <div className="eyebrow text-brand">WHAT YOU NEED</div>
               <h2 className="display mt-3 text-[34px] leading-[1.1]">Have these ready</h2>
@@ -122,7 +122,7 @@ export default function Drive() {
         </section>
 
         <section className="bg-sage py-[76px] text-ink">
-          <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+          <div className="mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
             <Reveal>
               <div className="eyebrow text-brand">THREE WAYS TO DRIVE</div>
               <h2 className="display mt-3 text-[34px] leading-[1.1]">Choose what fits you</h2>
@@ -139,7 +139,7 @@ export default function Drive() {
         </section>
 
         <section className="bg-night py-[76px] text-[#eaf5ee]">
-          <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+          <div className="mx-auto max-w-(--wrap) px-5 sm:px-[38px]">
             <Reveal>
               <div className="eyebrow text-neon">ON THE ROAD</div>
               <h2 className="display mt-3 text-[34px] leading-[1.1]">Built to help you earn and stay safe</h2>

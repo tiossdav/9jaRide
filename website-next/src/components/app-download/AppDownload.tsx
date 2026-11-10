@@ -31,7 +31,7 @@ export function AppDownload() {
         <div className="absolute inset-0" style={{ background: "linear-gradient(90deg,rgba(6,19,12,.92) 0%,rgba(6,19,12,.78) 42%,rgba(6,19,12,.3) 100%)" }} />
       </div>
       <div className="absolute -right-[140px] -top-[140px] h-[620px] w-[620px] rounded-full bg-neon/[.08]" />
-      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-end gap-8 px-5 sm:px-7">
+      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-end gap-8 px-5 sm:px-[38px]">
         <Reveal delay={0} className="min-w-0 flex-[1_1_440px] pb-[76px]">
           <div className="eyebrow text-neon-soft">GET THE APP</div>
           <h2 className="display mt-3 text-[34px] leading-[1.02] text-white sm:text-[44px]" style={{ letterSpacing: "-.03em" }}>
