@@ -32,12 +32,12 @@ export function Navbar() {
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
-          scrolled ? "border-b border-white/10 bg-night/90 py-2 backdrop-blur-md" : "bg-transparent py-5"
+          scrolled ? "border-b border-white/10 bg-night/90 py-2 backdrop-blur-md" : "bg-transparent py-4"
         }`}
       >
         <div className="mx-auto flex max-w-(--wrap) items-center gap-7 px-5 sm:px-7">
           <Link href="/" aria-label="9jaRide Pro home" className="block shrink-0">
-            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className={`w-auto transition-all duration-300 ${scrolled ? "h-8" : "h-10"}`} />
+            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className={`w-auto transition-all duration-300 ${scrolled ? "h-9 lg:h-11" : "h-11 lg:h-14"}`} />
           </Link>
           <nav aria-label="Main" className="ml-2 hidden flex-1 gap-[26px] text-sm font-medium lg:flex">
             {NAV.map((n) => (
@@ -73,7 +73,7 @@ export function Navbar() {
         <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-night px-4 pb-6 pt-3 text-[#eaf5ee] lg:hidden">
           <div className="pointer-events-none absolute -bottom-32 -right-32 h-[400px] w-[400px] rounded-full" style={{ background: "radial-gradient(closest-side,rgba(1,255,7,.16),rgba(1,255,7,0) 70%)" }} />
           <div className="relative flex items-center justify-between">
-            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-[30px] w-auto" />
+            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-9 w-auto" />
             <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="flex h-12 w-12 items-center justify-center rounded-md border border-white/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eaf5ee" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />

@@ -17,7 +17,7 @@ export function Done({ email, updated }: { email: string; updated?: boolean }) {
   return (
     <Card>
       <div className="flex flex-col items-center gap-4 text-center">
-        <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-9 w-auto" />
+        <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-11 w-auto" />
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-neon"><Check size={26} /></span>
         <div className="flex flex-col gap-2">
           <h2 className="display text-[28px] leading-[1.15]">{updated ? "Your changes are with us" : "Thank you for signing up"}</h2>
@@ -56,7 +56,7 @@ export function Status({ app, onSignOut, onUpdate }: { app: ExistingApplication;
   return (
     <Card>
       <div className="flex flex-col gap-3.5">
-        <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-8 w-auto self-start" />
+        <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-10 w-auto self-start" />
         <h2 className="display text-[26px] leading-[1.15]">{w.title}</h2>
         {w.text ? <p className="text-[14px] leading-[1.6] text-soft">{w.text}</p> : null}
         {app.reviewNote && (app.status === "CHANGES_REQUESTED" || app.status === "REJECTED") ? (
