@@ -50,7 +50,7 @@ fun InputField(
     enabled: Boolean = true,
     /** Editable by nobody here but still readable and selectable: drawn with a dashed-look flat border. */
     readOnly: Boolean = false,
-    /** Which letters the keyboard starts in capitals. Left out: each word for ordinary text (names, addresses), nothing for emails, passwords, numbers and plates. */
+    /** Which letters the keyboard starts in capitals (the text is also corrected as it is typed, for keyboards that ignore the hint, and for pasted text). Left out: each word for ordinary text (names, addresses), nothing for emails, passwords, numbers and plates. */
     capitalization: KeyboardCapitalization? = null,
 ) {
     val caps = capitalization ?: if (keyboard == KeyboardType.Text && !phone && !plate && !money) KeyboardCapitalization.Words else KeyboardCapitalization.None
@@ -58,7 +58,7 @@ fun InputField(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Txt(label, 12.5f, 600, C.Muted)
         BasicTextField(
-            value = value, onValueChange = { onChange(if (plate) com.ninejaride.core.format.normalizePlate(it) else if (money) it.filter(Char::isDigit).trimStart('0').ifEmpty { if (it.any(Char::isDigit)) "0" else "" }.take(12) else format(it)) }, singleLine = true,
+            value = value, onValueChange = { onChange(if (plate) com.ninejaride.core.format.normalizePlate(it) else if (caps == KeyboardCapitalization.Words) capitaliseText(format(it)) else if (caps == KeyboardCapitalization.Sentences) com.ninejaride.core.format.capitaliseSentences(format(it)) else if (money) it.filter(Char::isDigit).trimStart('0').ifEmpty { if (it.any(Char::isDigit)) "0" else "" }.take(12) else format(it)) }, singleLine = true,
             enabled = enabled, readOnly = readOnly,
             visualTransformation = if (phone) PhoneTransformation else if (plate) PlateTransformation else if (money) MoneyTransformation else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = if (money) KeyboardType.Number else keyboard, capitalization = caps),
@@ -161,3 +161,5 @@ val MoneyTransformation = androidx.compose.ui.text.input.VisualTransformation { 
         },
     )
 }
+
+private fun capitaliseText(t: String) = com.ninejaride.core.format.capitaliseWords(t)

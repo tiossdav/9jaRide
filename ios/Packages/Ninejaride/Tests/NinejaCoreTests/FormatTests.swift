@@ -105,3 +105,31 @@ final class FormatTests: XCTestCase {
         XCTAssertNil(topUpProblem(nil))
     }
 }
+
+final class CapitalLetterTests: XCTestCase {
+    func testEveryWordGetsACapital() {
+        XCTAssertEqual(capitaliseWords("ada obi"), "Ada Obi")
+        XCTAssertEqual(capitaliseWords("12 allen avenue, ikeja"), "12 Allen Avenue, Ikeja")
+        XCTAssertEqual(capitaliseWords("ade-bayo"), "Ade-Bayo")
+        XCTAssertEqual(capitaliseWords("flat 3/b"), "Flat 3/B")
+        XCTAssertEqual(capitaliseWords("toyota corolla (silver)"), "Toyota Corolla (Silver)")
+    }
+
+    func testTheRestOfAWordIsLeftAsTyped() {
+        XCTAssertEqual(capitaliseWords("mcDonald"), "McDonald")
+        XCTAssertEqual(capitaliseWords("o'neil"), "O'neil")
+        XCTAssertEqual(capitaliseWords("ade's taxi"), "Ade's Taxi")
+        XCTAssertEqual(capitaliseWords("TOYOTA corolla"), "TOYOTA Corolla")
+    }
+
+    func testLengthNeverChanges() {
+        for s in ["", "  ada", "ada obi", "ß x", "a-b c/d"] { XCTAssertEqual(capitaliseWords(s).count, s.count) }
+        for s in ["", "  ada", "he left. she stayed", "ß x"] { XCTAssertEqual(capitaliseSentences(s).count, s.count) }
+    }
+
+    func testANoteAndEachSentenceStartWithACapital() {
+        XCTAssertEqual(capitaliseSentences("driver was late. rider called twice! then left"), "Driver was late. Rider called twice! Then left")
+        XCTAssertEqual(capitaliseSentences("first line\nsecond line"), "First line\nSecond line")
+        XCTAssertEqual(capitaliseSentences("  spaces first"), "  Spaces first")
+    }
+}

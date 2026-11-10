@@ -2,13 +2,21 @@
 import SwiftUI
 import NinejaCore
 
+/// Which letters a text box starts in capitals (the same four choices as SwiftUI's, but comparable, so the typed text can be corrected too).
+public enum Caps {
+    case words, sentences, characters, never
+    var input: TextInputAutocapitalization {
+        switch self { case .words: return .words; case .sentences: return .sentences; case .characters: return .characters; case .never: return .never }
+    }
+}
+
 /// A labelled text box in the design's style.
 public struct InputField: View {
     let label: String?
     @Binding var text: String
     let placeholder: String
     let keyboard: UIKeyboardType
-    let capitalization: TextInputAutocapitalization
+    let capitalization: Caps
     let secure: Bool
     let error: String?
     let maxLength: Int?
@@ -21,7 +29,7 @@ public struct InputField: View {
     let readOnly: Bool
     @FocusState private var focused: Bool
 
-    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1, money: Bool = false, enabled: Bool = true, readOnly: Bool = false) {
+    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: Caps = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1, money: Bool = false, enabled: Bool = true, readOnly: Bool = false) {
         self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = money ? .numberPad : keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
         self.money = money; self.enabled = enabled; self.readOnly = readOnly
     }
@@ -40,13 +48,20 @@ public struct InputField: View {
             .font(appFont(15, 500))
             .foregroundStyle(C.ink)
             .keyboardType(keyboard)
-            .textInputAutocapitalization(capitalization)
+            .textInputAutocapitalization(capitalization.input)
             .autocorrectionDisabled(keyboard != .default)
             .padding(.horizontal, 14).padding(.vertical, 13)
             .background(enabled && !readOnly ? C.raised : C.surface, in: RoundedRectangle(cornerRadius: 14))
             .opacity(enabled ? 1 : 0.6)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : (focused ? C.green : C.border), lineWidth: focused || error != nil ? 1.5 : 1))
-            .onChange(of: text) { _, v in if let m = maxLength, v.count > m { text = String(v.prefix(m)) } }
+            .onChange(of: text) { _, v in
+                if let m = maxLength, v.count > m { text = String(v.prefix(m)); return }
+                // the keyboard only starts a capital as a hint; this also corrects pasted text and keyboards that ignore it (length is unchanged, so the cursor stays)
+                if !secure && !money && keyboard == .default {
+                    let fixed = capitalization == .words ? capitaliseWords(v) : capitalization == .sentences ? capitaliseSentences(v) : v
+                    if fixed != v { text = fixed }
+                }
+            }
             if let error { Txt(error, 12.5, 500, color: C.redText) }
         }
     }
