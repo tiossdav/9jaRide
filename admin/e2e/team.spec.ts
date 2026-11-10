@@ -24,13 +24,13 @@ test('an admin invites someone, who must choose their own password before using 
   // the invitee, in a fresh browser
   const other = await browser.newPage();
   await signIn(other, email, temp);
-  await expect(other.getByText('Choose your own password')).toBeVisible();
+  await expect(other.getByText('Choose your own password', { exact: true })).toBeVisible();
   await expect(other.getByRole('button', { name: 'Cancel' })).toHaveCount(0); // cannot skip it
   await other.getByLabel(/Current password/).fill(temp);
   await other.getByLabel(/^New password/).fill('a-brand-new-passphrase-9');
   await other.getByLabel(/Confirm new password/).fill('a-brand-new-passphrase-9');
   await other.getByRole('button', { name: 'Update Password' }).click();
-  await expect(other.getByText('Choose your own password')).toHaveCount(0);
+  await expect(other.getByText('Choose your own password', { exact: true })).toHaveCount(0);
   await expect(other.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(other.locator('aside').getByText('Team', { exact: true })).toHaveCount(0); // support, not admin
   await other.close();

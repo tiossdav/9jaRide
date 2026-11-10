@@ -233,12 +233,13 @@ final class OnlineSharingTests: XCTestCase {
         XCTAssertEqual(heard.last, "none") // going offline clears it
     }
 
-    func testOnATripThereAreNoOffersToWaitFor() async {
+    /// Near the end of a trip the server may offer one more ride, to start after this one (Sharing.watchOffers, and the same on Android), so the asking goes on during a trip.
+    /// (This used to say the opposite: it was written before that feature and was never updated.)
+    func testOnATripItKeepsAskingForOffersBecauseOneMoreRideMayBeOfferedNearTheEnd() async {
         let (s, server, _, _) = make()
         s.setTripMode(true)
         s.start()
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        XCTAssertFalse(server.seen.contains { $0.path.hasPrefix("/driver/offer") })
+        await eventually("asked") { server.seen.contains { $0.path.hasPrefix("/driver/offer") } }
         s.stop()
     }
 }
