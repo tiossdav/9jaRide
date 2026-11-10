@@ -38,7 +38,7 @@ export function SaveStatus({ store, onRetry, onSignIn, onStartOver, onSwap }: { 
     default: return null;
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted" role="status" aria-live="polite">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-soft" role="status" aria-live="polite">
       <span>{text}</span>
       {retry ? <button type="button" className="text-neon underline-offset-2 hover:underline" onClick={onRetry}>Try now</button> : null}
       {state.phase === "signin" ? <button type="button" className="text-neon underline-offset-2 hover:underline" onClick={onSignIn}>Sign in again</button> : null}
@@ -53,7 +53,7 @@ export function ResumeChoice({ versions, onChoose }: { versions: Versions; onCho
   return (
     <Card>
       <CardHead title="Which version should we carry on with?" intro="Your application was saved in two places and they differ, probably because you used it on another device or tab. Pick the one to resume. The other is kept, and you can switch back." />
-      <div className="flex flex-col gap-3 text-[14px] text-muted">
+      <div className="flex flex-col gap-3 text-[14px] text-soft">
         <p><span className="text-white">On this device</span>, saved {clock(versions.device.at)}.</p>
         <p><span className="text-white">Saved online</span>, {clock(versions.online.at)}.</p>
       </div>

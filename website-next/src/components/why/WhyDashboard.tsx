@@ -119,9 +119,9 @@ export function WhyDashboard() {
             <span className="anim-blink h-2 w-2 rounded-full bg-neon" />
             <span className="text-[13px] font-bold">Live</span>
             <span className="text-[13px] text-quiet">9jaRide city view</span>
-            <span className="rounded-[5px] bg-white/[.07] px-2 py-[3px] text-[10.5px] font-bold tracking-[.08em] text-muted">SIMULATED</span>
+            <span className="rounded-[5px] bg-white/[.07] px-2 py-[3px] text-[10.5px] font-bold tracking-[.08em] text-soft">SIMULATED</span>
             <span className="flex-1" />
-            <span className="text-[12.5px] font-semibold tabular-nums text-muted">{s.clock} WAT</span>
+            <span className="text-[12.5px] font-semibold tabular-nums text-soft">{s.clock} WAT</span>
           </div>
 
           <div className="grid grid-cols-2 border-b border-line lg:grid-cols-4">
@@ -178,7 +178,7 @@ export function WhyDashboard() {
                         <span className="text-[13px] font-bold">{e.title}</span>
                         <span className="whitespace-nowrap text-[11px] text-[#6f8878]">{(s.tick - e.at) * 1.2 < 2 ? "just now" : `${Math.round((s.tick - e.at) * 1.2)}s ago`}</span>
                       </div>
-                      <div className="mt-px text-[12.5px] text-muted">{e.text}</div>
+                      <div className="mt-px text-[12.5px] text-soft">{e.text}</div>
                       <div className="mt-[5px] text-[10.5px] font-bold tracking-[.06em] text-neon">{TAGS[e.tagIndex]}</div>
                     </div>
                   </li>
@@ -197,7 +197,7 @@ export function WhyDashboard() {
                 style={{ background: i === lit ? "#0d2a18" : "#06130c", boxShadow: `inset 0 -2px 0 ${i === lit ? "#01ff07" : "transparent"}` }}
               >
                 <div className="text-[13.5px] font-bold" style={{ color: i === lit ? "#01ff07" : "#eaf5ee" }}>{t}</div>
-                <div className="mt-1 text-xs leading-[1.5] text-muted">{x}</div>
+                <div className="mt-1 text-xs leading-[1.5] text-soft">{x}</div>
               </div>
             ))}
           </div>

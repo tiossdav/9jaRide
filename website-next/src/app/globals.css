@@ -14,7 +14,7 @@
   --color-paper: #f4f6f1;
   --color-sage: #e6ece2;
   --color-ink: #0b1f14;
-  --color-muted: #a9bdb0;
+  --color-soft: #a9bdb0;       /* secondary text: the light grey-green (NOT --color-muted below, which is shadcn's dark background tone) */
   --color-quiet: #7f9887;
   --color-dest: #ff7a2f;
   --font-sans: var(--font-figtree);

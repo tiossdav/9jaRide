@@ -28,7 +28,7 @@ import type { Problems } from "./validate";
 function Waiting() {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t); }, []);
-  return <p className="text-[14px] text-muted" role="status">{slow ? "Still loading. Your connection looks slow; this can take a few more seconds." : "Loading..."}</p>;
+  return <p className="text-[14px] text-soft" role="status">{slow ? "Still loading. Your connection looks slow; this can take a few more seconds." : "Loading..."}</p>;
 }
 
 const s2c = (s: DraftSync | null) => s?.pendingConflict() ?? null;
@@ -292,7 +292,7 @@ export function ApplyFlow() {
         <aside className="flex shrink-0 flex-col gap-6 lg:w-[270px]">
           <div className="flex flex-col gap-2.5">
             <h1 className="display text-[30px] leading-[1.1] lg:text-[34px]">Drive with 9jaRide</h1>
-            <p className="text-[14px] leading-[1.6] text-muted">
+            <p className="text-[14px] leading-[1.6] text-soft">
               {stage === "account" ? (liveMode === "signin" ? "Sign in to carry on with your application." : "Apply in about ten minutes. Have your driver's licence, LASDRI card and a clear photo of your face ready.") : "Your progress is saved. You can close this page and come back by signing in."}
             </p>
           </div>
@@ -318,7 +318,7 @@ export function ApplyHeader() {
         <Link href="/" aria-label="9jaRide Pro home" className="block">
           <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className="h-8 w-auto" />
         </Link>
-        <Link href="/drive/" className="text-[13.5px] text-muted hover:text-white">Back to Drive</Link>
+        <Link href="/drive/" className="text-[13.5px] text-soft hover:text-white">Back to Drive</Link>
       </div>
     </header>
   );

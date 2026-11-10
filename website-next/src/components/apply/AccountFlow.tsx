@@ -111,7 +111,7 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
         </div>
         {sent.testMode ? <Notice tone="info">Testing mode: enter 0000.</Notice> : null}
         {error ? <Notice>{error}</Notice> : null}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-soft">
           {wait > 0 ? <span>Resend code in {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, "0")}</span>
             : <span className="flex gap-4">
                 <button type="button" disabled={busy} className="font-bold text-neon-soft hover:text-neon" onClick={() => void ask(method)}>Resend code</button>
@@ -133,11 +133,11 @@ export function AccountFlow({ initialMode, onSignedIn, onWrongKind, onModeChange
       {creating ? <Field label="Full name" value={name} onChange={setName} placeholder="As on your driver's licence" autoComplete="name" name="name" /> : null}
       <Field
         label="Mobile number" value={spacedPhone(phone)} onChange={(v) => setPhone(nationalPhone(v))} placeholder="0803 000 0010" name="tel-national" type="tel" inputMode="tel" autoComplete="tel-national"
-        prefix={<span className="flex h-11 items-center rounded-[10px] border border-line bg-deep px-3 text-[13.5px] font-semibold text-muted">NG +234</span>}
+        prefix={<span className="flex h-11 items-center rounded-[10px] border border-line bg-deep px-3 text-[13.5px] font-semibold text-soft">NG +234</span>}
       />
       {!creating ? (
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-semibold text-muted">Send my code by</span>
+          <span className="text-[12.5px] font-semibold text-soft">Send my code by</span>
           <Pills value={method} options={METHODS} onChange={setMethod} label="Send my code by" />
           {method === "email" ? <span className="text-[12px] text-quiet">The code goes to the email address saved on your account.</span> : null}
         </div>

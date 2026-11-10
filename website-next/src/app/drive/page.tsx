@@ -89,7 +89,7 @@ export default function Drive() {
                 <Reveal key={t} delay={i * 80} className="rounded-2xl border border-white/10 bg-panel p-5">
                   <div className="display text-3xl text-neon">0{i + 1}</div>
                   <h3 className="mt-2 text-lg font-bold">{t}</h3>
-                  <p className="mt-1.5 text-sm leading-[1.55] text-muted">{x}</p>
+                  <p className="mt-1.5 text-sm leading-[1.55] text-soft">{x}</p>
                 </Reveal>
               ))}
             </div>
@@ -148,7 +148,7 @@ export default function Drive() {
               {PERKS.map(([t, x], i) => (
                 <Reveal key={t} delay={(i % 3) * 80} className="rounded-2xl border border-white/10 bg-panel p-6">
                   <h3 className="text-lg font-bold">{t}</h3>
-                  <p className="mt-1.5 text-sm leading-[1.55] text-muted">
+                  <p className="mt-1.5 text-sm leading-[1.55] text-soft">
                     {x}
                     {t === "Real support" && (
                       <>

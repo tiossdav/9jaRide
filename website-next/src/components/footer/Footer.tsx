@@ -9,7 +9,7 @@ const COLS: { head: string; links: [string, string][] }[] = [
   { head: "SUPPORT", links: [["Help center", "/#help"], ["Contact support", `mailto:${SITE.email}`], ["Safety support", `mailto:${SITE.email}?subject=Safety`]] },
 ];
 
-const link = "block py-[5px] text-[13.5px] text-muted transition hover:translate-x-0.5 hover:text-neon";
+const link = "block py-[5px] text-[13.5px] text-soft transition hover:translate-x-0.5 hover:text-neon";
 
 export function Footer() {
   return (
@@ -43,8 +43,8 @@ export function Footer() {
         <div className="mt-[52px] flex flex-wrap items-center justify-between gap-[18px] border-t border-white/10 pt-[22px] text-[12.5px] text-[#6f8878]">
           <span>&copy; {new Date().getFullYear()} 9jaRide. All rights reserved. Made in Nigeria.</span>
           <span className="flex flex-wrap gap-[22px]">
-            <Link href="/privacy/" className="text-muted hover:text-white">Privacy</Link>
-            <Link href="/terms/" className="text-muted hover:text-white">Terms</Link>
+            <Link href="/privacy/" className="text-soft hover:text-white">Privacy</Link>
+            <Link href="/terms/" className="text-soft hover:text-white">Terms</Link>
           </span>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { Btn, Card, Check } from "./ui";
 function AppButton() {
   return STORES.driverAndroid.live
     ? <a href={STORES.driverAndroid.href} className="inline-flex h-11 items-center justify-center rounded-full bg-neon px-6 text-[14.5px] font-bold text-[#021006]">Get the driver app</a>
-    : <span className="inline-flex h-11 items-center justify-center rounded-full border border-[#2a4a37] px-6 text-[14px] font-semibold text-muted">Driver app: coming soon</span>;
+    : <span className="inline-flex h-11 items-center justify-center rounded-full border border-[#2a4a37] px-6 text-[14px] font-semibold text-soft">Driver app: coming soon</span>;
 }
 
 /** Shown right after the application is sent. */
@@ -22,7 +22,7 @@ export function Done({ email, updated }: { email: string; updated?: boolean }) {
         <div className="flex flex-col gap-2">
           <h2 className="display text-[28px] leading-[1.15]">{updated ? "Your changes are with us" : "Thank you for signing up"}</h2>
           <p className="text-[16px] font-semibold">{updated ? "Our agents will look at what you updated." : "Our agents will review your application."}</p>
-          <p className="text-[14px] leading-[1.6] text-muted">We will email you as soon as there is a decision. You can close this page and come back later by signing in; we will keep your place.</p>
+          <p className="text-[14px] leading-[1.6] text-soft">We will email you as soon as there is a decision. You can close this page and come back later by signing in; we will keep your place.</p>
         </div>
         <ol className="flex w-full flex-col gap-3 rounded-[14px] border border-line bg-deep p-4 text-left">
           {[
@@ -32,7 +32,7 @@ export function Done({ email, updated }: { email: string; updated?: boolean }) {
           ].map(([b, t], i) => (
             <li key={b} className="flex items-start gap-3">
               <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-neon text-[12px] font-bold text-[#021006]">{i + 1}</span>
-              <span className="text-[13.5px] leading-[1.5] text-muted"><strong className="text-[#eaf5ee]">{b}</strong> {t}</span>
+              <span className="text-[13.5px] leading-[1.5] text-soft"><strong className="text-[#eaf5ee]">{b}</strong> {t}</span>
             </li>
           ))}
         </ol>
@@ -58,7 +58,7 @@ export function Status({ app, onSignOut, onUpdate }: { app: ExistingApplication;
       <div className="flex flex-col gap-3.5">
         <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-8 w-auto self-start" />
         <h2 className="display text-[26px] leading-[1.15]">{w.title}</h2>
-        {w.text ? <p className="text-[14px] leading-[1.6] text-muted">{w.text}</p> : null}
+        {w.text ? <p className="text-[14px] leading-[1.6] text-soft">{w.text}</p> : null}
         {app.reviewNote && (app.status === "CHANGES_REQUESTED" || app.status === "REJECTED") ? (
           <div className="rounded-[12px] border border-line bg-deep p-3.5"><div className="text-[12px] font-semibold text-quiet">{app.status === "REJECTED" ? "Reason" : "What we need"}</div><p className="mt-1 text-[14px] leading-[1.55]">{app.reviewNote}</p></div>
         ) : null}
@@ -73,7 +73,7 @@ export function WrongKind({ onBack }: { onBack: () => void }) {
   return (
     <Card>
       <h2 className="display text-[24px] leading-[1.15]">This number is a rider account</h2>
-      <p className="text-[14px] leading-[1.6] text-muted">It is already registered to ride with 9jaRide, and one number cannot be both. Use a different number to drive with us.</p>
+      <p className="text-[14px] leading-[1.6] text-soft">It is already registered to ride with 9jaRide, and one number cannot be both. Use a different number to drive with us.</p>
       <div><Btn onClick={onBack}>Use another number</Btn></div>
     </Card>
   );
