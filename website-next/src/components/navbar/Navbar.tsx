@@ -32,14 +32,14 @@ export function Navbar() {
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
-          scrolled ? "border-b border-white/10 bg-night/90 py-2 backdrop-blur-md" : "bg-transparent py-4"
+          scrolled ? "border-b border-white/10 bg-night/90 py-2 backdrop-blur-md lg:py-3" : "bg-transparent py-4 lg:py-5"
         }`}
       >
         <div className="mx-auto flex max-w-(--wrap) items-center gap-7 px-5 sm:px-7 lg:px-[38px]">
           <Link href="/" aria-label="9jaRide Pro home" className="block shrink-0">
-            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className={`w-auto transition-all duration-300 ${scrolled ? "h-9 lg:h-11" : "h-11 lg:h-14"}`} />
+            <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className={`w-auto transition-all duration-300 ${scrolled ? "h-9 lg:h-14" : "h-11 lg:h-[72px]"}`} />
           </Link>
-          <nav aria-label="Main" className="ml-2 hidden flex-1 gap-[26px] text-sm font-medium lg:flex">
+          <nav aria-label="Main" className="ml-2 hidden flex-1 gap-[26px] text-sm font-medium lg:ml-6 lg:flex lg:gap-9 lg:text-[16px]">
             {NAV.map((n) => (
               <Link key={n.label} href={n.href} className="text-[#c4d4c9] transition-colors hover:text-white">
                 {n.label}
@@ -47,10 +47,10 @@ export function Navbar() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2.5 lg:ml-0">
-            <Link href="/#app" className="btn btn-line hidden px-4 py-[9px] text-[13.5px] sm:inline-flex">
+            <Link href="/#app" className="btn btn-line hidden px-4 py-[9px] text-[13.5px] sm:inline-flex lg:px-6 lg:py-3 lg:text-[15.5px]">
               Download App
             </Link>
-            <Link href="/#app" className="btn btn-neon px-[18px] py-2.5 text-[13.5px]">
+            <Link href="/#app" className="btn btn-neon px-[18px] py-2.5 text-[13.5px] lg:px-7 lg:py-3.5 lg:text-[15.5px]">
               <CarIcon size={17} />
               Book a Ride
             </Link>
