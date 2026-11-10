@@ -13,9 +13,11 @@ const TRUST = [
   { label: "Help when you need it", Icon: LifebuoyIcon },
 ];
 
+// The hero fills the window, less 64px so a little of the next section shows (a hint to scroll): never shorter than 700px (short laptops) or taller than 1000px
+// (big monitors). svh keeps a phone's browser bars out of the sum. Its words sit in the middle of that height, between the header and the strip at the bottom.
 export function Hero() {
   return (
-    <section className="relative min-h-[720px] overflow-hidden bg-night text-[#eaf5ee] lg:min-h-[780px]">
+    <section className="relative flex min-h-[720px] flex-col justify-center overflow-hidden bg-night text-[#eaf5ee] md:min-h-[clamp(700px,calc(100svh-64px),1000px)]">
       {/* the photo runs across the hero and melts into the dark on the left, under the words. On very wide screens it stops at a fixed width, centred, and
           melts into the dark on the right too, so it does not run hard into the edge of the window (see .hero-photo in globals.css) */}
       <div className="absolute inset-y-0 inset-x-0 mx-auto max-w-(--wrap)">
@@ -39,7 +41,7 @@ export function Hero() {
       {/* on phones the words sit on a darker wash so they stay easy to read */}
       <div className="absolute inset-0 bg-night/55 lg:hidden" />
 
-      <div className="relative z-[2] mx-auto max-w-(--wrap) px-5 pb-48 pt-32 sm:px-7 lg:px-[38px] sm:pb-36 lg:pb-28 lg:pt-[150px]">
+      <div className="relative z-[2] mx-auto w-full max-w-(--wrap) px-5 pb-48 pt-32 sm:px-7 lg:px-[38px] sm:pb-36 lg:pb-[116px] lg:pt-[132px]">
         <div className="anim-rise max-w-[540px]">
           <div className="inline-flex items-center gap-[9px] rounded-full border border-neon/30 bg-neon/[.07] px-[13px] py-1.5 text-[12.5px] font-semibold text-neon-soft">
             <span className="h-1.5 w-1.5 rounded-full bg-neon" />
