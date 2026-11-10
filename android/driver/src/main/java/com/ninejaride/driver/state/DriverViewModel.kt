@@ -245,17 +245,29 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var nin by mutableStateOf("")
     /** What is wrong with a single field ("nin", "lassdri", "plate", "licenceNumber"), shown right under it. Cleared when the person edits that field. */
     val fieldErrors = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The live check of the NIN, LASDRI and licence numbers, for the little icon at the end of each box: checking, free, or taken. Nothing when it was not checked or could not be. */
+    val identifierState = androidx.compose.runtime.mutableStateMapOf<String, com.ninejaride.core.ui.components.FieldCheck>()
     private val identifierChecks = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     /** Asks the server, a moment after the person stops typing, whether this number is already registered, so they hear about it before sending the form. */
     fun checkIdentifier(field: String, kind: String, value: String, ready: Boolean) {
         identifierChecks.remove(field)?.cancel()
         fieldErrors.remove(field)
+        identifierState.remove(field)
         if (demo || !ready) return
         identifierChecks[field] = viewModelScope.launch {
             delay(600)
-            val free = try { api.identifierAvailable(kind, value) } catch (e: ApiException) { true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { true }
-            if (!free) fieldErrors[field] = when (kind) { "nin" -> "This NIN is already registered."; "lassdri" -> "This LASDRI number is already registered."; else -> "This driver's licence number is already registered." }
+            identifierState[field] = com.ninejaride.core.ui.components.FieldCheck.Checking
+            // a check that could not be made lets the person carry on (the server checks again), and shows no tick: nothing was confirmed
+            val free: Boolean? = try { api.identifierAvailable(kind, value) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            when (free) {
+                true -> identifierState[field] = com.ninejaride.core.ui.components.FieldCheck.Ok
+                false -> {
+                    identifierState[field] = com.ninejaride.core.ui.components.FieldCheck.Taken
+                    fieldErrors[field] = when (kind) { "nin" -> "This NIN is already registered."; "lassdri" -> "This LASDRI number is already registered."; else -> "This driver's licence number is already registered." }
+                }
+                null -> identifierState.remove(field)
+            }
         }
     }
     var lassdri by mutableStateOf("")

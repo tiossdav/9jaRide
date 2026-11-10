@@ -1,5 +1,10 @@
 package com.ninejaride.core.ui.components
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +57,8 @@ fun InputField(
     readOnly: Boolean = false,
     /** Which letters the keyboard starts in capitals (the text is also corrected as it is typed, for keyboards that ignore the hint, and for pasted text). Left out: each word for ordinary text (names, addresses), nothing for emails, passwords, numbers and plates. */
     capitalization: KeyboardCapitalization? = null,
+    /** The live check of a number against other people's (NIN, licence): a spinner while it asks, a green tick when it is free, a red cross when it is taken. Left out: nothing is shown. */
+    status: FieldCheck? = null,
 ) {
     val caps = capitalization ?: if (keyboard == KeyboardType.Text && !phone && !plate && !money) KeyboardCapitalization.Words else KeyboardCapitalization.None
     var focused by remember { mutableStateOf(false) }
@@ -71,6 +78,7 @@ fun InputField(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) { if (value.isEmpty()) Txt(hint, 15f, 500, C.Disabled); inner() }
+                    if (status != null) { androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp)); CheckIcon(status) }
                 }
             },
         )
@@ -163,3 +171,37 @@ val MoneyTransformation = androidx.compose.ui.text.input.VisualTransformation { 
 }
 
 private fun capitaliseText(t: String) = com.ninejaride.core.format.capitaliseWords(t)
+
+/** The state of a live check, shown at the end of an input box. */
+enum class FieldCheck { Checking, Ok, Taken }
+
+@Composable
+private fun CheckIcon(status: FieldCheck) {
+    val words = when (status) { FieldCheck.Checking -> "Checking"; FieldCheck.Ok -> "Available"; FieldCheck.Taken -> "Already registered" }
+    val spin = if (status == FieldCheck.Checking && !rememberReducedMotion()) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "check").animateFloat(
+            0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "spin",
+        ).value
+    } else 0f
+    androidx.compose.foundation.Canvas(Modifier.size(22.dp).semantics { contentDescription = words }) {
+        val w = size.width
+        when (status) {
+            FieldCheck.Checking -> {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.13f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val inset = w * 0.1f
+                val box = androidx.compose.ui.geometry.Size(w - 2 * inset, w - 2 * inset)
+                drawArc(C.Faint.copy(alpha = 0.3f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = stroke)
+                drawArc(C.Faint, spin - 90f, 90f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = stroke)
+            }
+            else -> {
+                drawCircle(if (status == FieldCheck.Ok) Color(0xFF1F8A3B) else Color(0xFFE24D4D))
+                val line = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    if (status == FieldCheck.Ok) { moveTo(w * 0.27f, w * 0.52f); lineTo(w * 0.43f, w * 0.68f); lineTo(w * 0.74f, w * 0.34f) }
+                    else { moveTo(w * 0.32f, w * 0.32f); lineTo(w * 0.68f, w * 0.68f); moveTo(w * 0.68f, w * 0.32f); lineTo(w * 0.32f, w * 0.68f) }
+                }
+                drawPath(path, Color.White, style = line)
+            }
+        }
+    }
+}

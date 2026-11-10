@@ -101,19 +101,26 @@ extension DriverViewModel {
     public func checkIdentifier(field: String, kind: String, value: String, ready: Bool) {
         identifierChecks[field]?.cancel(); identifierChecks[field] = nil
         fieldErrors[field] = nil
+        identifierState[field] = nil
         if !ready { return }
         identifierChecks[field] = Task { [weak self] in
             guard let self else { return }
             await self.pause(0.6)
             if Task.isCancelled { return }
-            let free = (try? await self.api.identifierAvailable(kind: kind, value: value)) ?? true
+            self.identifierState[field] = .checking
+            // a check that could not be made lets the person carry on (the server checks again) and shows no tick: nothing was confirmed
+            let free = try? await self.api.identifierAvailable(kind: kind, value: value)
             if Task.isCancelled { return }
-            if !free {
+            switch free {
+            case .some(true): self.identifierState[field] = .ok
+            case .some(false):
+                self.identifierState[field] = .taken
                 switch kind {
                 case "nin": self.fieldErrors[field] = "This NIN is already registered."
                 case "lassdri": self.fieldErrors[field] = "This LASDRI number is already registered."
                 default: self.fieldErrors[field] = "This driver's licence number is already registered."
                 }
+            case .none: self.identifierState[field] = nil
             }
         }
     }
