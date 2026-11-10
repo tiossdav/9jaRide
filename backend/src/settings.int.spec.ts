@@ -27,13 +27,54 @@ suite('editable rules, categories and commission shares', () => {
     await h.http().get('/admin/settings/nonsense').set(h.auth(support.token)).expect(400);
   });
 
-  it('refuses rules that make no sense, and a start time that is too soon', async () => {
+  it('refuses rules that make no sense', async () => {
     const a = await h.staff('admin');
     const post = (value: unknown, effectiveFrom = farFuture()) => h.http().post('/admin/settings/revenue').set(h.auth(a.token)).send({ value, effectiveFrom });
     expect((await post({ ...revenue, shares: [{ name: 'Platform', bps: 5000 }] }).expect(400)).body.message).toMatch(/add up to 100%/);
     await post({ ...revenue, commissionBps: 9000 }).expect(400);
     await post({ ...revenue, taxBase: 'sometimes' }).expect(400);
-    await post(revenue, new Date(Date.now() + 60_000).toISOString()).expect(400);
+  });
+
+  describe('a change starts when its time comes: as soon as it is approved if that time has passed, with no minimum wait', () => {
+    // These approve changes that start NOW, so each puts the rules back the same way afterwards: the specs that follow expect the usual commission.
+    const changed = { ...revenue, commissionBps: 1700 };
+    const setup = async () => {
+      const a = await h.staff('admin');
+      const b = await h.staff('admin');
+      const read = async () => (await h.http().get('/admin/settings/revenue').set(h.auth(a.token)).expect(200)).body;
+      const ask = async (value: unknown, effectiveFrom: string) => (await h.http().post('/admin/settings/revenue').set(h.auth(a.token)).send({ value, effectiveFrom }).expect(200)).body.id as string;
+      const approve = (id: string) => h.http().post(`/admin/settings/versions/${id}/approve`).set(h.auth(b.token)).expect(204);
+      const putBack = async (before: unknown) => { await approve(await ask(before, new Date().toISOString())); };
+      return { read, ask, approve, putBack };
+    };
+
+    it('a start time that has already passed begins the moment it is approved, not in the past', async () => {
+      const { read, ask, approve, putBack } = await setup();
+      const before = (await read()).current;
+      try {
+        const id = await ask(changed, new Date(Date.now() - 3_600_000).toISOString()); // "as soon as it is approved": nothing waits for an hour that has gone
+        expect((await read()).current).toMatchObject({ commissionBps: before.commissionBps }); // not in force until a different admin approves
+        await approve(id);
+        const now = await read();
+        expect(now.current).toMatchObject({ commissionBps: 1700 }); // in force at once
+        const v = now.versions.find((x: { id: string }) => x.id === id);
+        expect(v.state).toBe('live');
+        expect(new Date(v.effectiveFrom).getTime()).toBeGreaterThan(Date.now() - 60_000); // it began at the approval, so no trip is priced by rules that did not yet exist
+      } finally { await putBack(before); }
+      expect((await read()).current).toMatchObject({ commissionBps: before.commissionBps });
+    });
+
+    it('a change approved to start a few seconds from now shows at its time, not up to ten seconds later (rules are cached)', async () => {
+      const { read, ask, approve, putBack } = await setup();
+      const settings = h.app.get(SettingsService);
+      const before = (await read()).current;
+      try {
+        await approve(await ask(changed, new Date(Date.now() + 3_000).toISOString()));
+        expect(await settings.effective('revenue')).toMatchObject({ commissionBps: before.commissionBps }); // fills the cache with the old rules
+        await new Promise((r) => setTimeout(r, 3_600));
+        expect(await settings.effective('revenue')).toMatchObject({ commissionBps: 1700 }); // the cache was only kept until the start time
+      } finally { await putBack(before); }
+    });
   });
 
   it('needs a different admin to approve, and applies the rule only from its start time', async () => {

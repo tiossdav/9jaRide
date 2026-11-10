@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { del, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Icon, Loading, Modal, Pill, dateTime, useLoad } from '../ui';
@@ -43,9 +43,9 @@ function RuleScreen<T>({ settingKey, title, intro, summary, Form, rows }: {
           <h3>Waiting for approval</h3>
           {pending.map((v) => (
             <div className="line" key={v.id} style={{ alignItems: 'center' }}>
-              <span><b>Starts {dateTime(v.effectiveFrom)}</b> · proposed by {v.createdBy}<div className="note">{summary(v.value)}</div></span>
+              <span><b>Starts {new Date(v.effectiveFrom) <= new Date() ? 'when approved' : dateTime(v.effectiveFrom)}</b> · proposed by {v.createdBy}<div className="note">{summary(v.value)}</div></span>
               <span style={{ whiteSpace: 'nowrap' }}>
-                <button className="btn" style={{ height: 30 }} onClick={() => confirm.ask({ title: 'Approve this change?', text: `It applies to trips booked from ${dateTime(v.effectiveFrom)}. Once approved it can never be edited.`, confirm: 'Yes, approve' }, () => go(() => post(`/admin/settings/versions/${v.id}/approve`), () => { setToast('Approved'); reload(); }))}>Approve</button>{' '}
+                <button className="btn" style={{ height: 30 }} onClick={() => confirm.ask({ title: 'Approve this change?', text: `It applies to trips booked from ${new Date(v.effectiveFrom) <= new Date() ? 'the moment you approve it' : dateTime(v.effectiveFrom)}. Once approved it can never be edited.`, confirm: 'Yes, approve' }, () => go(() => post(`/admin/settings/versions/${v.id}/approve`), () => { setToast('Approved'); reload(); }))}>Approve</button>{' '}
                 <button className="btn outline-red" style={{ height: 30 }} onClick={() => confirm.ask({ title: 'Discard this proposal?', text: 'It is removed. The rules in force stay as they are.', confirm: 'Yes, discard', danger: true }, () => go(() => del(`/admin/settings/versions/${v.id}`), () => { setToast('Discarded'); reload(); }))}>Discard</button>
               </span>
             </div>
@@ -76,17 +76,23 @@ function Shell({ title, hint, children, onClose, canSave, onSave, when, setWhen 
   title: string; hint: string; children: ReactNode; onClose: () => void; canSave: boolean; onSave: () => Promise<unknown>; when: string; setWhen: (v: string) => void;
 }) {
   const confirm = useConfirm();
-  const soonEnough = new Date(when).getTime() > Date.now() + 10 * 60_000;
+  // "As soon as it is approved" is sent as the moment of proposing: a start time that has already passed begins the moment a different admin approves it.
+  const [asap, setAsap] = useState(true);
+  useEffect(() => { setWhen(localInput(new Date())); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
+  const valid = asap || !Number.isNaN(new Date(when).getTime());
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>{title}</h3>
       <div className="note">{hint}</div>
       {children}
-      <div className="field"><label htmlFor="when">Starts</label><input id="when" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-        {!soonEnough && <div className="error">Choose a time at least 10 minutes from now.</div>}</div>
+      <div className="field"><label htmlFor="whenmode">Starts</label>
+        <select id="whenmode" className="select" value={asap ? 'now' : 'later'} onChange={(e) => { const now = e.target.value === 'now'; setAsap(now); setWhen(localInput(now ? new Date() : new Date(Date.now() + 24 * 3600_000))); }}>
+          <option value="now">As soon as it is approved</option><option value="later">On a date and time I choose</option>
+        </select></div>
+      {!asap && <div className="field"><label htmlFor="when">Start date and time</label><input id="when" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" disabled={!canSave || !soonEnough} onClick={() => confirm.ask({ title: 'Send this change for approval?', text: `It starts ${new Date(when).toLocaleString('en-GB')} once a different admin approves it.`, confirm: 'Yes, send' }, () => go(onSave, onClose))}>Send for approval</button>
+        <button className="btn" disabled={!canSave || !valid} onClick={() => confirm.ask({ title: 'Send this change for approval?', text: asap ? 'It starts as soon as a different admin approves it.' : `It starts ${new Date(when).toLocaleString('en-GB')} once a different admin approves it (at the approval itself, if that time has already passed).`, confirm: 'Yes, send' }, () => go(onSave, onClose))}>Send for approval</button>
       </div>
       {confirm.node}
     </Modal>
