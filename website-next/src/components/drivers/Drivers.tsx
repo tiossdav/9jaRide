@@ -64,7 +64,7 @@ export function Drivers() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_460px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_460px] justify-center">
           <div className="relative h-[560px] w-[470px] max-w-full flex-none">
             <div className="absolute right-0 top-0 h-[560px] w-[350px] overflow-hidden rounded-[20px] shadow-[0_30px_70px_rgba(0,0,0,.35)] max-sm:w-[78%]">
               <Image src="/images/car-driving.jpg" alt="A 9jaRide Pro driver at the wheel of a green car in the city" fill sizes="350px" className="object-cover" style={{ objectPosition: "62% 50%" }} />
@@ -184,7 +184,7 @@ export function Drivers() {
               <div className="mt-0.5 text-[17px] font-bold text-neon">Great pace</div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
       <style>{`@keyframes countdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}`}</style>
     </section>

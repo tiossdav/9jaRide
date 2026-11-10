@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Reveal } from "@/components/ui/Reveal";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
 
@@ -15,7 +16,7 @@ export function Footer() {
   return (
     <footer id="help" className="border-t border-white/10 bg-night pb-7 pt-16 text-[#eaf5ee]">
       <div className="mx-auto max-w-[1160px] px-5 sm:px-7">
-        <div className="grid grid-cols-2 gap-7 md:grid-cols-[1.6fr_repeat(4,1fr)]">
+        <Reveal delay={0} className="grid grid-cols-2 gap-7 md:grid-cols-[1.6fr_repeat(4,1fr)]">
           <div className="col-span-2 md:col-span-1">
             <Link href="/" aria-label="9jaRide Pro home" className="block">
               <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} className="h-11 w-auto" />
@@ -38,7 +39,7 @@ export function Footer() {
               )}
             </div>
           ))}
-        </div>
+        </Reveal>
 
         <div className="mt-[52px] flex flex-wrap items-center justify-between gap-[18px] border-t border-white/10 pt-[22px] text-[12.5px] text-[#6f8878]">
           <span>&copy; {new Date().getFullYear()} 9jaRide. All rights reserved. Made in Nigeria.</span>

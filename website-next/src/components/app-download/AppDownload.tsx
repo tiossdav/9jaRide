@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Reveal } from "@/components/ui/Reveal";
 import Link from "next/link";
 import { STORES } from "@/lib/site";
 
@@ -31,7 +32,7 @@ export function AppDownload() {
       </div>
       <div className="absolute -right-[140px] -top-[140px] h-[620px] w-[620px] rounded-full bg-neon/[.08]" />
       <div className="relative mx-auto flex max-w-[1160px] flex-wrap items-end gap-8 px-5 sm:px-7">
-        <div className="min-w-0 flex-[1_1_440px] pb-[76px]">
+        <Reveal delay={0} className="min-w-0 flex-[1_1_440px] pb-[76px]">
           <div className="eyebrow text-neon-soft">GET THE APP</div>
           <h2 className="display mt-3 text-[34px] leading-[1.02] text-white sm:text-[44px]" style={{ letterSpacing: "-.03em" }}>
             Your next ride is only a tap away.
@@ -58,9 +59,9 @@ export function AppDownload() {
               Get the Driver app
             </Link>
           </div>
-        </div>
+        </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_480px] justify-center max-sm:hidden">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_480px] justify-center max-sm:hidden">
           <div className="relative h-[480px] w-[470px] flex-none">
             <div className="anim-float absolute left-2 top-11 box-border h-[436px] w-[226px] rounded-[36px] bg-[#0b1812] p-2 shadow-[0_30px_60px_rgba(6,19,12,.22)]" style={{ transform: "rotate(-5deg)" }}>
               <div className="relative h-full w-full overflow-hidden rounded-[29px] bg-[#0b1f15] text-[#eaf5ee]">
@@ -120,7 +121,7 @@ export function AppDownload() {
               </div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

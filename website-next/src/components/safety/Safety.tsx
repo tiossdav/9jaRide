@@ -151,7 +151,7 @@ export function Safety() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_620px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_620px] justify-center">
           {/* small screens: the phone, with the chosen feature shown under it */}
           <div className="flex flex-col items-center gap-5 lg:hidden">
             <RiderPhone />
@@ -205,7 +205,7 @@ export function Safety() {
               </div>
             ))}
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

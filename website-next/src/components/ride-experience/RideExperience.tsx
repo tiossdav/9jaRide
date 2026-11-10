@@ -59,7 +59,7 @@ export function RideExperience() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_380px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_380px] justify-center">
           <div className="relative h-[590px] w-[310px] rounded-[44px] border border-white/15 bg-[#0b1812] p-2.5 shadow-[0_40px_100px_rgba(0,0,0,.55)]">
             <div className="relative h-full w-full overflow-hidden rounded-[35px] bg-[#0b1f15]">
               <div className="absolute left-1/2 top-[9px] z-[5] -ml-[39px] h-[22px] w-[78px] rounded-xl bg-black" />
@@ -197,7 +197,7 @@ export function RideExperience() {
               </div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

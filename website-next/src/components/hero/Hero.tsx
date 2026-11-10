@@ -7,20 +7,20 @@ const FACTS = ["Fare shown first", "Live trip tracking", "SOS in one tap"];
 export function Hero() {
   return (
     <section className="relative min-h-[720px] overflow-hidden bg-night text-[#eaf5ee] lg:min-h-[780px]">
-      {/* the photo runs across the hero and melts into the dark on the left, under the words */}
-      <div
-        className="absolute inset-y-0 right-0 w-full overflow-hidden lg:w-[82%]"
-        style={{ WebkitMaskImage: "linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 40%)", maskImage: "linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 40%)" }}
-      >
-        <Image
-          src="/images/car-driving.jpg"
-          alt="A 9jaRide Pro driver at the wheel of a green car moving through the city"
-          fill
-          priority
-          sizes="100vw"
-          className="anim-drift object-cover"
-          style={{ objectPosition: "66% 50%" }}
-        />
+      {/* the photo runs across the hero and melts into the dark on the left, under the words. On very wide screens it stops at a fixed width, centred, and
+          melts into the dark on the right too, so it does not run hard into the edge of the window (see .hero-photo in globals.css) */}
+      <div className="absolute inset-y-0 inset-x-0 mx-auto max-w-[1640px]">
+        <div className="hero-photo absolute inset-y-0 right-0 w-full overflow-hidden lg:w-[82%]">
+          <Image
+            src="/images/car-driving.jpg"
+            alt="A 9jaRide Pro driver at the wheel of a green car moving through the city"
+            fill
+            priority
+            sizes="100vw"
+            className="anim-drift object-cover"
+            style={{ objectPosition: "66% 50%" }}
+          />
+        </div>
       </div>
       <div className="absolute inset-0" style={{ background: "linear-gradient(90deg,rgba(6,19,12,.97) 0%,rgba(6,19,12,.84) 28%,rgba(6,19,12,.3) 58%,rgba(6,19,12,0) 100%)" }} />
       <div className="absolute inset-x-0 top-0 h-[150px]" style={{ background: "linear-gradient(180deg,rgba(6,19,12,.8),rgba(6,19,12,0))" }} />
@@ -28,7 +28,7 @@ export function Hero() {
       {/* on phones the words sit on a darker wash so they stay easy to read */}
       <div className="absolute inset-0 bg-night/55 lg:hidden" />
 
-      <div className="relative z-[2] mx-auto max-w-[1160px] px-5 pb-28 pt-32 sm:px-7 lg:pt-[150px]">
+      <div className="relative z-[2] mx-auto max-w-[1160px] min-[1500px]:max-w-[1320px] px-5 pb-28 pt-32 sm:px-7 lg:pt-[150px]">
         <div className="anim-rise max-w-[540px]">
           <div className="inline-flex items-center gap-[9px] rounded-full border border-neon/30 bg-neon/[.07] px-[13px] py-1.5 text-[12.5px] font-semibold text-neon-soft">
             <span className="h-1.5 w-1.5 rounded-full bg-neon" />
@@ -67,11 +67,12 @@ export function Hero() {
         </div>
       </div>
 
-      {/* a few moments from the app, floating over the photo */}
+      {/* a few moments from the app, floating over the photo. They are placed from the edges of the same centred box as the photo, not of the window, so they stay with it on wide screens */}
+      <div className="pointer-events-none absolute inset-y-0 inset-x-0 mx-auto max-w-[1640px]">
       <div className="anim-float-b absolute right-[110px] top-[150px] z-[3] hidden rounded-xl border border-white/15 bg-[rgba(9,29,20,.88)] px-[15px] py-3 shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:block">
         <div className="text-[10.5px] font-bold tracking-[.1em] text-[#8ca395]">ESTIMATED FARE</div>
         <div className="display mt-0.5 text-[22px]">
-          &#8358;2,400<span className="text-sm font-semibold text-[#8ca395]"> &ndash; 2,900</span>
+          &#8358;2,400<span className="text-sm font-semibold text-[#8ca395]">&nbsp;&ndash;&nbsp;&#8358;2,900</span>
         </div>
         <div className="mt-px text-[11.5px] font-semibold text-neon">Shown before you ride</div>
       </div>
@@ -92,15 +93,16 @@ export function Hero() {
           <div className="anim-eta h-full w-full bg-neon" />
         </div>
       </div>
-      <div className="anim-float-c absolute bottom-24 right-[500px] z-[3] hidden items-center gap-2 rounded-full border border-neon/45 bg-[rgba(9,29,20,.88)] px-3.5 py-[9px] shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:flex">
+      <div className="anim-float-c absolute bottom-[98px] right-[190px] z-[3] hidden items-center gap-2 rounded-full border border-neon/45 bg-[rgba(9,29,20,.88)] px-3.5 py-[9px] shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:flex">
         <span className="h-[7px] w-[7px] rounded-full bg-neon" />
         <span className="text-[13px] font-bold">In Transit</span>
         <span className="text-xs text-[#8ca395]">4.2 km to go</span>
       </div>
+      </div>
 
       <div className="absolute inset-x-0 bottom-0 z-[2]">
-        <div className="mx-auto max-w-[1160px] px-5 sm:px-7">
-          <div className="flex flex-wrap justify-between gap-x-[30px] gap-y-1 border-t border-white/10 py-[18px] text-[13px] font-medium text-[#8ca395]">
+        <div className="mx-auto max-w-[1160px] min-[1500px]:max-w-[1320px] px-5 sm:px-7">
+          <div className="flex flex-wrap justify-between gap-x-[30px] gap-y-1 border-t border-white/10 py-[18px] text-[13px] font-medium text-[#b9cdc0]">
             <span>Verified drivers</span>
             <span>Cash or wallet</span>
             <span>Scheduled rides</span>
