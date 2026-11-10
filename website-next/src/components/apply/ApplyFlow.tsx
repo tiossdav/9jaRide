@@ -314,9 +314,9 @@ export function ApplyFlow() {
 export function ApplyHeader() {
   return (
     <header className="border-b border-line">
-      <div className="mx-auto flex h-[60px] w-full max-w-[1040px] items-center justify-between px-5 lg:px-8">
+      <div className="mx-auto flex h-[72px] w-full max-w-[1040px] items-center justify-between px-5 lg:px-8">
         <Link href="/" aria-label="9jaRide Pro home" className="block">
-          <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className="h-8 w-auto" />
+          <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className="h-10 w-auto" />
         </Link>
         <Link href="/drive/" className="text-[13.5px] text-soft hover:text-white">Back to Drive</Link>
       </div>
