@@ -33,7 +33,7 @@ export function Drivers() {
   return (
     <section id="drive" className="relative overflow-hidden bg-brand py-[76px] text-white">
       <div className="pointer-events-none absolute -left-[180px] -top-[180px] h-[620px] w-[620px] rounded-full" style={{ background: "radial-gradient(closest-side,rgba(1,255,7,.24),rgba(1,255,7,0) 70%)" }} />
-      <div className="relative mx-auto flex max-w-[1160px] flex-wrap items-center gap-12 px-5 sm:px-7">
+      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-12 px-5 sm:px-7">
         <Reveal className="min-w-0 flex-[1_1_440px]">
           <div className="eyebrow text-neon-soft">FOR DRIVERS</div>
           <h2 className="display mt-3 text-[34px] leading-[1.05] sm:text-[40px]">Turn your car into opportunity.</h2>
@@ -64,7 +64,7 @@ export function Drivers() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_460px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_460px] justify-center">
           <div className="relative h-[560px] w-[470px] max-w-full flex-none">
             <div className="absolute right-0 top-0 h-[560px] w-[350px] overflow-hidden rounded-[20px] shadow-[0_30px_70px_rgba(0,0,0,.35)] max-sm:w-[78%]">
               <Image src="/images/car-driving.jpg" alt="A 9jaRide Pro driver at the wheel of a green car in the city" fill sizes="350px" className="object-cover" style={{ objectPosition: "62% 50%" }} />
@@ -184,7 +184,7 @@ export function Drivers() {
               <div className="mt-0.5 text-[17px] font-bold text-neon">Great pace</div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
       <style>{`@keyframes countdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}`}</style>
     </section>

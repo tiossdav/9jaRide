@@ -30,7 +30,7 @@ export function RideExperience() {
   return (
     <section id="ride" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
       <div className="pointer-events-none absolute right-[120px] top-20 h-[760px] w-[760px] rounded-full" style={{ background: "radial-gradient(closest-side,rgba(1,255,7,.11),rgba(1,255,7,0) 70%)" }} />
-      <div className="relative mx-auto flex max-w-[1160px] flex-wrap items-center gap-14 px-5 sm:px-7">
+      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-14 px-5 sm:px-7">
         <Reveal className="min-w-0 flex-[1_1_440px]">
           <div className="eyebrow text-neon">THE RIDE EXPERIENCE</div>
           <h2 className="display mt-3 max-w-[460px] text-[34px] leading-[1.1]">Watch a ride happen, start to finish.</h2>
@@ -59,7 +59,7 @@ export function RideExperience() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_380px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_380px] justify-center">
           <div className="relative h-[590px] w-[310px] rounded-[44px] border border-white/15 bg-[#0b1812] p-2.5 shadow-[0_40px_100px_rgba(0,0,0,.55)]">
             <div className="relative h-full w-full overflow-hidden rounded-[35px] bg-[#0b1f15]">
               <div className="absolute left-1/2 top-[9px] z-[5] -ml-[39px] h-[22px] w-[78px] rounded-xl bg-black" />
@@ -197,7 +197,7 @@ export function RideExperience() {
               </div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

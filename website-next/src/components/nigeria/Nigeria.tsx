@@ -39,7 +39,7 @@ export function Nigeria() {
 
   return (
     <section id="about" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
-      <div className="relative mx-auto max-w-[1160px] px-5 sm:px-7">
+      <div className="relative mx-auto max-w-(--wrap) px-5 sm:px-7">
         <Reveal className="flex flex-wrap items-end justify-between gap-9">
           <div className="max-w-[560px]">
             <div className="eyebrow text-neon">ACROSS NIGERIA</div>
@@ -50,7 +50,7 @@ export function Nigeria() {
           </p>
         </Reveal>
 
-        <div className="mt-[34px] flex flex-wrap items-center gap-9">
+        <Reveal delay={100} className="mt-[34px] flex flex-wrap items-center gap-9">
           <div className="flex min-w-0 flex-[1_1_600px] justify-center">
             <div className="relative w-full max-w-[660px] overflow-hidden rounded-[14px] border border-white/10 leading-[0]">
               <Image src="/images/nigeria-map.jpg" alt="A map of Nigeria and its neighbours, with the main cities joined by routes" width={1100} height={906} className="block h-auto w-full" />
@@ -123,7 +123,7 @@ export function Nigeria() {
               The routes show the connections we are building toward, not where rides run today. Availability depends on where drivers have joined; the app always shows you what is available near you.
             </p>
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

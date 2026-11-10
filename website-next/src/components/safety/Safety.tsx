@@ -122,7 +122,7 @@ export function Safety() {
 
   return (
     <section id="safety" className="relative overflow-hidden bg-night py-[76px] text-[#eaf5ee]">
-      <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-10 px-5 sm:px-7">
+      <div className="mx-auto flex max-w-(--wrap) flex-wrap items-center gap-10 px-5 sm:px-7">
         <Reveal className="min-w-0 flex-[1_1_400px]">
           <div className="eyebrow text-neon">SAFETY</div>
           <h2 className="display mt-3 max-w-[420px] text-[34px] leading-[1.1]">Your safety matters every kilometre.</h2>
@@ -151,7 +151,7 @@ export function Safety() {
           </div>
         </Reveal>
 
-        <div className="flex min-w-0 flex-[1_1_620px] justify-center">
+        <Reveal delay={140} className="flex min-w-0 flex-[1_1_620px] justify-center">
           {/* small screens: the phone, with the chosen feature shown under it */}
           <div className="flex flex-col items-center gap-5 lg:hidden">
             <RiderPhone />
@@ -205,7 +205,7 @@ export function Safety() {
               </div>
             ))}
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );
