@@ -33,7 +33,7 @@ export function Drivers() {
   return (
     <section id="drive" className="relative overflow-hidden bg-brand py-[76px] text-white">
       <div className="pointer-events-none absolute -left-[180px] -top-[180px] h-[620px] w-[620px] rounded-full" style={{ background: "radial-gradient(closest-side,rgba(1,255,7,.24),rgba(1,255,7,0) 70%)" }} />
-      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-12 px-5 sm:px-7">
+      <div className="relative mx-auto flex max-w-(--wrap) flex-wrap items-center gap-12 px-5 sm:px-7 lg:px-[38px]">
         <Reveal className="min-w-0 flex-[1_1_440px]">
           <div className="eyebrow text-neon-soft">FOR DRIVERS</div>
           <h2 className="display mt-3 text-[34px] leading-[1.05] sm:text-[40px]">Turn your car into opportunity.</h2>

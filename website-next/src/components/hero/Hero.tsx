@@ -18,7 +18,8 @@ export function Hero() {
     <section className="relative min-h-[720px] overflow-hidden bg-night text-[#eaf5ee] lg:min-h-[780px]">
       {/* the photo runs across the hero and melts into the dark on the left, under the words. On very wide screens it stops at a fixed width, centred, and
           melts into the dark on the right too, so it does not run hard into the edge of the window (see .hero-photo in globals.css) */}
-      <div className="absolute inset-y-0 inset-x-0 mx-auto max-w-[1640px]">
+      <div className="absolute inset-y-0 inset-x-0 mx-auto max-w-(--wrap)">
+        <div className="absolute inset-y-0 left-0 right-0 lg:left-[38px] lg:right-[38px]">
         <div className="hero-photo absolute inset-y-0 right-0 w-full overflow-hidden lg:w-[82%]">
           <Image
             src="/images/car-driving.jpg"
@@ -30,6 +31,7 @@ export function Hero() {
             style={{ objectPosition: "66% 50%" }}
           />
         </div>
+        </div>
       </div>
       <div className="absolute inset-0" style={{ background: "linear-gradient(90deg,rgba(6,19,12,.97) 0%,rgba(6,19,12,.84) 28%,rgba(6,19,12,.3) 58%,rgba(6,19,12,0) 100%)" }} />
       <div className="absolute inset-x-0 top-0 h-[150px]" style={{ background: "linear-gradient(180deg,rgba(6,19,12,.8),rgba(6,19,12,0))" }} />
@@ -37,7 +39,7 @@ export function Hero() {
       {/* on phones the words sit on a darker wash so they stay easy to read */}
       <div className="absolute inset-0 bg-night/55 lg:hidden" />
 
-      <div className="relative z-[2] mx-auto max-w-(--wrap) px-5 pb-48 pt-32 sm:px-7 sm:pb-36 lg:pb-28 lg:pt-[150px]">
+      <div className="relative z-[2] mx-auto max-w-(--wrap) px-5 pb-48 pt-32 sm:px-7 lg:px-[38px] sm:pb-36 lg:pb-28 lg:pt-[150px]">
         <div className="anim-rise max-w-[540px]">
           <div className="inline-flex items-center gap-[9px] rounded-full border border-neon/30 bg-neon/[.07] px-[13px] py-1.5 text-[12.5px] font-semibold text-neon-soft">
             <span className="h-1.5 w-1.5 rounded-full bg-neon" />
@@ -77,7 +79,8 @@ export function Hero() {
       </div>
 
       {/* a few moments from the app, floating over the photo. They are placed from the edges of the same centred box as the photo, not of the window, so they stay with it on wide screens */}
-      <div className="pointer-events-none absolute inset-y-0 inset-x-0 mx-auto max-w-[1640px]">
+      <div className="pointer-events-none absolute inset-y-0 inset-x-0 mx-auto max-w-(--wrap)">
+        <div className="absolute inset-y-0 left-[38px] right-[38px]">
       <div className="anim-float-b absolute right-[110px] top-[150px] z-[3] hidden rounded-xl border border-white/15 bg-[rgba(9,29,20,.88)] px-[15px] py-3 shadow-[0_18px_44px_rgba(0,0,0,.45)] xl:block">
         <div className="text-[10.5px] font-bold tracking-[.1em] text-[#8ca395]">ESTIMATED FARE</div>
         <div className="display mt-0.5 text-[22px]">
@@ -107,10 +110,11 @@ export function Hero() {
         <span className="text-[13px] font-bold">In Transit</span>
         <span className="text-xs text-[#8ca395]">4.2 km to go</span>
       </div>
+        </div>
       </div>
 
       <div className="absolute inset-x-0 bottom-0 z-[2]">
-        <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+        <div className="mx-auto max-w-(--wrap) px-5 sm:px-7 lg:px-[38px]">
           <ul className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/10 py-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-0 lg:py-5">
             {TRUST.map(({ label, Icon }, i) => (
               <li key={label} className={`flex items-center gap-3 text-[13.5px] font-semibold leading-tight text-[#dbe8df] lg:px-5 lg:first:pl-0 lg:last:pr-0 ${i > 0 ? "lg:border-l lg:border-white/10" : ""}`}>

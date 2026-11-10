@@ -15,7 +15,7 @@ const link = "block py-[5px] text-[13.5px] text-soft transition hover:translate-
 export function Footer() {
   return (
     <footer id="help" className="border-t border-white/10 bg-night pb-7 pt-16 text-[#eaf5ee]">
-      <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
+      <div className="mx-auto max-w-(--wrap) px-5 sm:px-7 lg:px-[38px]">
         <Reveal delay={0} className="grid grid-cols-2 gap-7 md:grid-cols-[1.6fr_repeat(4,1fr)]">
           <div className="col-span-2 md:col-span-1">
             <Link href="/" aria-label="9jaRide Pro home" className="block">

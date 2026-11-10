@@ -35,7 +35,7 @@ export function Navbar() {
           scrolled ? "border-b border-white/10 bg-night/90 py-2 backdrop-blur-md" : "bg-transparent py-4"
         }`}
       >
-        <div className="mx-auto flex max-w-(--wrap) items-center gap-7 px-5 sm:px-7">
+        <div className="mx-auto flex max-w-(--wrap) items-center gap-7 px-5 sm:px-7 lg:px-[38px]">
           <Link href="/" aria-label="9jaRide Pro home" className="block shrink-0">
             <Image src="/images/logo.png" alt="9jaRide Pro" width={800} height={321} priority className={`w-auto transition-all duration-300 ${scrolled ? "h-9 lg:h-11" : "h-11 lg:h-14"}`} />
           </Link>

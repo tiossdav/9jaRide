@@ -42,7 +42,7 @@
 
 /* The shadcn/ui colours, in the 9jaRide look (night green, one bright green for action). The site is dark in every mode. */
 :root {
-  /* the width of the page column (nav, hero and every section): 1160px on laptops, growing with the window up to 1700px and keeping at least 72px each side, so on a wide screen the words are not stranded far from the left edge */
+  /* the width of the page column (nav, hero and every section): 1160px on laptops, growing with the window up to 1700px and keeping at least 72px each side (plus the 38px inside it: 110px of space on each side at 1800px), so on a wide screen the words are not stranded far from the left edge */
   --wrap: max(1160px, min(1700px, calc(100vw - 144px)));
   --radius: 0.625rem;
   --background: #082116;
@@ -214,15 +214,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover { opacity: 1; backgr
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* The hero photo melts into the dark on its left side, under the words. On screens wider than the photo's own width (1640px) it is centred and melts on its right side
-   too, so it never runs hard into the edge of the window. */
+/* The hero photo melts into the dark on its left side, under the words. From large screens up it also melts on its right side, where it ends at the same distance
+   from the window edge as the words start on the left, so the page has the same gap on both sides. */
 .hero-photo {
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%);
 }
-@media (min-width: 1640px) {
+@media (min-width: 1024px) {
   .hero-photo {
-    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%, #000 90%, rgba(0, 0, 0, 0) 100%);
-    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%, #000 90%, rgba(0, 0, 0, 0) 100%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%, #000 93%, rgba(0, 0, 0, 0) 100%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, #000 40%, #000 93%, rgba(0, 0, 0, 0) 100%);
   }
 }
