@@ -166,12 +166,19 @@ export class MessagesService {
   private async deliver(messageId: string, channel: 'sms' | 'email'): Promise<void> {
     try {
       const sender = channel === 'sms' ? this.sms : this.email;
-      if (!sender.configured) return;
+      if (!sender.configured) {
+        // nothing is written (the message can still go once it is set up), but the server log says why this one did not go
+        this.log.warn(`${channel} for message ${messageId} not sent: ${channel === 'sms' ? 'text messages are not set up (TERMII_API_KEY is not set)' : 'email is not set up (no Termii email template is configured)'}`);
+        return;
+      }
       const m = (await this.pool.query(
         `SELECT m.kind, m.title, m.body, u.role, u.full_name, u.phone, u.email FROM user_messages m JOIN users u ON u.id = m.user_id WHERE m.id = $1`, [messageId])).rows[0];
       if (!m) return;
       const to = channel === 'sms' ? (m.phone as string | null) : (m.email as string | null);
-      if (!to) return;
+      if (!to) {
+        this.log.warn(`${channel} for message ${messageId} not sent: that person has no ${channel === 'sms' ? 'phone number' : 'email address'} on their account`);
+        return;
+      }
       const claimed = await this.pool.query(
         `INSERT INTO message_deliveries (message_id, channel, status) VALUES ($1, $2, 'PENDING') ON CONFLICT DO NOTHING RETURNING 1`, [messageId, channel]);
       if (!claimed.rowCount) return;
@@ -190,6 +197,7 @@ export class MessagesService {
       }
       await this.pool.query(`UPDATE message_deliveries SET status = 'SENT', attempts = attempts + 1, detail = NULL, attempted_at = now() WHERE message_id = $1 AND channel = $2`, [messageId, channel]);
     } catch (e) {
+      this.log.warn(`${channel} for message ${messageId} failed: ${String((e as Error).message ?? 'failed').slice(0, 200)}`);
       await this.pool.query(
         `UPDATE message_deliveries SET status = 'FAILED', attempts = attempts + 1, detail = $3, attempted_at = now() WHERE message_id = $1 AND channel = $2`,
         [messageId, channel, String((e as Error).message ?? 'failed').slice(0, 200)]);
