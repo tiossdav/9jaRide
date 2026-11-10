@@ -524,6 +524,27 @@ final class DriverViewModelTests: XCTestCase {
         XCTAssertNil(vm.fieldErrors["nin"])
     }
 
+    func testTheLiveCheckShowsCheckingThenFreeOrTakenAndNothingWhenItCouldNotBeMade() async {
+        let (vm, server, _, _) = make()
+        server.handler = { _ in (200, #"{"available":true}"#) }
+        vm.checkIdentifier(field: "nin", kind: "nin", value: "12345678901", ready: true)
+        await eventually("free") { vm.identifierState["nin"] == .ok }
+        XCTAssertNil(vm.fieldErrors["nin"])
+        vm.checkIdentifier(field: "nin", kind: "nin", value: "123", ready: false) // edited: the tick goes
+        XCTAssertNil(vm.identifierState["nin"])
+
+        server.handler = { _ in (200, #"{"available":false}"#) }
+        vm.checkIdentifier(field: "lassdri", kind: "lassdri", value: "LAS1234", ready: true)
+        await eventually("taken") { vm.identifierState["lassdri"] == .taken }
+        XCTAssertEqual(vm.fieldErrors["lassdri"], "This LASDRI number is already registered.")
+
+        server.handler = { _ in (500, #"{"message":"down"}"#) }
+        vm.checkIdentifier(field: "licenceNumber", kind: "drivers_licence", value: "ABC12345AA01", ready: true)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNotEqual(vm.identifierState["licenceNumber"], .ok) // a check that failed is never shown as a tick
+        XCTAssertNil(vm.fieldErrors["licenceNumber"])               // and does not stop the driver
+    }
+
     func testTheServerRefusingANumberTakesTheDriverBackToItsStep() async {
         let (vm, server, _, _) = make()
         server.handler = { r in

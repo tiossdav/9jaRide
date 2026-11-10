@@ -63,7 +63,7 @@ export function DocumentsStep({ d, set, problems, arr, busyKind, uploadProblem, 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Licence number" name="licence_number" value={d.licenceNumber} onChange={(v) => set({ licenceNumber: v.toUpperCase() })} placeholder="ABC12345AA01" onBlur={() => void lic.check()}
               error={problems.licenceNumber ?? (licence === "taken" ? VERIFY_MESSAGES.inUse : lic.state === "not_found" ? VERIFY_MESSAGES.licenceNotFound : lic.state === "limit" ? lic.message ?? null : null)}
-              status={lic.state === "checking" ? "checking" : lic.state === "verified" ? "ok" : lic.state === "pending" ? null : availabilityStatus(licence)} okText={lic.state === "verified" ? "Found in the official record." : "Available."}
+              status={lic.state === "checking" ? "checking" : lic.state === "verified" ? "ok" : lic.state === "pending" ? null : availabilityStatus(licence)} okText={lic.state === "verified" ? "Found in the official record." : undefined}
               hint={lic.state === "pending" ? "We are confirming your licence number. You can carry on." : undefined} />
             <Field label="Expiry date" name="licence_expiry" type="date" value={d.licenceExpiry} onChange={(v) => set({ licenceExpiry: v })} min={expiryMin} max={latestExpiryIso("drivers_licence")} error={problems.licenceExpiry} />
 

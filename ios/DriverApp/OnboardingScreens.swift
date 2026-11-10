@@ -92,12 +92,12 @@ struct ApplyScreen: View {
         InputField("NIN (National Identification Number)", text: Binding(get: { vm.form.nin }, set: { v in
             vm.form.nin = String(v.filter(\.isNumber).prefix(11)); vm.applyError = nil
             vm.checkIdentifier(field: "nin", kind: "nin", value: vm.form.nin, ready: vm.form.nin.count == 11); vm.saveDraft()
-        }), placeholder: "11 digits", keyboard: .numberPad, error: vm.fieldErrors["nin"])
+        }), placeholder: "11 digits", keyboard: .numberPad, error: vm.fieldErrors["nin"], status: vm.identifierState["nin"])
         Txt("Our team checks this number. There is no card photo to upload.", 12, 500, color: C.muted)
         InputField("LASDRI number", text: Binding(get: { vm.form.lassdri }, set: { v in
             vm.form.lassdri = v.uppercased(); vm.applyError = nil
             vm.checkIdentifier(field: "lassdri", kind: "lassdri", value: vm.form.lassdri, ready: vm.form.lassdri.trimmingCharacters(in: .whitespaces).count >= 4); vm.saveDraft()
-        }), placeholder: "Your LASDRI card number", capitalization: .characters, error: vm.fieldErrors["lassdri"])
+        }), placeholder: "Your LASDRI card number", capitalization: .characters, error: vm.fieldErrors["lassdri"], status: vm.identifierState["lassdri"])
         InputField("Email address", text: Binding(get: { vm.form.email }, set: { vm.form.email = $0.trimmingCharacters(in: .whitespaces); vm.applyError = nil; vm.saveDraft() }), placeholder: "you@example.com", keyboard: .emailAddress, capitalization: .never)
         EmailProofBox(vm: vm).task { vm.loadEmailStatus() }
         driverPhoto
@@ -181,7 +181,7 @@ struct ApplyScreen: View {
                     InputField("Licence number", text: Binding(get: { vm.form.licenceNumber }, set: { v in
                         vm.form.licenceNumber = v.uppercased(); vm.applyError = nil
                         vm.checkIdentifier(field: "licenceNumber", kind: "drivers_licence", value: vm.form.licenceNumber, ready: vm.form.licenceNumber.trimmingCharacters(in: .whitespaces).count >= 4); vm.saveDraft()
-                    }), placeholder: "ABC12345AA01", capitalization: .characters, error: vm.fieldErrors["licenceNumber"]).padding(.top, 8)
+                    }), placeholder: "ABC12345AA01", capitalization: .characters, error: vm.fieldErrors["licenceNumber"], status: vm.identifierState["licenceNumber"]).padding(.top, 8)
                     DateField("Expiry date", text: edit($vm.form.licenceExpiry), range: future).padding(.top, 8)
                 case "lassdri": Txt("A clear photo of the front of your LASDRI card. Make sure the number and your name can be read.", 12.5, 500, color: C.muted).padding(.top, 8)
                 case "vehicle_photo": Txt("A clear photo of the car showing the plate number. It must be taken with the camera.", 12.5, 500, color: C.muted).padding(.top, 8)

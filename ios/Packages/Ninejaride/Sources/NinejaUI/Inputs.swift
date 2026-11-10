@@ -21,6 +21,8 @@ public struct InputField: View {
     let error: String?
     let maxLength: Int?
     let lines: ClosedRange<Int>
+    /// The live check of a number against other people's: a spinner, a green tick or a red cross at the end of the box. Left out: nothing is shown.
+    let status: FieldCheck?
     /// An amount of naira: shown with thousands separators as it is typed (1000 becomes 1,000), stored as plain digits.
     let money: Bool
     /// Not editable: drawn flat and dimmed.
@@ -29,8 +31,8 @@ public struct InputField: View {
     let readOnly: Bool
     @FocusState private var focused: Bool
 
-    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: Caps = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1, money: Bool = false, enabled: Bool = true, readOnly: Bool = false) {
-        self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = money ? .numberPad : keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
+    public init(_ label: String? = nil, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default, capitalization: Caps = .sentences, secure: Bool = false, error: String? = nil, maxLength: Int? = nil, lines: ClosedRange<Int> = 1...1, money: Bool = false, enabled: Bool = true, readOnly: Bool = false, status: FieldCheck? = nil) {
+        self.status = status; self.label = label; _text = text; self.placeholder = placeholder; self.keyboard = money ? .numberPad : keyboard; self.capitalization = capitalization; self.secure = secure; self.error = error; self.maxLength = maxLength; self.lines = lines
         self.money = money; self.enabled = enabled; self.readOnly = readOnly
     }
 
@@ -50,10 +52,12 @@ public struct InputField: View {
             .keyboardType(keyboard)
             .textInputAutocapitalization(capitalization.input)
             .autocorrectionDisabled(keyboard != .default)
+            .padding(.trailing, status == nil ? 0 : 30)
             .padding(.horizontal, 14).padding(.vertical, 13)
             .background(enabled && !readOnly ? C.raised : C.surface, in: RoundedRectangle(cornerRadius: 14))
             .opacity(enabled ? 1 : 0.6)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(error != nil ? C.red : (focused ? C.green : C.border), lineWidth: focused || error != nil ? 1.5 : 1))
+            .overlay(alignment: .trailing) { if let status { CheckBadge(status: status).padding(.trailing, 13) } }
             .onChange(of: text) { _, v in
                 if let m = maxLength, v.count > m { text = String(v.prefix(m)); return }
                 // the keyboard only starts a capital as a hint; this also corrects pasted text and keyboards that ignore it (length is unchanged, so the cursor stays)
@@ -64,6 +68,28 @@ public struct InputField: View {
             }
             if let error { Txt(error, 12.5, 500, color: C.redText) }
         }
+    }
+}
+
+/// The little icon for a live check, at the end of an input box.
+struct CheckBadge: View {
+    let status: FieldCheck
+    var body: some View {
+        Group {
+            switch status {
+            case .checking:
+                ProgressView().controlSize(.small).tint(C.faint).accessibilityLabel("Checking")
+            case .ok:
+                Circle().fill(Color(red: 0.12, green: 0.54, blue: 0.23)).frame(width: 22, height: 22)
+                    .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white))
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Available")
+            case .taken:
+                Circle().fill(Color(red: 0.89, green: 0.30, blue: 0.30)).frame(width: 22, height: 22)
+                    .overlay(Image(systemName: "xmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white))
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Already registered")
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 }
 

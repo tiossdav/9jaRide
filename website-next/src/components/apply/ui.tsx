@@ -43,7 +43,30 @@ export function ErrorText({ children }: { children?: ReactNode }) {
 }
 
 /** What `Field` shows for the live check of a number against the other drivers. */
-export const availabilityStatus = (a: Availability): "ok" | "checking" | null => (a === "ok" || a === "checking" ? a : null);
+export const availabilityStatus = (a: Availability): "ok" | "checking" | "taken" | null => (a === "ok" || a === "checking" || a === "taken" ? a : null);
+
+/** The live check of a number, as a small icon at the end of the box: a spinner while it asks, a green tick when the number is free, a red cross when it is taken. */
+function StatusIcon({ status }: { status: "ok" | "checking" | "taken" }) {
+  const base = "pointer-events-none absolute right-3.5 top-1/2 flex h-[22px] w-[22px] -translate-y-1/2 items-center justify-center rounded-full";
+  if (status === "checking") {
+    return (
+      <span className={base} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" className="text-quiet motion-safe:animate-spin">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity=".3" strokeWidth="3" />
+          <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      </span>
+    );
+  }
+  const ok = status === "ok";
+  return (
+    <span className={`${base} ${ok ? "bg-[#1f8a3b] text-white" : "bg-[#e24d4d] text-white"}`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+        {ok ? <path d="M5.5 12.5l4.2 4.2L18.5 7.5" /> : <path d="M7 7l10 10M17 7L7 17" />}
+      </svg>
+    </span>
+  );
+}
 
 interface FieldProps {
   label: ReactNode;
@@ -57,7 +80,7 @@ interface FieldProps {
   hint?: ReactNode;
   error?: string | null;
   /** Shown under the field: the live check of a number against the other drivers. */
-  status?: "checking" | "ok" | null;
+  status?: "checking" | "ok" | "taken" | null;
   okText?: string;
   prefix?: ReactNode;
   optional?: boolean;
@@ -160,16 +183,18 @@ export function Field({ label, value, onChange, placeholder, type = "text", inpu
               requestAnimationFrame(() => { try { box.current?.setSelectionRange(f.caret, f.caret); } catch { /* not supported here */ } });
             }}
             aria-invalid={error ? true : undefined} aria-describedby={`${id}-n`}
-            className={`${inputBase} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
+            className={`${inputBase} ${status && !isDate ? "pr-11" : ""} ${isDate ? "w-full pr-11 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden" : ""} ${disabled ? inputState.disabled : readOnly ? inputState.readOnly : error ? inputState.bad : status === "ok" ? inputState.ok : inputState.idle}`}
           />}
+          {status && !isDate ? <StatusIcon status={status} /> : null}
         </div>
       </div>
       <div id={`${id}-n`} className="min-h-[1px] text-[12px] leading-[1.45]">
         {error ? <ErrorText>{error}</ErrorText>
-          : status === "checking" ? <span className="text-quiet">Checking...</span>
-          : status === "ok" ? <span className="text-neon-soft">{okText ?? "Available."}</span>
+          : status === "ok" && okText ? <span className="text-neon-soft">{okText}</span>
           : (disabled || readOnly) && why ? <span className="text-quiet">{why}</span>
           : hint ? <span className="text-quiet">{hint}</span> : null}
+        {/* the icon is for the eyes; this says the same to a screen reader */}
+        {status ? <span className="sr-only" role="status">{status === "checking" ? "Checking" : status === "ok" ? (okText ?? "Available") : "Already registered"}</span> : null}
       </div>
     </div>
   );

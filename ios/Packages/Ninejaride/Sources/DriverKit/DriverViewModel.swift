@@ -191,6 +191,8 @@ public final class DriverViewModel {
     public var form = ApplicationFields()
     /// What is wrong with a single field ("nin", "lassdri", "plate", "licenceNumber"), shown right under it. Cleared when the person edits that field.
     public var fieldErrors: [String: String] = [:]
+    /// The live check of the NIN, LASDRI and licence numbers, for the little icon at the end of each box: checking, free or taken. Nothing when it was not checked or could not be.
+    public var identifierState: [String: FieldCheck] = [:]
     @ObservationIgnored var identifierChecks: [String: Task<Void, Never>] = [:]
     public var uploading: String?
     /// The driver's photo as picked (a small JPEG), shown on the "About you" step.

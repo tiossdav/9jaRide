@@ -37,10 +37,10 @@ export function AboutStep({ d, set, problems, photo }: Omit<StepProps, "arr"> & 
       <Field capitalise label="Home address" name="address" value={d.address} onChange={(v) => set({ address: v })} placeholder="House number, street, area, city" autoComplete="street-address" error={problems.address} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="NIN (National Identification Number)" name="nin" inputMode="numeric" value={d.nin} onChange={(v) => set({ nin: onlyDigits(v, 11) })} placeholder="11 digits"
-          error={problems.nin ?? (nin === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(nin)} okText="Available."
+          error={problems.nin ?? (nin === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(nin)}
           hint="Our team checks this number. There is no card photo to upload." />
         <Field label="LASDRI number" name="lassdri" value={d.lassdri} onChange={(v) => set({ lassdri: v.toUpperCase() })} placeholder="Your LASDRI card number"
-          error={problems.lassdri ?? (las === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(las)} okText="Available. Not used by another driver." />
+          error={problems.lassdri ?? (las === "taken" ? VERIFY_MESSAGES.inUse : null)} status={availabilityStatus(las)} />
       </div>
       <div className="flex flex-col gap-2.5">
         <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">YOUR PHOTO</span>
