@@ -19,7 +19,8 @@ test('changing the commission needs a different admin, and shares must add up', 
   await page.getByRole('button', { name: 'Add a party' }).click();
   await page.getByLabel('Party 2 name').fill('Tech partner');
   await page.getByLabel('Party 2 share').fill('40');
-  await page.getByLabel('Starts').fill(farFuture());
+  await page.getByLabel('Starts', { exact: true }).selectOption('later');
+  await page.getByLabel('Start date and time').fill(farFuture());
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await page.getByRole('button', { name: 'Yes, send' }).click();
   await expect(page.getByText('Waiting for approval')).toBeVisible();
@@ -31,6 +32,29 @@ test('changing the commission needs a different admin, and shares must add up', 
   await page.getByRole('button', { name: 'Discard' }).first().click();
   await page.getByRole('button', { name: 'Yes, discard' }).click();
   await expect(page.getByText('Discarded')).toBeVisible();
+});
+
+test('a change proposed "as soon as it is approved" is live the moment a different admin approves it', async ({ browser, page }) => {
+  await signInAs(page, 'ADMIN');
+  await page.goto('/setup/revenue');
+  await page.getByRole('button', { name: 'Propose a change' }).click();
+  // the default start is "As soon as it is approved": the same rules as now, so nothing else in the run is affected
+  await expect(page.getByLabel('Starts', { exact: true })).toHaveValue('now');
+  await expect(page.getByLabel('Start date and time')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(page.getByText('It starts as soon as a different admin approves it.')).toBeVisible();
+  await page.getByRole('button', { name: 'Yes, send' }).click();
+  await expect(page.getByText('Waiting for approval')).toBeVisible();
+  await expect(page.getByText('Starts when approved')).toBeVisible();
+
+  const other = await browser.newPage();
+  await signInAs(other, 'ADMIN2');
+  await other.goto('/setup/revenue');
+  await other.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await other.getByRole('button', { name: 'Yes, approve' }).click();
+  await expect(other.getByText('Waiting for approval')).toHaveCount(0);
+  await expect(other.locator('tbody tr').first()).toContainText('Live'); // not "Scheduled": it began at the approval
+  await other.close();
 });
 
 test('a promo code can be made, switched off and on', async ({ page }) => {

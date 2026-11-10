@@ -11,7 +11,7 @@ const CACHE_MS = 10_000;
  */
 @Injectable()
 export class SettingsService {
-  private cache = new Map<string, { at: number; value: unknown }>();
+  private cache = new Map<string, { until: number; value: unknown }>();
 
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
@@ -19,14 +19,18 @@ export class SettingsService {
   async effective<K extends SettingKey>(key: K, at?: Date, client?: Pool | PoolClient): Promise<SettingValues[K]> {
     const useCache = !at && !client;
     const hit = this.cache.get(key);
-    if (useCache && hit && Date.now() - hit.at < CACHE_MS) return hit.value as SettingValues[K];
+    if (useCache && hit && Date.now() < hit.until) return hit.value as SettingValues[K];
     const { rows } = await (client ?? this.pool).query(
       `SELECT value FROM setting_versions WHERE key = $1 AND approved_at IS NOT NULL AND effective_from <= COALESCE($2::timestamptz, now())
         ORDER BY effective_from DESC LIMIT 1`,
       [key, at ?? null],
     );
     const value = (rows[0]?.value ?? DEFAULTS[key]) as SettingValues[K];
-    if (useCache) this.cache.set(key, { at: Date.now(), value });
+    if (useCache) {
+      // A change approved to start later must show the moment its time comes, not up to 10 seconds after: the value is only kept until the next approved start.
+      const next = (await this.pool.query(`SELECT effective_from FROM setting_versions WHERE key = $1 AND approved_at IS NOT NULL AND effective_from > now() ORDER BY effective_from LIMIT 1`, [key])).rows[0]?.effective_from;
+      this.cache.set(key, { until: Math.min(Date.now() + CACHE_MS, next ? new Date(next).getTime() : Infinity), value });
+    }
     return value;
   }
 
@@ -49,7 +53,8 @@ export class SettingsService {
 
   async propose(staffId: string, key: SettingKey, raw: unknown, effectiveFrom: Date): Promise<{ id: string }> {
     const value = validate(key, raw);
-    if (effectiveFrom.getTime() < Date.now() + 10 * 60_000) throw new BadRequestException('the new rules must start at least 10 minutes from now');
+    // No minimum lead time: a start time that has passed (or "as soon as it is approved", which the portal sends as now) begins the moment a different admin approves it.
+    if (Number.isNaN(effectiveFrom.getTime())) throw new BadRequestException('the start date and time are not valid');
     try {
       const { rows } = await this.pool.query(`INSERT INTO setting_versions (key, value, effective_from, created_by) VALUES ($1, $2, $3, $4) RETURNING id`, [key, JSON.stringify(value), effectiveFrom, staffId]);
       return { id: rows[0].id };
@@ -65,8 +70,13 @@ export class SettingsService {
     if (!v) throw new NotFoundException('that version does not exist');
     if (v.approved_at) throw new ConflictException({ code: 'wrong_state', message: 'that version is already approved' });
     if (v.created_by === staffId) throw new ConflictException({ code: 'same_person', message: 'a different admin must approve your change' });
-    if (new Date(v.effective_from).getTime() < Date.now() + 60_000) throw new ConflictException({ code: 'too_late', message: 'its start time has passed or is about to: discard it and propose a new one' });
-    await this.pool.query(`UPDATE setting_versions SET approved_by = $2, approved_at = now() WHERE id = $1 AND approved_at IS NULL`, [id, staffId]);
+    try {
+      // Approved after its start time: it starts now (the start time is the moment it takes effect, never earlier than the approval).
+      await this.pool.query(`UPDATE setting_versions SET approved_by = $2, approved_at = now(), effective_from = GREATEST(effective_from, now()) WHERE id = $1 AND approved_at IS NULL`, [id, staffId]);
+    } catch (e: any) {
+      if (e?.code === '23505') throw new ConflictException('rules for that setting already start at that exact time: try again');
+      throw e;
+    }
     this.forget();
   }
 
