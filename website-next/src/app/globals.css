@@ -42,6 +42,8 @@
 
 /* The shadcn/ui colours, in the 9jaRide look (night green, one bright green for action). The site is dark in every mode. */
 :root {
+  /* the width of the page column (nav, hero and every section): 1160px on laptops, growing with the window up to 1700px and keeping at least 72px each side, so on a wide screen the words are not stranded far from the left edge */
+  --wrap: max(1160px, min(1700px, calc(100vw - 144px)));
   --radius: 0.625rem;
   --background: #082116;
   --foreground: #eaf5ee;

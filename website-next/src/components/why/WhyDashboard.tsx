@@ -103,7 +103,7 @@ export function WhyDashboard() {
 
   return (
     <section id="why" className="bg-paper py-[76px] text-ink">
-      <div className="mx-auto max-w-[1160px] px-5 sm:px-7">
+      <div className="mx-auto max-w-(--wrap) px-5 sm:px-7">
         <Reveal className="flex flex-wrap items-end justify-between gap-[30px]">
           <div className="max-w-[560px]">
             <div className="eyebrow text-brand">WHY 9JARIDE</div>
