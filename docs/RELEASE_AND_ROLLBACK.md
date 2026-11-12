@@ -16,8 +16,8 @@ Every arrow after "your PC" is a pull request. The only pull requests GitHub acc
 **The apps and the website travel together.** The website (`website-next/`) is part of this repository and is never excluded from git. A change that touches the
 apps, the API, the admin portal and the website (a new field in the driver application, for example) is **one branch and one pull request**, so the checks see all of it
 at once (the `website` job builds and tests the site beside the API, admin and app checks) and nothing is left behind on one side. What a merge does not do yet is
-put the website on the live server: the production copy is still built and copied by hand after the release (`website-next/README.md`, "Put it on the live server"),
-so that the site and the API change at the same time.
+put the website on the live server by itself: after the API release, run `/opt/9jaride/update.sh` on the server, which builds the admin portal and the website there
+(`website-next/README.md`, "Put it on the live server"), so that the site and the API change at the same time.
 
 ## Making a release (about 5 minutes)
 
@@ -82,7 +82,7 @@ or restore the pre-deploy backup (`/root/db-backups/pre-deploy/`), which loses e
 * Never run `update.sh` once this is in use: it builds whatever is on `main` without these checks.
 * Only the owner deploys. If someone else must, give them the SSH key knowing it is the key to production.
 * Every deploy and rollback is written to `/var/log/9jaride-deploy.log` (who, when, what, result).
-* The admin portal and the website are static files and are copied separately (see the site and admin deploy notes); this tool deploys the API.
+* The admin portal and the website are static files, built on the server by `/opt/9jaride/update.sh` (run it after this tool); this tool deploys the API only.
 
 ## Installing it on the server (once)
 

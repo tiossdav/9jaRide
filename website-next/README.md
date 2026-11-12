@@ -30,16 +30,17 @@ npm test           # the form's rules and plumbing, no server needed (src/**/*.t
 npm run build      # makes the "out" folder: what goes on the server
 ```
 
-## Put it on the live server (still by hand)
+## Put it on the live server
 
-A merge does not publish the site. After a release, build it and copy `out/` to the server so the site and the API change together. Keep the previous copy first so you can
-put it back with one `mv`:
+Run `/opt/9jaride/update.sh` on the server. It pulls `main`, builds the admin portal **and this site** there (in a Docker container, with `NEXT_PUBLIC_API_BASE=https://api.9jaridepro.com`),
+and swaps each finished build in with two renames, so a visitor never meets a half-copied site. Do it right after the API release (`sudo 9jaride-deploy deploy vX.Y.Z`) so the site
+and the API change together. The previous copy stays in `/var/www/9jaride-site.old` until the next update; to put it back:
 
 ```bash
-npm run build
-ssh -i ~/.ssh/hostinger root@SERVER_IP 'rm -rf /var/www/9jaride-site.old && cp -a /var/www/9jaride-site /var/www/9jaride-site.old'
-tar -czf - -C out . | ssh -i ~/.ssh/hostinger root@SERVER_IP 'rm -rf /var/www/9jaride-site/* && tar -xzf - -C /var/www/9jaride-site'
+mv /var/www/9jaride-site /var/www/9jaride-site.bad && mv /var/www/9jaride-site.old /var/www/9jaride-site
 ```
+
+Nothing is built or copied from a laptop any more.
 
 The nginx file for the site is `deploy/hostinger/nginx-website.conf`. The security headers it includes are in `deploy/hostinger/nginx-security-headers.conf`
 (see `docs/WEB_SECURITY.md`).
