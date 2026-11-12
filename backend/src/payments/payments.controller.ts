@@ -23,7 +23,8 @@ class PayoutRequestDto {
   @IsInt() @Min(1) @Max(1_000_000_000) amountKobo!: number;
   @IsString() @Length(3, 10) bankCode!: string;
   @IsString() @Matches(/^[0-9]{10}$/, { message: 'accountNumber must be 10 digits' }) accountNumber!: string;
-  @IsString() @MinLength(2) @MaxLength(100) accountName!: string;
+  /** Ignored: the name is read from the bank. Still accepted so older apps that send it keep working. */
+  @IsOptional() @IsString() @MaxLength(100) accountName?: string;
 }
 
 class RejectDto {
@@ -88,7 +89,7 @@ export class WalletController {
     return this.payouts.request({
       driverId: me.id,
       amountKobo: dto.amountKobo,
-      bank: { bankCode: dto.bankCode, accountNumber: dto.accountNumber, accountName: dto.accountName },
+      bank: { bankCode: dto.bankCode, accountNumber: dto.accountNumber, accountName: dto.accountName ?? '' },
       idempotencyKey: key,
       requestedBy: me.id,
     });

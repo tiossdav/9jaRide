@@ -1,4 +1,7 @@
 import { randomUUID } from 'crypto';
+import type Redis from 'ioredis';
+import { keys } from './dispatch/dispatch.types';
+import { REDIS } from './common/infra.module';
 import { bootApp, uniquePlate } from './testing/harness.testing';
 
 // Finishing a trip: what the driver's phone says is held against what the server saw (rides/trip-limits.ts), and a wallet that cannot pay the final fare
@@ -127,6 +130,19 @@ suite('finishing a trip: the server holds the phone\'s numbers against its own r
     const first = (await t.complete(100_000, 20_000).expect(200)).body;
     const again = (await t.complete(8000, 600).expect(200)).body;
     expect(again.totalKobo).toBe(first.totalKobo);
+  });
+
+  it('a repeated completion leaves the driver\'s NEXT trip alone (the app retried after a dropped answer)', async () => {
+    const t = await tripInProgress(h, { method: 'cash', startedAgoS: 1200 });
+    await t.complete(8000, 1100).expect(200);
+    // by now the driver has moved on to another trip: the first call freed them, a new ride became their current one
+    const redis = h.app.get<Redis>(REDIS);
+    const nextRide = randomUUID();
+    await redis.set(keys.driverRide(t.driver.id), nextRide, 'EX', 3600);
+    await redis.hset(keys.driverState(t.driver.id), 'status', 'on_trip');
+    await t.complete(8000, 1100).expect(200); // the retry
+    expect(await redis.get(keys.driverRide(t.driver.id))).toBe(nextRide);
+    expect(await redis.hget(keys.driverState(t.driver.id), 'status')).toBe('on_trip');
   });
 });
 

@@ -385,6 +385,10 @@ export class RidesService {
    */
   private async releaseDriver(driverId: string, endedRideId: string): Promise<void> {
     const next = await this.redis.get(keys.driverNextRide(driverId));
+    // A repeat of a call that already ran (the app retried "complete" after a dropped answer) must not touch the driver's NEXT trip: if their current ride is
+    // some other ride, and the one that ended is not the waiting one, there is nothing left to release.
+    const current = await this.redis.get(keys.driverRide(driverId));
+    if (current && current !== endedRideId && next !== endedRideId) return;
     if (next && next === endedRideId) { await this.redis.del(keys.driverNextRide(driverId)); return; }
     if (next) {
       const { rows } = await this.pool.query(`UPDATE rides SET follows_ride_id = NULL, updated_at = now() WHERE id = $1 AND driver_id = $2 AND status = 'DRIVER_ASSIGNED' RETURNING id`, [next, driverId]);
