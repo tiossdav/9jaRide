@@ -23,6 +23,5 @@ export const NAV = [
   { href: "/#ride", label: "Ride" },
   { href: "/drive/", label: "Drive" },
   { href: "/#safety", label: "Safety" },
-  { href: "/#about", label: "About" },
   { href: "/#help", label: "Help" },
 ];

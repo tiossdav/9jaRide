@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SITE } from "@/lib/site";
 
 const COLS: { head: string; links: [string, string][] }[] = [
-  { head: "COMPANY", links: [["About", "/#about"], ["Contact", `mailto:${SITE.email}`]] },
+  { head: "COMPANY", links: [["Contact", `mailto:${SITE.email}`]] },
   { head: "RIDE", links: [["Safety", "/#safety"], ["How a ride works", "/#ride"], ["Download app", "/#app"]] },
   { head: "DRIVE", links: [["Become a Driver", "/drive/"], ["Driver requirements", "/drive/#requirements"], ["Driver support", `mailto:${SITE.email}?subject=Driver%20support`]] },
   { head: "SUPPORT", links: [["Help center", "/#help"], ["Contact support", `mailto:${SITE.email}`], ["Safety support", `mailto:${SITE.email}?subject=Safety`]] },
