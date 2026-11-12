@@ -429,6 +429,7 @@ suite('payments and payouts (real Postgres)', () => {
         await ledger.withTransaction((c) => ledger.awardBonus(c, driverId, 5_000_000, `test-${randomUUID()}`));
         const own: BankDestination = { bankCode: '058', accountNumber: '0123456789', accountName: 'OKAFOR CHINEDU EMMANUEL' };
         const someoneElse: BankDestination = { bankCode: '044', accountNumber: '0987654321', accountName: 'ABC TRANSPORT SERVICES' };
+        provider.bankNames.set('0123456789', 'OKAFOR CHINEDU EMMANUEL').set('0987654321', 'ABC TRANSPORT SERVICES'); // what the BANK holds for each number
         const ask = (bank: BankDestination, amountKobo: number) => payouts.request({ driverId, amountKobo, bank, idempotencyKey: randomUUID(), requestedBy: driverId });
 
         const first = await ask(own, 100_000);
@@ -444,6 +445,31 @@ suite('payments and payouts (real Postgres)', () => {
         const paid = (await payouts.listByStatus('PAID')).find((p) => p.id === first.id);
         expect(paid).toMatchObject({ newAccount: true });
         expect((await payouts.listForDriver(driverId))[0]).not.toHaveProperty('newAccount');
+      });
+
+      it('takes the account name from the bank, so a driver cannot type their own name next to someone else\'s account', async () => {
+        const phone = `+234${Math.floor(Math.random() * 1e10)}`;
+        const driverId: string = (await pool.query(`INSERT INTO users (phone, full_name, role) VALUES ($1, 'Chinedu Okafor', 'driver') RETURNING id`, [phone])).rows[0].id;
+        await ledger.withTransaction((c) => ledger.awardBonus(c, driverId, 5_000_000, `test-${randomUUID()}`));
+        provider.bankNames.set('0555555555', 'SOMEONE ELSE ENTIRELY'); // the attacker's account
+        const typedOwnName: BankDestination = { bankCode: '058', accountNumber: '0555555555', accountName: 'Chinedu Okafor' };
+        const asked = await payouts.request({ driverId, amountKobo: 100_000, bank: typedOwnName, idempotencyKey: randomUUID(), requestedBy: driverId });
+        const row = (await payouts.listByStatus('PENDING_APPROVAL')).find((p) => p.id === asked.id);
+        expect(row).toMatchObject({ accountName: 'SOMEONE ELSE ENTIRELY', nameMatchesDriver: false });
+      });
+
+      it('refuses an account the bank does not know, and moves no money', async () => {
+        const driver = await fundedDriver(5_000_000);
+        provider.resolveMode = 'not_found';
+        await expect(payouts.request({ driverId: driver, amountKobo: 100_000, bank: BANK, idempotencyKey: randomUUID(), requestedBy: driver })).rejects.toMatchObject({ response: { code: 'account_not_found' } });
+        expect(await balance(driver)).toBe(5_000_000);
+      });
+
+      it('says "try again" when the bank cannot be reached, and moves no money', async () => {
+        const driver = await fundedDriver(5_000_000);
+        provider.resolveMode = 'down';
+        await expect(payouts.request({ driverId: driver, amountKobo: 100_000, bank: BANK, idempotencyKey: randomUUID(), requestedBy: driver })).rejects.toMatchObject({ response: { code: 'bank_check_unavailable' } });
+        expect(await balance(driver)).toBe(5_000_000);
       });
     });
   });

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import {
+  AccountNotFoundError,
   BankDestination,
   PaymentProvider,
   PayoutProvider,
@@ -95,6 +96,16 @@ export class PaystackClient implements PaymentProvider, PayoutProvider {
   }
 
   // ---------------------------------------------------------------- payouts
+
+  /** The name the bank holds for an account (Paystack: GET /bank/resolve). The name a driver types is never trusted for the payout check. */
+  async resolveAccount(bankCode: string, accountNumber: string): Promise<string> {
+    const q = `account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`;
+    const { status, json } = await this.call('GET', `/bank/resolve?${q}`);
+    if (status === 400 || status === 404 || status === 422) throw new AccountNotFoundError(json?.message ?? 'account not found');
+    const name = json?.data?.account_name;
+    if (status >= 300 || !json?.status || typeof name !== 'string' || !name.trim()) throw new Error(`paystack resolve failed (${status}): ${json?.message ?? 'no message'}`);
+    return name.trim();
+  }
 
   private async recipientCode(bank: BankDestination): Promise<string> {
     const { status, json } = await this.call('POST', '/transferrecipient', {

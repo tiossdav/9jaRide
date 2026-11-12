@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { LedgerService } from '../ledger/ledger.service';
 import { planPayoutPaid, planPayoutRequest, planPayoutReversal } from '../ledger/postings';
 import { namesAgree, payoutLimitMessage, payoutLimits } from './payout-checks';
 import {
+  AccountNotFoundError,
   BankDestination,
   PAYOUT_MIN_KOBO,
   PAYOUT_PROVIDER,
@@ -46,11 +47,13 @@ export class PayoutsService {
    * if the wallet cannot cover it, e.g. a driver whose cash commission debt has taken the balance below zero.
    */
   async request(input: PayoutRequestInput): Promise<{ id: string; duplicate: boolean }> {
-    const { driverId, amountKobo, bank } = input;
+    const { driverId, amountKobo } = input;
     if (!Number.isSafeInteger(amountKobo) || amountKobo < PAYOUT_MIN_KOBO) {
       throw new RangeError(`payout must be a whole number of kobo, at least ${PAYOUT_MIN_KOBO}`);
     }
-    if (!/^[0-9]{10}$/.test(bank.accountNumber)) throw new RangeError('account number must be 10 digits');
+    if (!/^[0-9]{10}$/.test(input.bank.accountNumber)) throw new RangeError('account number must be 10 digits');
+    // The name on the account comes from the BANK, never from what the driver typed: the approver's "name matches" signal depends on it. Asked before the transaction opens, so no database lock is held while the bank answers.
+    const bank = await this.verifiedBank(input.bank);
 
     return this.ledger.withTransaction(async (client) => {
       const driver = await client.query(`SELECT 1 FROM users WHERE id = $1 AND role = 'driver'`, [driverId]);
@@ -82,6 +85,16 @@ export class PayoutsService {
       });
       return { id, duplicate: false };
     });
+  }
+
+  private async verifiedBank(bank: BankDestination): Promise<BankDestination> {
+    try {
+      return { ...bank, accountName: await this.provider.resolveAccount(bank.bankCode, bank.accountNumber) };
+    } catch (e) {
+      if (e instanceof AccountNotFoundError) throw new UnprocessableEntityException({ code: 'account_not_found', message: 'The bank could not find that account. Check the bank and the account number.' });
+      this.log.warn(`bank account check failed: ${e instanceof Error ? e.message : 'error'}`);
+      throw new ServiceUnavailableException({ code: 'bank_check_unavailable', message: 'We could not check that account with the bank right now. Please try again in a few minutes.' });
+    }
   }
 
   private replay(row: { id: string; driver_id: string; amount_kobo: string | number }, driverId: string, amountKobo: number): { id: string; duplicate: boolean } {

@@ -19,6 +19,9 @@ export interface BankDestination {
 
 export type TransferStatus = 'SUCCESS' | 'PENDING' | 'FAILED' | 'NOT_FOUND';
 
+/** The bank has no account with that number (or the number does not belong to that bank). */
+export class AccountNotFoundError extends Error {}
+
 /** The provider refused the transfer outright (bad account, no balance). Safe to fail the payout and refund the wallet. */
 export class TransferRejectedError extends Error {}
 
@@ -41,6 +44,8 @@ export interface PayoutProvider {
    */
   transfer(input: { reference: string; amountKobo: Kobo; bank: BankDestination; reason: string }): Promise<{ status: 'SUCCESS' | 'PENDING' }>;
   verifyTransfer(reference: string): Promise<TransferStatus>;
+  /** The name the BANK holds for this account. Throws AccountNotFoundError when there is no such account; any other error means "could not check". */
+  resolveAccount(bankCode: string, accountNumber: string): Promise<string>;
 }
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');

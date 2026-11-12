@@ -192,8 +192,9 @@ export class AuthService {
     if (!ok || !staff.active) {
       await this.pool.query(
         `UPDATE staff_users
-            SET failed_logins = failed_logins + 1,
-                locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END
+            SET failed_logins = (CASE WHEN locked_until <= now() THEN 0 ELSE failed_logins END) + 1,
+                locked_until = CASE WHEN (CASE WHEN locked_until <= now() THEN 0 ELSE failed_logins END) + 1 >= $2 THEN now() + make_interval(mins => $3)
+                                    WHEN locked_until <= now() THEN NULL ELSE locked_until END
           WHERE id = $1`,
         [staff.id, LOGIN_LOCK.failures, LOGIN_LOCK.minutes],
       );

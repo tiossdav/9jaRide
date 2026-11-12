@@ -1,5 +1,6 @@
 import { planPayoutPaid, planPayoutRequest, planPayoutReversal } from '../ledger/postings';
 import { PaystackClient, paystackSignature } from './paystack.client';
+import { AccountNotFoundError } from './payments.types';
 
 describe('Paystack webhook signature', () => {
   const body = Buffer.from('{"event":"charge.success","data":{"reference":"topup_1"}}');
@@ -82,6 +83,21 @@ describe('Paystack client requests (stand-in for Paystack, no network)', () => {
     expect(await client.verifyTransaction('nope')).toBeNull();
     answer(502, {});
     await expect(client.verifyTransaction('x')).rejects.toThrow(/verify failed \(502\)/);
+  });
+
+  it('reads the account name the bank holds, asking by account number and bank code', async () => {
+    answer(200, { status: true, data: { account_number: '0123456789', account_name: ' OKAFOR CHINEDU EMMANUEL ' } });
+    expect(await client.resolveAccount('058', '0123456789')).toBe('OKAFOR CHINEDU EMMANUEL');
+    expect(calls[0].url).toBe('https://api.paystack.co/bank/resolve?account_number=0123456789&bank_code=058');
+  });
+
+  it('says "no such account" for a refused lookup, but "could not check" for a bad key or a server error', async () => {
+    answer(422, { status: false, message: 'Could not resolve account name' });
+    await expect(client.resolveAccount('058', '0123456789')).rejects.toBeInstanceOf(AccountNotFoundError);
+    answer(401, { status: false, message: 'Invalid key' });
+    await expect(client.resolveAccount('058', '0123456789')).rejects.not.toBeInstanceOf(AccountNotFoundError);
+    answer(502, {});
+    await expect(client.resolveAccount('058', '0123456789')).rejects.toThrow(/resolve failed \(502\)/);
   });
 
   it('refuses to call Paystack at all without a secret key', async () => {

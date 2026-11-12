@@ -383,17 +383,31 @@ export class DispatchService {
   }
 
   private async endSearch(rideId: string, riderId: string): Promise<void> {
-    const res = await this.pool.query(
-      `UPDATE rides SET status = 'NO_DRIVER_FOUND', updated_at = now() WHERE id = $1 AND status = 'SEARCHING_DRIVER'`,
-      [rideId],
-    );
-    if (!res.rowCount) return;
-    await this.pool.query(
-      `INSERT INTO ride_status_history (ride_id, from_status, to_status, reason) VALUES ($1, 'SEARCHING_DRIVER', 'NO_DRIVER_FOUND', 'search window elapsed')`,
-      [rideId],
-    );
-    // No ride, so the reserved wallet money goes back to the rider.
-    await this.pool.query(`UPDATE wallet_holds SET status = 'RELEASED' WHERE ride_id = $1 AND status = 'ACTIVE'`, [rideId]);
-    await this.notifier.noDriverFound(riderId, rideId);
+    // One transaction: the ride cannot end up finished with its money still held if the server stops half way.
+    const client = await this.pool.connect();
+    let ended = false;
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `UPDATE rides SET status = 'NO_DRIVER_FOUND', updated_at = now() WHERE id = $1 AND status = 'SEARCHING_DRIVER'`,
+        [rideId],
+      );
+      if (res.rowCount) {
+        await client.query(
+          `INSERT INTO ride_status_history (ride_id, from_status, to_status, reason) VALUES ($1, 'SEARCHING_DRIVER', 'NO_DRIVER_FOUND', 'search window elapsed')`,
+          [rideId],
+        );
+        // No ride, so the reserved wallet money goes back to the rider.
+        await client.query(`UPDATE wallet_holds SET status = 'RELEASED' WHERE ride_id = $1 AND status = 'ACTIVE'`, [rideId]);
+        ended = true;
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+    if (ended) await this.notifier.noDriverFound(riderId, rideId);
   }
 }
