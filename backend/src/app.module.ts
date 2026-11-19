@@ -12,6 +12,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { SettingsModule } from './settings/settings.module';
 import { DriverProfileModule } from './driver-profile/driver-profile.module';
 import { FleetModule } from './fleet/fleet.module';
+import { FleetEngineModule } from './fleet-engine/fleet-engine.module';
 import { FilesModule } from './files/files.module';
 import { ConsoleModule } from './console/console.module';
 import { VehiclePlansModule } from './vehicle-plans/vehicle-plans.module';
@@ -32,6 +33,6 @@ import { MapsModule } from './maps/maps.controller';
 
 @Module({
   controllers: [HealthController],
-  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
+  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
 })
 export class AppModule {}
