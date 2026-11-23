@@ -25,7 +25,19 @@ Reference: https://developers.google.com/maps/documentation/mobility/fleet-engin
 
 ## Setting it up (once)
 
-1. In Google Cloud, with Fleet Engine enabled, create **two service accounts**: one for drivers and one for riders. Give each only its own Fleet Engine role (the Driver SDK user role and the Consumer SDK user role; check the exact names under "roles" in Google's Fleet Engine basics guide). Never use an administrator account: the token would let a phone do far more than it should.
+1. In the Google Cloud project (`jaride-mobility`), with Fleet Engine enabled (`gcloud --project=PROJECT_ID services enable fleetengine.googleapis.com`; if that is refused, the project has not been approved yet and your Google representative has to do it), create **three service accounts**, using Google's names and roles for on-demand rides ([Google's guide](https://developers.google.com/maps/documentation/mobility/fleet-engine/essentials/set-up-fleet/create-project)):
+   ```
+   gcloud --project=PROJECT_ID iam service-accounts create fleet-engine-admin
+   gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:fleet-engine-admin@PROJECT_ID.iam.gserviceaccount.com --role=roles/fleetengine.ondemandAdmin
+
+   gcloud --project=PROJECT_ID iam service-accounts create fleet-engine-driver-sdk
+   gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:fleet-engine-driver-sdk@PROJECT_ID.iam.gserviceaccount.com --role=roles/fleetengine.driverSdkUser
+
+   gcloud --project=PROJECT_ID iam service-accounts create fleet-engine-consumer-sdk
+   gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:fleet-engine-consumer-sdk@PROJECT_ID.iam.gserviceaccount.com --role=roles/fleetengine.consumerSdkUser
+   ```
+   * `fleet-engine-driver-sdk` and `fleet-engine-consumer-sdk` are the two that **sign the tokens this change hands to the phones** (`FLEET_ENGINE_DRIVER_CREDENTIALS` and `FLEET_ENGINE_CONSUMER_CREDENTIALS`).
+   * `fleet-engine-admin` is for the server's own calls to Fleet Engine (creating vehicles and trips), which are not part of this change. Never use it to sign a phone's token: it could do far more than a phone should.
 2. For each, create a key (JSON). **The file is the secret.** Do not put it in git, chat or an email.
 3. On the server, turn each file into one line and put it in `/opt/9jaride/deploy/hostinger/.env`:
    ```
@@ -36,6 +48,10 @@ Reference: https://developers.google.com/maps/documentation/mobility/fleet-engin
 4. `FLEET_ENGINE_TOKEN_SECONDS` is optional: 3000 by default, never under 60 or over 3480.
 
 Rotate a key by creating a new one, changing the line, restarting the API, and then deleting the old key in Google Cloud.
+
+## Checking the setup against the real service
+
+Google's [verify guide](https://developers.google.com/maps/documentation/mobility/fleet-engine/essentials/set-up-fleet/verify) creates a trial vehicle with a hand-made token, signed by `gcloud iam service-accounts sign-jwt` so that no key file is needed for the test. Its claims are the same as the ones this code signs (`iss`, `sub`, `aud`, `iat`, `exp`, `authorization.vehicleid`). A correct answer is the vehicle's name, `providers/PROJECT_ID/vehicles/VEHICLE_ID`. Fleet Engine deletes vehicles that have not been updated for 7 days, so the test vehicle disappears by itself.
 
 ## Still to do (not part of this change)
 
