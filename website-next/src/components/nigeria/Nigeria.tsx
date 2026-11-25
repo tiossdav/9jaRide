@@ -10,16 +10,13 @@ type City = { name: string; x: number; y: number; a: "start" | "middle" | "end";
 const CITIES: City[] = [
   { name: "Lagos", x: 114.2, y: 663.5, a: "middle", dx: 0, dy: 44, tag: "Where many journeys begin", text: "Bridges, mainland to island, markets to malls. A city that never stops moving." },
   { name: "Ibadan", x: 161.1, y: 592.4, a: "end", dx: -20, dy: 8, tag: "The big inland city", text: "Campuses, markets and long hilltop roads, a city that rewards a driver who knows the way." },
-  { name: "Ilorin", x: 211.0, y: 499.4, a: "start", dx: 20, dy: 8, tag: "A gateway between north and south", text: "A crossroads city where journeys from many regions meet." },
   { name: "Abuja", x: 446.8, y: 450.3, a: "end", dx: -20, dy: -14, tag: "The capital", text: "Planned roads, government offices and airport runs, a city that needs dependable rides." },
-  { name: "Kaduna", x: 450.0, y: 329.9, a: "start", dx: 20, dy: 8, tag: "A hub in the north", text: "Connecting commuters and travellers across the north." },
-  { name: "Kano", x: 545.5, y: 204.0, a: "start", dx: 20, dy: 8, tag: "A commercial heart", text: "One of Nigeria's great trading cities, busy from the first light of morning." },
-  { name: "Benin City", x: 298.2, y: 679.3, a: "middle", dx: 0, dy: -24, tag: "The gateway of the south-south", text: "A historic city with a lively everyday rhythm." },
   { name: "Enugu", x: 455.2, y: 669.0, a: "start", dx: 20, dy: 8, tag: "The coal city", text: "Hills, universities and a growing urban centre in the south-east." },
   { name: "Port Harcourt", x: 414.9, y: 805.6, a: "end", dx: -20, dy: 8, tag: "The garden city", text: "Business, energy and a busy waterfront, with people always on the move." },
 ];
 
-const LINKS = [["Lagos", "Ibadan"], ["Ibadan", "Ilorin"], ["Ilorin", "Abuja"], ["Abuja", "Kaduna"], ["Kaduna", "Kano"], ["Lagos", "Benin City"], ["Benin City", "Enugu"], ["Enugu", "Abuja"], ["Enugu", "Port Harcourt"]];
+// the routes between these five (the cities of the north, Ilorin and Benin City are not part of the network shown)
+const LINKS = [["Lagos", "Ibadan"], ["Ibadan", "Abuja"], ["Abuja", "Enugu"], ["Enugu", "Port Harcourt"], ["Lagos", "Enugu"]];
 const at = (n: string) => CITIES.find((c) => c.name === n)!;
 
 // each route bows a little to one side, like a flight path, so it reads as a line between two places

@@ -37,7 +37,7 @@ Reference: https://developers.google.com/maps/documentation/mobility/fleet-engin
    gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:fleet-engine-consumer-sdk@PROJECT_ID.iam.gserviceaccount.com --role=roles/fleetengine.consumerSdkUser
    ```
    * `fleet-engine-driver-sdk` and `fleet-engine-consumer-sdk` are the two that **sign the tokens this change hands to the phones** (`FLEET_ENGINE_DRIVER_CREDENTIALS` and `FLEET_ENGINE_CONSUMER_CREDENTIALS`).
-   * `fleet-engine-admin` is for the server's own calls to Fleet Engine (creating vehicles and trips), which are not part of this change. Never use it to sign a phone's token: it could do far more than a phone should.
+   * `fleet-engine-admin` is for the server's own calls to Fleet Engine (creating vehicles and trips), which are not part of this change. Never use it to sign a phone's token: it could do far more than a phone should. Google's guide says this role uses the server's default Google credentials (Application Default Credentials), not signed tokens, and that it ignores the custom token claims, so it is only ever used on the server, never put in an app.
 2. For each, create a key (JSON). **The file is the secret.** Do not put it in git, chat or an email.
 3. On the server, turn each file into one line and put it in `/opt/9jaride/deploy/hostinger/.env`:
    ```
