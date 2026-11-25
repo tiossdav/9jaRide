@@ -1,7 +1,9 @@
 #if canImport(SwiftUI)
 import SwiftUI
-import MapKit
 import NinejaCore
+#if canImport(GoogleMaps)
+import GoogleMaps
+#endif
 
 public enum MarkerKind: Hashable, Sendable { case pickup, dropoff, car, me }
 
@@ -19,21 +21,40 @@ public struct MapLine: Equatable, Sendable {
     public init(_ points: [MapPoint], dashed: Bool = false, strong: Bool = true) { self.points = points; self.dashed = dashed; self.strong = strong }
 }
 
-/// Mapbox tiles drawn over Apple's map view, so both apps look the same as Android. The token comes from Info.plist (`MapboxToken`, set from an untracked
-/// xcconfig); with no token the map shows Apple's own map instead, so it is never blank.
-final class MapboxTiles: MKTileOverlay {
-    static var token: String { (Bundle.main.object(forInfoDictionaryKey: "MapboxToken") as? String) ?? "" }
-    static var available: Bool { !token.isEmpty && !token.hasPrefix("$(") }
-    /// Streets in the light app, Mapbox's own dark style in the dark one (as on Android), so a dark screen never holds a bright map.
-    init(dark: Bool = false) {
-        super.init(urlTemplate: "https://api.mapbox.com/styles/v1/mapbox/\(dark ? "dark-v11" : "streets-v12")/tiles/256/{z}/{x}/{y}@2x?access_token=\(Self.token)")
-        canReplaceMapContent = true
-        tileSize = CGSize(width: 512, height: 512)
-        maximumZ = 20
+#if canImport(GoogleMaps)
+/// The Google Maps key, read from Info.plist (`GoogleMapsKey`, set from the untracked Config/Local.xcconfig). It is restricted in Google Cloud to the two apps' bundle ids
+/// and to the Maps SDK for iOS, so it is safe inside the app. With no key Google shows its "for development purposes only" watermark instead of the map.
+enum GoogleMapsSetup {
+    static var key: String { (Bundle.main.object(forInfoDictionaryKey: "GoogleMapsKey") as? String) ?? "" }
+    @MainActor private static var started = false
+    @MainActor static func start() {
+        guard !started else { return }
+        started = true
+        let k = key
+        if !k.isEmpty, !k.hasPrefix("$(") { GMSServices.provideAPIKey(k) }
     }
+
+    /// Google's night look, so a dark screen never holds a bright map (the same one the Android app uses).
+    static let darkStyle = """
+    [{"elementType":"geometry","stylers":[{"color":"#1d2c24"}]},
+     {"elementType":"labels.text.fill","stylers":[{"color":"#9fb3a6"}]},
+     {"elementType":"labels.text.stroke","stylers":[{"color":"#0d1f12"}]},
+     {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#3a4d42"}]},
+     {"featureType":"poi","stylers":[{"visibility":"off"}]},
+     {"featureType":"transit","stylers":[{"visibility":"off"}]},
+     {"featureType":"road","elementType":"geometry","stylers":[{"color":"#2c3f35"}]},
+     {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1d2c24"}]},
+     {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3e5a4a"}]},
+     {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0b1712"}]}]
+    """
+    /// The light look keeps Google's streets but drops the shops and bus stops, so the pickup and destination pins stand out.
+    static let lightStyle = """
+    [{"featureType":"poi.business","stylers":[{"visibility":"off"}]},
+     {"featureType":"transit","stylers":[{"visibility":"off"}]}]
+    """
 }
 
-/// The map used on every screen that shows one.
+/// The map used on every screen that shows one, drawn by Google Maps.
 ///
 /// - `focusTick`: when it changes the map moves to `center` even if the person had moved it.
 /// - `follow`: keep `center` in view as it changes (the car, or the person).
@@ -57,47 +78,69 @@ public struct MapPanel: UIViewRepresentable {
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
-    public func makeUIView(context: Context) -> MKMapView {
-        let v = MKMapView()
+    public func makeUIView(context: Context) -> GMSMapView {
+        GoogleMapsSetup.start()
+        let options = GMSMapViewOptions()
+        let start = center ?? MapPoint(6.5244, 3.3792) // Lagos until the first position arrives
+        options.camera = GMSCameraPosition(latitude: start.lat, longitude: start.lng, zoom: Float(center == nil ? 11 : zoom))
+        let v = GMSMapView(options: options)
         v.delegate = context.coordinator
-        v.showsCompass = false
-        v.showsUserLocation = false
-        v.pointOfInterestFilter = .excludingAll
-        v.isRotateEnabled = false
-        v.isPitchEnabled = false
-        v.isScrollEnabled = interactive
-        v.isZoomEnabled = interactive
+        v.settings.compassButton = false
+        v.settings.rotateGestures = false
+        v.settings.tiltGestures = false
+        v.settings.scrollGestures = interactive
+        v.settings.zoomGestures = interactive
+        v.isMyLocationEnabled = false
+        v.setMinZoom(4, maxZoom: 20)
         return v
     }
 
-    public func updateUIView(_ v: MKMapView, context: Context) {
+    public func updateUIView(_ v: GMSMapView, context: Context) {
         let c = context.coordinator
         c.onCenterChange = onCenterChange
         let dark = context.environment.colorScheme == .dark
-        if c.tilesDark != dark {
-            c.tilesDark = dark
+        if c.styleDark != dark {
+            c.styleDark = dark
             v.overrideUserInterfaceStyle = dark ? .dark : .light
-            v.removeOverlays(v.overlays.filter { $0 is MapboxTiles })
-            if MapboxTiles.available { v.addOverlay(MapboxTiles(dark: dark), level: .aboveLabels) }
+            v.mapStyle = try? GMSMapStyle(jsonString: dark ? GoogleMapsSetup.darkStyle : GoogleMapsSetup.lightStyle)
         }
-        v.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+        v.padding = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
 
         // markers
         let wanted = Dictionary(uniqueKeysWithValues: markers.map { ($0.kind, $0) })
-        for a in v.annotations.compactMap({ $0 as? KindAnnotation }) {
-            if let m = wanted[a.kind] { UIView.animate(withDuration: 0.9, delay: 0, options: [.curveLinear, .allowUserInteraction]) { a.coordinate = CLLocationCoordinate2D(latitude: m.point.lat, longitude: m.point.lng) } }
-            else { v.removeAnnotation(a) }
+        for (kind, marker) in c.pins where wanted[kind] == nil { marker.map = nil; c.pins[kind] = nil }
+        for m in markers {
+            let pos = CLLocationCoordinate2D(latitude: m.point.lat, longitude: m.point.lng)
+            if let pin = c.pins[m.kind] {
+                CATransaction.begin(); CATransaction.setAnimationDuration(0.9)
+                pin.position = pos
+                CATransaction.commit()
+            } else {
+                let pin = GMSMarker(position: pos)
+                pin.icon = Coordinator.icon(for: m.kind)
+                pin.groundAnchor = CGPoint(x: 0.5, y: 0.5)
+                pin.isTappable = false
+                pin.accessibilityLabel = ["pickup": "Pickup", "dropoff": "Destination", "car": "Your driver", "me": "You"]["\(m.kind)"]
+                pin.map = v
+                c.pins[m.kind] = pin
+            }
         }
-        let have = Set(v.annotations.compactMap { ($0 as? KindAnnotation)?.kind })
-        for m in markers where !have.contains(m.kind) { v.addAnnotation(KindAnnotation(m.kind, m.point)) }
 
         // lines
         if c.lines != lines {
             c.lines = lines
-            v.removeOverlays(v.overlays.filter { $0 is StyledLine })
-            for l in lines where l.points.count > 1 {
-                let coords = l.points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
-                v.addOverlay(StyledLine(coordinates: coords, count: coords.count).styled(l), level: .aboveLabels)
+            c.polylines.forEach { $0.map = nil }
+            c.polylines = lines.compactMap { l in
+                guard l.points.count > 1 else { return nil }
+                let path = GMSMutablePath()
+                for p in l.points { path.add(CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng)) }
+                let line = GMSPolyline(path: path)
+                let green = UIColor(red: 0.05, green: 0.32, blue: 0.05, alpha: l.strong ? 1 : 0.45)
+                line.strokeWidth = l.strong ? 6 : 4
+                line.strokeColor = green
+                if l.dashed { line.spans = GMSStyleSpans(path, [GMSStrokeStyle.solidColor(green), GMSStrokeStyle.solidColor(.clear)], [8, 18], .rhumb) }
+                line.map = v
+                return line
             }
         }
 
@@ -106,74 +149,43 @@ public struct MapPanel: UIViewRepresentable {
         c.focusTick = focusTick
         if !fit.isEmpty, c.fit != fit {
             c.fit = fit
-            var rect = MKMapRect.null
-            for p in fit { let mp = MKMapPoint(CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng)); rect = rect.union(MKMapRect(x: mp.x, y: mp.y, width: 0, height: 0)) }
-            v.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 90, left: 50, bottom: 50 + bottomInset, right: 50), animated: true)
-            c.moved = false
+            var bounds = GMSCoordinateBounds()
+            for p in fit { bounds = bounds.includingCoordinate(CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng)) }
+            c.programmatic = true
+            v.animate(with: GMSCameraUpdate.fit(bounds, with: UIEdgeInsets(top: 90, left: 50, bottom: 50, right: 50)))
+            c.userMoved = false
         } else if let center, fit.isEmpty {
-            let coord = CLLocationCoordinate2D(latitude: center.lat, longitude: center.lng)
             let first = !c.placed
             if first || focusChanged || (follow && !c.userMoved) {
                 c.programmatic = true
-                let region = MKCoordinateRegion(center: coord, span: Self.span(zoom: zoom, lat: center.lat))
-                v.setRegion(region, animated: !first)
+                let camera = GMSCameraPosition(latitude: center.lat, longitude: center.lng, zoom: Float(zoom))
+                if first { v.camera = camera } else { v.animate(to: camera) }
                 c.placed = true
                 if focusChanged { c.userMoved = false }
             }
         }
     }
 
-    /// Latitude span for a web-map zoom level.
-    static func span(zoom: Double, lat: Double) -> MKCoordinateSpan {
-        let d = 360 / pow(2, zoom) * 2
-        return MKCoordinateSpan(latitudeDelta: d * 0.6, longitudeDelta: d)
-    }
-
-    final class KindAnnotation: NSObject, MKAnnotation {
-        let kind: MarkerKind
-        @objc dynamic var coordinate: CLLocationCoordinate2D
-        init(_ kind: MarkerKind, _ p: MapPoint) { self.kind = kind; coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng) }
-    }
-
-    final class StyledLine: MKPolyline {
-        var dashed = false, strong = true
-        func styled(_ l: MapLine) -> StyledLine { dashed = l.dashed; strong = l.strong; return self }
-    }
-
     @MainActor
-    public final class Coordinator: NSObject, MKMapViewDelegate {
+    public final class Coordinator: NSObject, GMSMapViewDelegate {
         var onCenterChange: ((MapPoint) -> Void)?
+        var pins: [MarkerKind: GMSMarker] = [:]
+        var polylines: [GMSPolyline] = []
         var lines: [MapLine] = []
         var fit: [MapPoint] = []
         var focusTick = 0
-        var tilesDark: Bool?
+        var styleDark: Bool?
         var placed = false
         var programmatic = false
         var userMoved = false
-        var moved = false
         private var debounce: Task<Void, Never>?
+        private static var icons: [MarkerKind: UIImage] = [:]
 
-        public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let tiles = overlay as? MKTileOverlay { return MKTileOverlayRenderer(tileOverlay: tiles) }
-            if let line = overlay as? StyledLine {
-                let r = MKPolylineRenderer(polyline: line)
-                r.strokeColor = line.strong ? UIColor(red: 0.05, green: 0.32, blue: 0.05, alpha: 1) : UIColor(red: 0.05, green: 0.32, blue: 0.05, alpha: 0.45)
-                r.lineWidth = line.strong ? 6 : 4
-                r.lineCap = .round; r.lineJoin = .round
-                if line.dashed { r.lineDashPattern = [2, 9] }
-                return r
-            }
-            return MKOverlayRenderer(overlay: overlay)
-        }
-
-        public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let a = annotation as? KindAnnotation else { return nil }
-            let id = "marker-\(a.kind)"
-            let view = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: a, reuseIdentifier: id)
-            view.annotation = a
-            view.canShowCallout = false
+        /// The pin pictures, drawn once from the same SwiftUI shapes the app uses elsewhere.
+        static func icon(for kind: MarkerKind) -> UIImage? {
+            if let cached = icons[kind] { return cached }
             let content: AnyView
-            switch a.kind {
+            switch kind {
             case .pickup: content = AnyView(Circle().fill(C.green).frame(width: 22, height: 22).overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 2))
             case .dropoff: content = AnyView(RoundedRectangle(cornerRadius: 5).fill(C.orange).frame(width: 22, height: 22).overlay(RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 3)).shadow(radius: 2))
             case .me: content = AnyView(Circle().fill(Color(hex: 0x2979FF)).frame(width: 20, height: 20).overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 2))
@@ -181,22 +193,20 @@ public struct MapPanel: UIViewRepresentable {
             }
             let r = ImageRenderer(content: content.environment(\.colorScheme, .light))
             r.scale = UIScreen.main.scale
-            view.image = r.uiImage
-            view.accessibilityLabel = ["pickup": "Pickup", "dropoff": "Destination", "car": "Your driver", "me": "You"]["\(a.kind)"]
-            return view
+            let image = r.uiImage
+            icons[kind] = image
+            return image
         }
 
-        public func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+        public func mapView(_ mapView: GMSMapView, willMove gesture: Bool) {
             // a change the person made (a finger on the map) stops the map from following until they ask again
-            if !programmatic, mapView.subviews.first?.gestureRecognizers?.contains(where: { $0.state == .began || $0.state == .changed }) == true { userMoved = true }
+            if gesture { userMoved = true }
         }
 
-        public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            let wasProgrammatic = programmatic
+        public func mapView(_ mapView: GMSMapView, idleAt position: GMSCameraPosition) {
             programmatic = false
             guard let cb = onCenterChange, placed else { return }
-            if wasProgrammatic && !userMoved { /* still report: the pin sits under the middle */ }
-            let c = mapView.centerCoordinate
+            let c = position.target
             debounce?.cancel()
             debounce = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 450_000_000)
@@ -207,6 +217,7 @@ public struct MapPanel: UIViewRepresentable {
         }
     }
 }
+#endif
 
 /// The pin that stays in the middle of the map on the set-on-map screen.
 public struct CenterPin: View {

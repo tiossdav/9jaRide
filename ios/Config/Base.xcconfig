@@ -2,6 +2,7 @@
 //
 // In an .xcconfig file "//" starts a comment, so a web address is written with $() between the slashes: https:/$()/example.com
 API_BASE = https:/$()/api.9jaridepro.com
+GOOGLE_MAPS_KEY =
 MAPBOX_TOKEN =
 DEVELOPMENT_TEAM =
 #include? "Local.xcconfig"

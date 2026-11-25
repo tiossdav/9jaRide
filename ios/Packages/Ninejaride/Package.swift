@@ -17,11 +17,15 @@ let package = Package(
         .library(name: "DriverKit", targets: ["DriverKit"]),
         .library(name: "NinejaUI", targets: ["NinejaUI"]),
     ],
+    dependencies: [
+        // Google Maps for the apps' map (NinejaUI/MapPanel). Only built for iPhone; the logic targets stay plain Swift.
+        .package(url: "https://github.com/googlemaps/ios-maps-sdk", from: "9.0.0"),
+    ],
     targets: [
         .target(name: "NinejaCore"),
         .target(name: "RiderKit", dependencies: ["NinejaCore"]),
         .target(name: "DriverKit", dependencies: ["NinejaCore"]),
-        .target(name: "NinejaUI", dependencies: ["NinejaCore"]),
+        .target(name: "NinejaUI", dependencies: ["NinejaCore", .product(name: "GoogleMaps", package: "ios-maps-sdk", condition: .when(platforms: [.iOS]))]),
         .testTarget(name: "NinejaCoreTests", dependencies: ["NinejaCore"]),
         .testTarget(name: "RiderKitTests", dependencies: ["RiderKit", "NinejaCore"]),
         .testTarget(name: "DriverKitTests", dependencies: ["DriverKit", "NinejaCore"]),
