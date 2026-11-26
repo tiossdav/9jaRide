@@ -57,3 +57,12 @@ Google's [verify guide](https://developers.google.com/maps/documentation/mobilit
 
 * Create each vehicle and trip in Fleet Engine (with the same ids) from the API when a driver goes online and a ride is booked.
 * The Driver SDK and Consumer SDK in the apps, each with an auth-token provider that calls the two endpoints above.
+
+## Safeguards in the token endpoints
+
+- A driver only gets a token for their **own active, unsuspended** vehicle; a rider only for their **own trip that has not ended**. Anything else is a 404.
+- The server refuses to sign with a key that looks wrong: an account named like an admin one, or the same account used for both the driver and consumer key. It logs why (never the key) and answers "unavailable".
+- Both endpoints are rate-limited (60 per 10 minutes per person) and answer `Cache-Control: no-store`.
+- Every issue is logged with the vehicle or trip id only, never the token.
+- The admin account (`fleet-engine-admin`) is never given to the apps. The server will call Fleet Engine with it through Application Default Credentials.
+- The wildcard `*` can never be put in a token (`assertResourceId`).

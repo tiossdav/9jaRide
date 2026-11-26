@@ -37,6 +37,20 @@ export function parseServiceAccount(raw: string | undefined): ServiceAccount | n
   return null;
 }
 
+/**
+ * Keys that must never sign a token for a phone. Google says tokens for a device have to come from the Driver or Consumer SDK account, because a token from an
+ * admin account would let the device change data it should not touch. We cannot see the role from the key file, so this catches the two mistakes the file does
+ * show: the SAME account used for both, and an account named like an admin one (the docs name them fleet-engine-admin). Returns the reason, or null when fine.
+ */
+export function misconfiguredAccount(kind: FleetEngineKind, env: NodeJS.ProcessEnv = process.env): string | null {
+  const mine = serviceAccountFromEnv(kind, env);
+  if (!mine) return null;
+  if (/admin|superuser|super-user/i.test(mine.clientEmail.split('@')[0])) return `the ${kind} key belongs to an account that looks like an admin account`;
+  const other = serviceAccountFromEnv(kind === 'driver' ? 'consumer' : 'driver', env);
+  if (other && other.clientEmail === mine.clientEmail) return 'the driver and consumer keys belong to the same service account';
+  return null;
+}
+
 export const credentialsEnvName = (kind: FleetEngineKind) => (kind === 'driver' ? 'FLEET_ENGINE_DRIVER_CREDENTIALS' : 'FLEET_ENGINE_CONSUMER_CREDENTIALS');
 
 export function serviceAccountFromEnv(kind: FleetEngineKind, env: NodeJS.ProcessEnv = process.env): ServiceAccount | null {

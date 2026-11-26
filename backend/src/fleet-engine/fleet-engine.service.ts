@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
-import { FleetEngineKind, serviceAccountFromEnv, signFleetEngineToken, SignedFleetEngineToken, tokenSeconds } from './fleet-engine-auth';
+import { FleetEngineKind, misconfiguredAccount, serviceAccountFromEnv, signFleetEngineToken, SignedFleetEngineToken, tokenSeconds } from './fleet-engine-auth';
 
 /** A ride that has finished one way or another: no live tracking to hand out a token for. */
 const ENDED = ['TRIP_COMPLETED', 'NO_DRIVER_FOUND', 'CANCELLED_BY_RIDER', 'CANCELLED_BY_DRIVER', 'CANCELLED_BY_SYSTEM'];
@@ -18,12 +18,13 @@ export class FleetEngineService implements OnModuleInit {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
   onModuleInit() {
-    const on = (['driver', 'consumer'] as const).filter((k) => serviceAccountFromEnv(k));
+    for (const k of ['driver', 'consumer'] as const) { const bad = misconfiguredAccount(k); if (bad) this.log.error(`Fleet Engine ${k} tokens are REFUSED: ${bad}`); }
+    const on = (['driver', 'consumer'] as const).filter((k) => serviceAccountFromEnv(k) && !misconfiguredAccount(k));
     this.log.log(on.length ? `Fleet Engine tokens on for: ${on.join(', ')}` : 'Fleet Engine tokens are off (no service account is set up)');
   }
 
   private sign(kind: FleetEngineKind, authorization: { vehicleid: string } | { tripid: string }): SignedFleetEngineToken {
-    const account = serviceAccountFromEnv(kind);
+    const account = misconfiguredAccount(kind) ? null : serviceAccountFromEnv(kind);
     if (!account) throw new ServiceUnavailableException({ code: 'fleet_engine_unavailable', message: 'live tracking is not available right now' });
     try {
       return signFleetEngineToken(account, authorization, tokenSeconds());
@@ -36,10 +37,11 @@ export class FleetEngineService implements OnModuleInit {
 
   /** For the Driver SDK: a token for the driver's active vehicle. */
   async driverToken(driverId: string) {
-    const { rows } = await this.pool.query(`SELECT id FROM vehicles WHERE driver_id = $1 AND active`, [driverId]);
+    const { rows } = await this.pool.query(`SELECT id FROM vehicles WHERE driver_id = $1 AND active AND suspended_at IS NULL`, [driverId]);
     if (!rows[0]) throw new NotFoundException({ code: 'no_vehicle', message: 'there is no active vehicle on this account' });
     const vehicleId = rows[0].id as string;
     const t = this.sign('driver', { vehicleid: vehicleId });
+    this.log.log(`driver token issued for vehicle ${vehicleId}`); // ids only, never the token
     return { token: t.token, expiresAt: t.expiresAt.toISOString(), expiresInSeconds: t.expiresInSeconds, vehicleId };
   }
 
@@ -48,6 +50,7 @@ export class FleetEngineService implements OnModuleInit {
     const { rows } = await this.pool.query(`SELECT id FROM rides WHERE id = $1 AND rider_id = $2 AND status <> ALL($3::text[])`, [rideId, riderId, ENDED]);
     if (!rows[0]) throw new NotFoundException('ride not found'); // someone else's ride, a finished one and a made-up id all look the same
     const t = this.sign('consumer', { tripid: rideId });
+    this.log.log(`rider token issued for trip ${rideId}`);
     return { token: t.token, expiresAt: t.expiresAt.toISOString(), expiresInSeconds: t.expiresInSeconds, tripId: rideId };
   }
 }

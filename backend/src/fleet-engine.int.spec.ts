@@ -48,6 +48,9 @@ suite('Fleet Engine tokens (HTTP)', () => {
     const claims = jwt.verify(res.body.token, driverKeys.publicKey, { algorithms: ['RS256'], audience: 'https://fleetengine.googleapis.com/' }) as jwt.JwtPayload;
     expect(claims).toMatchObject({ iss: 'driver@p.iam.gserviceaccount.com', authorization: { vehicleid: vehicleId } });
     expect(() => jwt.verify(res.body.token, consumerKeys.publicKey, { algorithms: ['RS256'] })).toThrow(); // not signed by the consumer account
+    await h.pool.query(`UPDATE vehicles SET suspended_at = now() WHERE id = $1`, [vehicleId]);
+    await h.http().get('/driver/fleet-engine/token').set(h.auth(driver.token)).expect(404); // a suspended vehicle gets no live-tracking token
+    await h.pool.query(`UPDATE vehicles SET suspended_at = NULL WHERE id = $1`, [vehicleId]);
     const rider = await h.login('rider', 'Token Rider');
     await h.http().get('/driver/fleet-engine/token').set(h.auth(rider.token)).expect(403);
     await h.http().get('/driver/fleet-engine/token').expect(401);

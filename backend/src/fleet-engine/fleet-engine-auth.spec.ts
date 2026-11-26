@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import * as jwt from 'jsonwebtoken';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { assertResourceId, FLEET_ENGINE_AUDIENCE, parseServiceAccount, ServiceAccount, signFleetEngineToken, tokenSeconds } from './fleet-engine-auth';
+import { misconfiguredAccount, assertResourceId, FLEET_ENGINE_AUDIENCE, parseServiceAccount, ServiceAccount, signFleetEngineToken, tokenSeconds } from './fleet-engine-auth';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const account: ServiceAccount = { clientEmail: 'driver-sa@my-project.iam.gserviceaccount.com', privateKey, privateKeyId: 'key-id-123' };
@@ -61,5 +61,20 @@ describe('reading a service account key', () => {
 
   it.each([undefined, '', '   ', 'not a key', '{"client_email":"a"}', '{bad json', '/no/such/file.json'])('gives nothing for %j', (v) => {
     expect(parseServiceAccount(v)).toBeNull();
+  });
+});
+
+describe('Fleet Engine key checks', () => {
+  const key = (email: string) => JSON.stringify({ client_email: email, private_key: 'k', private_key_id: 'i' });
+  it('refuses an admin-looking account and the same account used for both roles', () => {
+    expect(misconfiguredAccount('driver', { FLEET_ENGINE_DRIVER_CREDENTIALS: key('fleet-engine-admin@p.iam.gserviceaccount.com') })).toMatch(/admin/);
+    const same = { FLEET_ENGINE_DRIVER_CREDENTIALS: key('sa@p.iam.gserviceaccount.com'), FLEET_ENGINE_CONSUMER_CREDENTIALS: key('sa@p.iam.gserviceaccount.com') };
+    expect(misconfiguredAccount('consumer', same)).toMatch(/same service account/);
+  });
+  it('accepts separate driver and consumer accounts, and no key at all', () => {
+    const ok = { FLEET_ENGINE_DRIVER_CREDENTIALS: key('fleet-engine-driver-sdk@p.iam.gserviceaccount.com'), FLEET_ENGINE_CONSUMER_CREDENTIALS: key('fleet-engine-consumer-sdk@p.iam.gserviceaccount.com') };
+    expect(misconfiguredAccount('driver', ok)).toBeNull();
+    expect(misconfiguredAccount('consumer', ok)).toBeNull();
+    expect(misconfiguredAccount('driver', {})).toBeNull();
   });
 });
