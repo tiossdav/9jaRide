@@ -25,7 +25,7 @@ Do this twice, once per site: **Add New, Project**, import the `9jaRide` reposit
 | Framework | Vite (detected) | Other: `vercel.json` sets it, the site is static files |
 | Production Branch | `staging` | `staging` |
 | Environment variable | `VITE_API_BASE` = `https://ninejaride-api.onrender.com` | `NEXT_PUBLIC_API_BASE` = `https://ninejaride-api.onrender.com` |
-| Optional | `VITE_MAPBOX_TOKEN` (public `pk.` token, for the live map) | |
+| Optional | `VITE_GOOGLE_MAPS_KEY` (a Google Maps browser key, for the live map; restricted to the portal's address and the Maps JavaScript API) | |
 
 Set Node.js to 22 under Settings, General. These variables are read when the site is built, so after changing one, redeploy.
 

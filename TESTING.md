@@ -200,7 +200,7 @@ Admin portal, Setup, **Rider home content**: the cards in the rider's "For you",
 The map provider is a server setting, not a code change. Place search, addresses for a pin and driving routes are asked of the 9jaRide server, which asks the provider named by `MAPS_PROVIDER` (`mapbox` or `google`; empty means Mapbox when `MAPBOX_ACCESS_TOKEN` is set, otherwise Google when `GOOGLE_MAPS_API_KEY` is set). The apps, the fare and the dispatch never know which one answered. No token goes into git.
 - **Server (search, addresses, routes):** `MAPBOX_ACCESS_TOKEN` in the server's environment. It uses Mapbox Search Box and Geocoding for places and addresses, and Directions (with live traffic) for routes and ETAs.
 - **Apps (drawing the map):** `mapboxToken=pk...` in `android/local.properties`, or `-PmapboxToken=...` on the build. This is a PUBLIC token; restrict it on mapbox.com to the two app ids. Without it the map is drawn from OpenStreetMap (fine for a quick look, not for a launch).
-- **Admin portal (live map):** `VITE_MAPBOX_TOKEN` (public token) in `admin/.env.local` and on the host, restricted to the portal's web address.
+- **Admin portal (live map):** `VITE_GOOGLE_MAPS_KEY` (a browser key) in `admin/.env.local` and on the host, restricted to the portal's web address and to the Maps JavaScript API.
 - **Later, Google:** set `GOOGLE_MAPS_API_KEY` (Places API (New), Geocoding API, Routes API) and `MAPS_PROVIDER=google`, restart the server. Nothing else changes.
 - Place search is Nigeria-wide and puts matches near the phone's position first, then widens; with no position it searches the whole country.
 - With no provider set up, search says "not set up" and routes fall back to a marked straight-line estimate (the trip is never blocked by a map outage).

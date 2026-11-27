@@ -112,7 +112,7 @@ Fill in:
 - `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` (12+ characters): the first admin login.
 - `OTP_MODE=test` keeps the sign-in code 0000. **Anyone who knows your address can then create accounts.** Fine for a closed test;
   switch to `live` and set `TERMII_API_KEY` (and `TERMII_SENDER_ID`) so codes are sent as text messages through Termii.
-- Maps: `MAPBOX_ACCESS_TOKEN` (server token for place search, addresses and routes) and `VITE_MAPBOX_TOKEN` (public token for the admin live map).
+- Maps: `MAPBOX_ACCESS_TOKEN` (server token for place search, addresses and routes) and `VITE_GOOGLE_MAPS_KEY` (a Google Maps browser key for the admin live map, restricted to the admin site's address and the Maps JavaScript API).
   `MAPS_PROVIDER` can stay empty (Mapbox is used when its token is set); `GOOGLE_MAPS_API_KEY` is only needed if you later choose Google.
 - Payments: `PAYSTACK_SECRET_KEY` (a `sk_test_` key until a payment has been proven, then `sk_live_`), `PUBLIC_API_URL` (your API address), and in the
   Paystack dashboard set the webhook URL to `https://<API_DOMAIN>/webhooks/paystack`.

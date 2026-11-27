@@ -1,5 +1,3 @@
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { TbRouteAltRight } from 'react-icons/tb';
 import { ApiError, blobUrl, get } from './api';
@@ -256,69 +254,8 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
   return <div className="scrim" onClick={onClose}><div className={wide ? 'modal wide' : 'modal'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>{children}</div></div>;
 }
 
-export interface MapDot {
-  lat: number; lng: number; color: string; label?: string;
-  /** Pressing the dot. */
-  onClick?: () => void;
-  /** The dot being looked at: drawn larger with a heavier ring. */
-  selected?: boolean;
-  /** A reading that cannot be trusted (old): drawn faded. */
-  faded?: boolean;
-  /** A place rather than a moving thing (a pickup or a destination): a small square ring. */
-  place?: boolean;
-}
-/** A path on the map, for example the way a trip has travelled. */
-export interface MapLine { points: [number, number][]; color: string; dashed?: boolean; weight?: number }
-
-/**
- * The live map. Mapbox's map pictures when VITE_MAPBOX_TOKEN is set (a public pk. token restricted to this portal's address), OpenStreetMap's
- * own otherwise so a build without a token still shows a map. It frames whatever it is given the first time dots appear (and shows Lagos, the
- * operating area, until then), then leaves the camera alone so staff can pan and zoom while the dots move.
- */
-/** Where the map looks before there is anything to show: Lagos, where 9jaRide operates. */
-const LAGOS_CENTRE: [number, number] = [6.5244, 3.3792];
-
-export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null }) {
-  const el = useRef<HTMLDivElement>(null);
-  const map = useRef<L.Map | null>(null);
-  const layer = useRef<L.LayerGroup | null>(null);
-  const fitted = useRef(false);
-  useEffect(() => {
-    if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: true }).setView(LAGOS_CENTRE, 11);
-    const mapbox = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
-    if (mapbox) L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${mapbox}`, { maxZoom: 20, tileSize: 512, zoomOffset: -1, attribution: '© Mapbox © OpenStreetMap' }).addTo(map.current);
-    else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map.current);
-    layer.current = L.layerGroup().addTo(map.current);
-    return () => { map.current?.remove(); map.current = null; };
-  }, []);
-  useEffect(() => {
-    if (!map.current || !layer.current) return;
-    layer.current.clearLayers();
-    lines.forEach((l) => { if (l.points.length > 1) L.polyline(l.points, { color: l.color, weight: l.weight ?? 4, opacity: 0.85, dashArray: l.dashed ? '6 8' : undefined }).addTo(layer.current!); });
-    dots.forEach((d) => {
-      const m = d.place
-        ? L.circleMarker([d.lat, d.lng], { radius: 6, color: d.color, weight: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(layer.current!)
-        : L.circleMarker([d.lat, d.lng], { radius: d.selected ? 11 : 8, color: d.selected ? '#111' : '#fff', weight: d.selected ? 3 : 2, fillColor: d.color, fillOpacity: d.faded ? 0.45 : 1 }).addTo(layer.current!);
-      if (d.label) m.bindTooltip(d.label);
-      if (d.onClick) m.on('click', d.onClick);
-    });
-    if (dots.length && !fitted.current) {
-      map.current.invalidateSize();
-      map.current.fitBounds(L.latLngBounds(dots.map((d) => [d.lat, d.lng] as [number, number])).pad(0.3), { maxZoom: 15 });
-      fitted.current = true;
-    }
-  }, [dots, lines]);
-  // asked to look at one place (a chosen trip): frame its points, once each time the choice changes
-  const focusKey = focus && focus.length ? focus.map((p) => p.join(',')).join(';') : '';
-  useEffect(() => {
-    if (!map.current || !focusKey) return;
-    map.current.invalidateSize();
-    map.current.fitBounds(L.latLngBounds(focus!).pad(0.25), { maxZoom: 16 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the points to frame are a different set
-  }, [focusKey]);
-  return <div className="map" ref={el} style={{ height }} />;
-}
+export { LiveMap } from './map';
+export type { MapDot, MapLine } from './map';
 
 /** A private picture from the server, with a grey box while it loads and a plain one if it cannot be shown. */
 export function AuthImage({ fileId, alt, size = 64 }: { fileId?: string | null; alt: string; size?: number }) {
