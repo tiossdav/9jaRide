@@ -32,7 +32,7 @@ The pieces that need an iPhone are small and live in one place each: `Shared/Dev
 ## Build it (needs a Mac)
 
 1. Install Xcode 16 or newer and XcodeGen: `brew install xcodegen`.
-2. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and fill in your Apple **Team ID** and the **Mapbox public token** (the one the Android apps use).
+2. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and fill in your Apple **Team ID** and the **Google Maps key for iOS** (restricted to the apps' bundle ids).
    This file is ignored by git.
 3. **Push notifications:** create the iOS apps in the same Firebase project as Android (bundle ids above), download each `GoogleService-Info.plist`, and put
    one in `RiderApp/` and one in `DriverApp/` (ignored by git). Upload an **APNs key** (.p8) to Firebase (Project settings, Cloud Messaging). Without the plist
@@ -58,7 +58,7 @@ Run the shared-logic tests without a Mac (needs Docker): `cd Packages/Ninejaride
 - **Looked at on an iPhone 17 simulator** (26 Oct 2026, by the end-to-end tests above, which keep a screenshot of each step): the welcome, sign-up, code, Home, Trips, Wallet (also with amounts hidden),
   Add money, Account, Personal details and the Appearance sheet in the rider app, in dark and light; and the driver's sign-in, Home, Earnings (with amounts hidden), Profile and go-online switch. That showed the status bar
   unreadable on green headers (fixed: `lightStatusBar()` in `NinejaUI/Theme.swift`) and the SOS button wrapping (fixed). Not yet looked at: ride screens (offer, trip, collect), the go-online checks, onboarding, chat, the dark map with real tiles.
-- Background location with the screen off, the booking ring, trip-audio recording, push delivery, the camera and gallery, the Mapbox tiles and Paystack inside
+- Background location with the screen off, the booking ring, trip-audio recording, push delivery, the camera and gallery, the Google map and Paystack inside
   the app are written but untested on a device.
 - Layout on different iPhone sizes and Dynamic Type has not been looked at. Text sizes follow the Android design scaled by `textScale` (0.9), as on Android.
 - Android-only: the battery guidance for phone makers that close background apps (`BatteryGuidance.kt`). iOS has no equivalent; Low Power Mode is checked instead.

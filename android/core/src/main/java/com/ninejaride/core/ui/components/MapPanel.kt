@@ -5,76 +5,70 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.BitmapDrawable
-import android.os.Handler
-import android.os.Looper
-import android.view.MotionEvent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.android.gms.maps.model.RoundCap
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.ninejaride.core.data.MapPoint
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.ITileSource
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.CopyrightOverlay
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
-import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 enum class MarkerKind { Car, Pickup, Dropoff }
 
 data class MapMarker(val at: MapPoint, val kind: MarkerKind)
 
-/** A map the user cannot pan, so it can sit inside a scrolling page without stealing the scroll. */
-private class StaticMapView(context: Context) : MapView(context) {
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
-}
+private val LAGOS = LatLng(6.5244, 3.3792)
 
-private var osmReady = false
+private fun MapPoint.latLng() = LatLng(lat, lng)
 
-/** The public Mapbox token the map is drawn with (set in android/local.properties, never in git). Empty: OpenStreetMap's own tiles are used. */
-private val MAPBOX_TOKEN = com.ninejaride.core.BuildConfig.MAPBOX_TOKEN
+/** Google's night look, used in the dark app so a dark screen never holds a bright map. */
+private const val DARK_STYLE = """[
+ {"elementType":"geometry","stylers":[{"color":"#1d2c24"}]},
+ {"elementType":"labels.text.fill","stylers":[{"color":"#9fb3a6"}]},
+ {"elementType":"labels.text.stroke","stylers":[{"color":"#0d1f12"}]},
+ {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#3a4d42"}]},
+ {"featureType":"poi","stylers":[{"visibility":"off"}]},
+ {"featureType":"transit","stylers":[{"visibility":"off"}]},
+ {"featureType":"road","elementType":"geometry","stylers":[{"color":"#2c3f35"}]},
+ {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1d2c24"}]},
+ {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3e5a4a"}]},
+ {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0b1712"}]}
+]"""
 
-/** Mapbox map pictures (streets, or dark at night), drawn by the same map view. */
-private class MapboxTiles(style: String, private val token: String) : OnlineTileSourceBase(
-    "mapbox-$style", 1, 20, 256, "", arrayOf("https://api.mapbox.com/styles/v1/mapbox/$style/tiles/256/"), "© Mapbox © OpenStreetMap",
-) {
-    override fun getTileURLString(index: Long): String =
-        baseUrl + MapTileIndex.getZoom(index) + "/" + MapTileIndex.getX(index) + "/" + MapTileIndex.getY(index) + "@2x?access_token=" + token
-}
+/** The light look keeps Google's streets but drops the shops and bus stops, so the pickup and destination pins stand out. */
+private const val LIGHT_STYLE = """[
+ {"featureType":"poi.business","stylers":[{"visibility":"off"}]},
+ {"featureType":"transit","stylers":[{"visibility":"off"}]}
+]"""
 
-private val mapboxLight by lazy { MapboxTiles("streets-v12", MAPBOX_TOKEN) }
-private val mapboxDark by lazy { MapboxTiles("dark-v11", MAPBOX_TOKEN) }
-
-/** The tiles to draw: Mapbox when a token is set, OpenStreetMap otherwise so a build without a token still shows a map. */
-private fun tilesFor(dark: Boolean): ITileSource =
-    if (MAPBOX_TOKEN.isBlank()) TileSourceFactory.MAPNIK else if (dark) mapboxDark else mapboxLight
-
-private fun configureOsm(context: Context) {
-    if (osmReady) return
-    val cfg = Configuration.getInstance()
-    cfg.load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-    // Keep tiles in the app's own cache: no storage permission, and Android clears it when space is short.
-    cfg.osmdroidBasePath = File(context.cacheDir, "osmdroid")
-    cfg.osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
-    cfg.userAgentValue = context.packageName // the tile providers ask for an identifying user agent
-    osmReady = true
-}
-
-private fun markerIcon(context: Context, kind: MarkerKind): BitmapDrawable {
+private fun markerBitmap(context: Context, kind: MarkerKind): Bitmap {
     val d = context.resources.displayMetrics.density
     val size = (when (kind) { MarkerKind.Car -> 38f; MarkerKind.Pickup -> 26f; MarkerKind.Dropoff -> 26f } * d).toInt()
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -99,36 +93,11 @@ private fun markerIcon(context: Context, kind: MarkerKind): BitmapDrawable {
             p.color = 0xFFD9631A.toInt(); c.drawRoundRect(RectF(3f * d, 3f * d, size - 3f * d, size - 3f * d), 4f * d, 4f * d, p)
         }
     }
-    return BitmapDrawable(context.resources, bmp)
+    return bmp
 }
 
 /**
- * Frames [points] in the view, keeping [borderDp] clear around them. The map library loops endlessly (freezing the app) if
- * asked to frame while the view has no size (screen off, app in the background) or with more border than view, or to frame
- * a single spot; so those cases are handled here. False when the view is not ready and framing should be tried again.
- */
-private fun frame(v: MapView, points: List<MapPoint>, borderDp: Int): Boolean {
-    if (!v.isAttachedToWindow || v.width <= 0 || v.height <= 0) return false
-    val ok = points.filter { it.lat.isFinite() && it.lng.isFinite() && Math.abs(it.lat) <= 85 && Math.abs(it.lng) <= 180 }
-    if (ok.isEmpty()) return true
-    val latSpan = ok.maxOf { it.lat } - ok.minOf { it.lat }
-    val lngSpan = ok.maxOf { it.lng } - ok.minOf { it.lng }
-    if (ok.size < 2 || (latSpan < 0.0003 && lngSpan < 0.0003)) { // one spot (about 30 m): just centre on it
-        v.controller.setZoom(16.5)
-        v.controller.setCenter(GeoPoint(ok.first()))
-        return true
-    }
-    // never more border than a quarter of the view, so there is always room left to fit into
-    val border = minOf((borderDp * v.resources.displayMetrics.density).toInt(), v.width / 4, v.height / 4)
-    return runCatching {
-        v.zoomToBoundingBox(BoundingBox.fromGeoPoints(ok.map { GeoPoint(it) }).increaseByScale(1.15f), false, border)
-    }.isSuccess
-}
-
-private fun GeoPoint(p: MapPoint) = GeoPoint(p.lat, p.lng)
-
-/**
- * The live map, drawn from Mapbox's map pictures. The rest of the app only talks to this function, so the map's look and where its pictures
+ * The live map, drawn by Google Maps. The rest of the app only talks to this function, so the map's look and where its pictures
  * come from live in this one file. Where the car is comes from the driver's GPS through the 9jaRide server; this view only draws what it is given.
  * Searching places, finding addresses and routing are separate (see Geocoding and Routing) and are answered by the server.
  *
@@ -154,95 +123,83 @@ fun MapPanel(
     followZoom: Double = 17.0,
 ) {
     val context = LocalContext.current
-    val view = remember(interactive) {
-        configureOsm(context)
-        (if (interactive) MapView(context) else StaticMapView(context)).apply {
-            setTileSource(tilesFor(com.ninejaride.core.ui.theme.C.dark))
-            setMultiTouchControls(interactive)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            isTilesScaledToDpi = true
-            minZoomLevel = 4.0
-        }
-    }
+    val density = LocalDensity.current.density
+    val dark = com.ninejaride.core.ui.theme.C.dark
+    val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(center?.latLng() ?: LAGOS, if (center != null) zoom.toFloat() else 11f) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var loaded by remember { mutableStateOf(false) }
+    val ready = loaded && size.width > 0 && size.height > 0
+
+    // Report the centre once the finger has stopped moving the map, not on every pixel of the drag.
     val latestCenterCallback = rememberUpdatedState(onCenterChange)
-    DisposableEffect(view) {
-        // Report the centre once the finger has stopped moving the map, not on every pixel of the drag.
-        val handler = Handler(Looper.getMainLooper())
-        val report = Runnable { latestCenterCallback.value?.let { cb -> val c = view.mapCenter; cb(MapPoint(c.latitude, c.longitude)) } }
-        val listener = object : org.osmdroid.events.MapListener {
-            override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
-                handler.removeCallbacks(report); handler.postDelayed(report, 350)
-                return false
+    LaunchedEffect(camera) {
+        snapshotFlow { camera.isMoving }.drop(1).collectLatest { moving ->
+            if (!moving) {
+                delay(350)
+                latestCenterCallback.value?.let { cb -> val t = camera.position.target; cb(MapPoint(t.latitude, t.longitude)) }
             }
-            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean = false
         }
-        view.addMapListener(listener)
-        onDispose { view.removeMapListener(listener); handler.removeCallbacks(report) }
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, view) {
-        val observer = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) view.onResume()
-            if (e == Lifecycle.Event.ON_PAUSE) view.onPause()
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); view.onDetach() }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { view },
-        update = { v ->
-            val dark = com.ninejaride.core.ui.theme.C.dark
-            if (MAPBOX_TOKEN.isNotBlank()) {
-                // Mapbox has a dark style of its own
-                val want = tilesFor(dark)
-                if (v.tileProvider.tileSource.name() != want.name()) v.setTileSource(want)
-                v.overlayManager.tilesOverlay.setColorFilter(null)
-            } else {
-                // The OpenStreetMap tiles are light; in dark mode they are inverted so the map does not glare.
-                v.overlayManager.tilesOverlay.setColorFilter(if (dark) org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS else null)
+    // Framing: only when the route or the fixed pins change, never because the car moved.
+    val all = remember(route, markers) { (route + markers.map { it.at }).distinct() }
+    val fitting = follow == null && fit && all.size >= 2
+    val key = if (fitting) "fit:${markers.filter { it.kind != MarkerKind.Car }.map { it.at }}:${route.lastOrNull()}" else "at:$center:$zoom"
+    LaunchedEffect(key, ready, follow == null) {
+        if (follow != null || !ready) return@LaunchedEffect
+        if (fitting) {
+            val pts = all.filter { it.lat.isFinite() && it.lng.isFinite() && Math.abs(it.lat) <= 85 && Math.abs(it.lng) <= 180 }
+            if (pts.isEmpty()) return@LaunchedEffect
+            val latSpan = pts.maxOf { it.lat } - pts.minOf { it.lat }
+            val lngSpan = pts.maxOf { it.lng } - pts.minOf { it.lng }
+            if (pts.size < 2 || (latSpan < 0.0003 && lngSpan < 0.0003)) { // one spot (about 30 m): just centre on it
+                camera.move(CameraUpdateFactory.newLatLngZoom(pts.first().latLng(), 16.5f)); return@LaunchedEffect
             }
-            v.overlays.clear()
-            v.overlays.add(CopyrightOverlay(v.context).apply { setTextSize(9) }) // the map credit Mapbox and OpenStreetMap ask for
+            val b = LatLngBounds.builder().also { bb -> pts.forEach { bb.include(it.latLng()) } }.build()
+            // never more border than a quarter of the view, so there is always room left to fit into
+            var border = minOf((fitBorderDp * density).toInt(), size.width / 4, size.height / 4)
+            while (border >= 0) {
+                if (runCatching { camera.move(CameraUpdateFactory.newLatLngBounds(b, border)) }.isSuccess) break
+                border = if (border > 8) border / 2 else -1
+            }
+        } else if (center != null) {
+            camera.move(CameraUpdateFactory.newLatLngZoom(center.latLng(), zoom.toFloat()))
+        }
+    }
+
+    // Navigation view: set the zoom once when following starts, then glide to the car instead of jumping.
+    var following by remember { mutableStateOf(false) }
+    LaunchedEffect(follow, ready) {
+        if (follow == null) { following = false; return@LaunchedEffect }
+        if (!ready) return@LaunchedEffect
+        val target = follow.latLng()
+        if (!following) { following = true; camera.move(CameraUpdateFactory.newLatLngZoom(target, followZoom.toFloat())) }
+        else camera.animate(CameraUpdateFactory.newLatLng(target), 900)
+    }
+
+    Box(modifier.onSizeChanged { size = it }) {
+        GoogleMap(
+            modifier = Modifier.matchParentSize(),
+            cameraPositionState = camera,
+            // a map that cannot be touched is drawn as a picture (lite mode), so it can sit inside a scrolling page without stealing the scroll
+            googleMapOptionsFactory = { GoogleMapOptions().liteMode(!interactive) },
+            properties = MapProperties(mapStyleOptions = MapStyleOptions(if (dark) DARK_STYLE else LIGHT_STYLE), minZoomPreference = 4f),
+            uiSettings = MapUiSettings(
+                zoomControlsEnabled = false, compassEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false, rotationGesturesEnabled = false, tiltGesturesEnabled = false,
+                scrollGesturesEnabled = interactive, zoomGesturesEnabled = interactive,
+            ),
+            onMapLoaded = { loaded = true },
+        ) {
             if (route.size >= 2) {
-                v.overlays.add(Polyline(v).apply {
-                    setPoints(route.map { GeoPoint(it) })
-                    outlinePaint.color = 0xFF0D520D.toInt()
-                    outlinePaint.strokeWidth = 7f * v.resources.displayMetrics.density
-                    outlinePaint.strokeCap = Paint.Cap.ROUND
-                })
+                Polyline(points = route.map { it.latLng() }, color = androidx.compose.ui.graphics.Color(0xFF0D520D), width = 7f * density, startCap = RoundCap(), endCap = RoundCap())
             }
-            markers.forEach { m ->
-                v.overlays.add(Marker(v).apply {
-                    position = GeoPoint(m.at)
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    icon = markerIcon(context, m.kind)
-                    infoWindow = null
-                    setOnMarkerClickListener { _, _ -> true }
-                })
-            }
-
-            if (follow != null) {
-                // glide to the car instead of jumping; set the zoom once when following starts
-                if (v.tag != "follow") { v.tag = "follow"; v.controller.setZoom(followZoom); v.controller.setCenter(GeoPoint(follow)) }
-                else v.controller.animateTo(GeoPoint(follow))
-                v.invalidate()
-                return@AndroidView
-            }
-            val all = (route + markers.map { it.at }).distinct()
-            // The camera is reframed only when the route or the fixed pins change, never because the car moved.
-            val key = if (fit && all.size >= 2) "fit:${markers.filter { it.kind != MarkerKind.Car }.map { it.at }}:${route.lastOrNull()}" else "at:${center}:$zoom"
-            if (v.tag != key) {
-                v.tag = key
-                if (fit && all.size >= 2) {
-                    v.post { if (!frame(v, all, fitBorderDp)) v.tag = null } // not laid out yet: try again on the next update
-                } else if (center != null) {
-                    v.controller.setZoom(zoom)
-                    v.controller.setCenter(GeoPoint(center))
+            val icons = remember { MarkerKind.values().associateWith { BitmapDescriptorFactory.fromBitmap(markerBitmap(context, it)) } }
+            markers.forEachIndexed { i, m ->
+                androidx.compose.runtime.key(i, m.kind) {
+                    val state = rememberUpdatedMarkerState(position = m.at.latLng())
+                    Marker(state = state, icon = icons[m.kind], anchor = Offset(0.5f, 0.5f), onClick = { true })
                 }
             }
-            v.invalidate()
-        },
-    )
+        }
+    }
 }

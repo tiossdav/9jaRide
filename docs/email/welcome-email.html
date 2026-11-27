@@ -8,51 +8,70 @@
 </head>
 <!--
   9jaRide Pro email, for the Termii template editor (Email > Templates > HTML tab). The same template carries every email the server sends
-  (the welcome at sign-up, the approval email, the reminder to finish registering): the wording comes from the server.
+  (the welcome at sign-up, the approval email, the application-received email, the reminders to finish registering): the wording comes from the server.
 
   It uses exactly TWO placeholders, which the server fills in:
     {{name}}     the person's first name
-    {{message}}  the wording of that email
-  Do not add any other {{placeholder}}: Termii needs a value for every one. (The server also sends the message as {{placeholder}}, so a template that
-  still uses that name keeps working, but use {{message}} here.)
+    {{message}}  the wording of that email (paragraphs are kept)
+  Do not add any other {{placeholder}}: Termii needs a value for every one, and the server sends only these. (It also sends the message as {{placeholder}},
+  so a template that still uses that name keeps working, but use {{message}} here.)
 
-  The small 9 at the bottom is https://9jaridepro.com/images/email-mark.png (website-next/public/images/email-mark.png): it must be live on the website
+  The 9 at the bottom is https://9jaridepro.com/images/email-mark.png (website-next/public/images/email-mark.png): it must be live on the website
   before the first email goes out. A template cannot be edited once created, so check everything here before submitting it.
--->
-<body style="margin:0;padding:0;background:#f3f6f4;-webkit-text-size-adjust:100%;">
-  <!-- hidden preview line shown beside the subject in the inbox -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f3f6f4;font-size:1px;line-height:1px;">A message from 9jaRide Pro for {{name}}.</div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f6f4;">
+  THE BUTTON (optional): the design has a green button under the message. A button needs its own text and link, which differ from one email to the next, so
+  it is left out for now: there is one commented-out block below ("BUTTON") that you can switch on with a fixed text and link. To give each email
+  its own button, the server must send two more values (a button text and a button link) first.
+-->
+<body style="margin:0;padding:0;background:#eef2f6;-webkit-text-size-adjust:100%;">
+  <!-- hidden preview line shown beside the subject in the inbox -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eef2f6;font-size:1px;line-height:1px;">A message from 9jaRide Pro for {{name}}.</div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f6;">
     <tr>
       <td align="center" style="padding:28px 12px;">
 
         <!-- the card -->
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e1e9e3;border-top:4px solid #0f7a12;border-radius:14px;">
+        <table role="presentation" width="680" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:680px;background:#ffffff;">
           <tr>
-            <td style="padding:36px 36px 32px 36px;font-family:Arial,Helvetica,sans-serif;color:#12301f;">
-              <h1 style="margin:0 0 18px 0;font-size:26px;line-height:32px;font-weight:700;color:#0b3b1e;">Hello, {{name}}</h1>
-              <div style="margin:0;font-size:16px;line-height:26px;color:#2b3f33;white-space:pre-line;">{{message}}</div>
-              <div style="margin-top:28px;padding-top:22px;border-top:1px solid #e8eeea;font-size:14px;line-height:22px;color:#5b6d62;">
-                Need help? Write to us at <a href="mailto:support@9jaridepro.com" style="color:#0f7a12;text-decoration:underline;">support@9jaridepro.com</a>.
-              </div>
-            </td>
-          </tr>
-        </table>
+            <td style="padding:48px 40px 40px 40px;font-family:Arial,Helvetica,sans-serif;color:#46584c;">
 
-        <!-- under the card: the small 9, the website, the address, the legal links -->
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
-          <tr>
-            <td align="center" style="padding:22px 16px 0 16px;font-family:Arial,Helvetica,sans-serif;color:#5b6d62;">
-              <img src="https://9jaridepro.com/images/email-mark.png" width="26" alt="9jaRide Pro" style="display:block;margin:0 auto 10px auto;width:26px;height:auto;border:0;outline:none;text-decoration:none;">
-              <p style="margin:0 0 6px 0;font-size:13px;line-height:20px;"><a href="https://9jaridepro.com" style="color:#0f7a12;text-decoration:none;font-weight:700;">9jaridepro.com</a></p>
-              <p style="margin:0 0 4px 0;font-size:12px;line-height:18px;color:#5b6d62;">9jaRide Pro Limited &middot; Ikeja, Lagos, Nigeria</p>
-              <p style="margin:0 0 10px 0;font-size:12px;line-height:18px;color:#5b6d62;">
-                <a href="https://9jaridepro.com/privacy/" style="color:#5b6d62;text-decoration:underline;">Privacy</a>
-                &nbsp;&middot;&nbsp;
-                <a href="https://9jaridepro.com/terms/" style="color:#5b6d62;text-decoration:underline;">Terms</a>
-              </p>
-              <p style="margin:0;font-size:11px;line-height:16px;color:#5b6d62;">You are getting this email because you have an account or an application with 9jaRide Pro.</p>
+              <h1 style="margin:0 0 24px 0;font-size:31px;line-height:38px;font-weight:700;color:#173b27;">Hello, {{name}}</h1>
+
+              <div style="margin:0;font-size:17px;line-height:28px;color:#46584c;white-space:pre-line;">{{message}}</div>
+
+              <!-- BUTTON (switched off): remove the two comment marks around this block, then set the text and the link
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;">
+                <tr>
+                  <td bgcolor="#168437" style="background:#168437;">
+                    <a href="https://9jaridepro.com" style="display:inline-block;padding:17px 30px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;">Open your account &rarr;</a>
+                  </td>
+                </tr>
+              </table>
+              -->
+
+              <div style="margin-top:32px;padding-top:26px;border-top:1px solid #e7ece8;font-size:14px;line-height:23px;color:#657269;">
+                Need help? Reply to this email or contact<br>
+                <a href="mailto:admin@9jaridepro.com" style="color:#168437;font-weight:700;text-decoration:none;">admin@9jaridepro.com</a>
+              </div>
+
+              <!-- the footer: the 9, the website, the address, the legal links -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:40px;">
+                <tr>
+                  <td align="center" style="font-family:Arial,Helvetica,sans-serif;color:#7c8780;">
+                    <img src="https://9jaridepro.com/images/email-mark.png" width="44" alt="9jaRide Pro" style="display:block;margin:0 auto 10px auto;width:44px;height:auto;border:0;outline:none;text-decoration:none;">
+                    <p style="margin:0 0 4px 0;font-size:14px;line-height:22px;"><a href="https://9jaridepro.com" style="color:#168437;text-decoration:none;font-weight:700;">9jaridepro.com</a></p>
+                    <p style="margin:0 0 4px 0;font-size:12px;line-height:20px;color:#7c8780;">9jaRide Pro Limited &middot; Ikeja, Lagos, Nigeria</p>
+                    <p style="margin:0 0 12px 0;font-size:12px;line-height:20px;">
+                      <a href="https://9jaridepro.com/privacy/" style="color:#168437;text-decoration:none;">Privacy</a>
+                      &nbsp;&middot;&nbsp;
+                      <a href="https://9jaridepro.com/terms/" style="color:#168437;text-decoration:none;">Terms</a>
+                    </p>
+                    <p style="margin:0;font-size:11px;line-height:16px;color:#77837a;">You are getting this email because you have an account or an application with 9jaRide Pro.</p>
+                  </td>
+                </tr>
+              </table>
+
             </td>
           </tr>
         </table>

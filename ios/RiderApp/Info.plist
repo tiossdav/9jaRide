@@ -26,8 +26,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>MapboxToken</key>
-	<string>$(MAPBOX_TOKEN)</string>
+	<key>GoogleMapsKey</key>
+	<string>$(GOOGLE_MAPS_KEY)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

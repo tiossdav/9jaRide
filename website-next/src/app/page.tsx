@@ -17,8 +17,8 @@ export default function Home() {
         <RideExperience />
         <WhyDashboard />
         <Safety />
-        <Drivers />
         <Nigeria />
+        <Drivers />
         <AppDownload />
       </main>
       <Footer />

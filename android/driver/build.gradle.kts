@@ -13,6 +13,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        // the Google Maps key (see android/build.gradle.kts); the manifest hands it to the map
+        manifestPlaceholders["googleMapsKey"] = rootProject.extra["googleMapsKey"] as String
         applicationId = "com.naijaridepro.driver"
         minSdk = 26
         targetSdk = 36

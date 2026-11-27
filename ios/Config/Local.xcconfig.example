@@ -1,4 +1,4 @@
 // Copy this file to Local.xcconfig (it is ignored by git) and fill it in.
 DEVELOPMENT_TEAM = ABCDE12345          // your Apple developer Team ID
-MAPBOX_TOKEN = pk.xxxxxxxx             // the public Mapbox token (the same one the Android apps use)
+GOOGLE_MAPS_KEY = AIzaxxxxxxxx         // the Google Maps key for iOS (restricted to the apps' bundle ids and the Maps SDK for iOS)
 // API_BASE = http:/$()/192.168.1.20:3000   // to test against a backend on your own network instead of production

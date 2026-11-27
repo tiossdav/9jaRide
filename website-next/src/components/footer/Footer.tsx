@@ -42,7 +42,7 @@ export function Footer() {
         </Reveal>
 
         <div className="mt-[52px] flex flex-wrap items-center justify-between gap-[18px] border-t border-white/10 pt-[22px] text-[12.5px] text-[#6f8878]">
-          <span>&copy; {new Date().getFullYear()} 9jaRide. All rights reserved. Made in Nigeria.</span>
+          <span>&copy; {new Date().getFullYear()} 9jaRide. All rights reserved.</span>
           <span className="flex flex-wrap gap-[22px]">
             <Link href="/privacy/" className="text-soft hover:text-white">Privacy</Link>
             <Link href="/terms/" className="text-soft hover:text-white">Terms</Link>
