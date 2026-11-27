@@ -48,5 +48,5 @@ Support and admin staff can use the operations screens; finance and admin staff 
 ## Before launch
 
 - Tokens live in `sessionStorage`; move to httpOnly cookies once the portal has its own domain.
-- The live map uses OpenStreetMap tiles (light use only); use a paid provider.
+- The live map is Google Maps. Build with `VITE_GOOGLE_MAPS_KEY` (a browser key restricted to this portal's address and to the Maps JavaScript API) and, optionally, `VITE_GOOGLE_MAP_ID`.
 - Serve `dist/` over HTTPS and set `ADMIN_ORIGIN` to that exact origin.

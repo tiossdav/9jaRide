@@ -9,8 +9,8 @@ cd /opt/9jaride
 git fetch --depth 1 origin main
 git reset --hard FETCH_HEAD
 git clean -fdq backend admin
-MAPKEY=$(grep "^VITE_MAPBOX_TOKEN=" /opt/9jaride/deploy/hostinger/.env | cut -d= -f2-)
-docker run --rm -v /opt/9jaride/admin:/a -w /a -e VITE_API_BASE=https://api.9jaridepro.com -e VITE_MAPBOX_TOKEN="$MAPKEY" node:22-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
+MAPKEY=$(grep "^VITE_GOOGLE_MAPS_KEY=" /opt/9jaride/deploy/hostinger/.env | cut -d= -f2-)
+docker run --rm -v /opt/9jaride/admin:/a -w /a -e VITE_API_BASE=https://api.9jaridepro.com -e VITE_GOOGLE_MAPS_KEY="$MAPKEY" node:22-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
 # Swap the finished build in with two renames, so a visitor never meets a half-empty folder while the files are being copied.
 rm -rf /var/www/9jaride-admin.new
 cp -r /opt/9jaride/admin/dist /var/www/9jaride-admin.new
