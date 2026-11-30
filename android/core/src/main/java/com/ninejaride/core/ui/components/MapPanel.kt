@@ -182,7 +182,9 @@ fun MapPanel(
             modifier = Modifier.matchParentSize(),
             cameraPositionState = camera,
             // a map that cannot be touched is drawn as a picture (lite mode), so it can sit inside a scrolling page without stealing the scroll
-            googleMapOptionsFactory = { GoogleMapOptions().liteMode(!interactive) },
+            // (the driver app runs on the Navigation SDK, whose map refuses lite mode even when asked for "false": it only asks when it wants it, and goes without when refused.
+            // Such a map still cannot be scrolled or zoomed, because the gestures are switched off below)
+            googleMapOptionsFactory = { GoogleMapOptions().also { if (!interactive) runCatching { it.liteMode(true) } } },
             properties = MapProperties(mapStyleOptions = MapStyleOptions(if (dark) DARK_STYLE else LIGHT_STYLE), minZoomPreference = 4f),
             uiSettings = MapUiSettings(
                 zoomControlsEnabled = false, compassEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false, rotationGesturesEnabled = false, tiltGesturesEnabled = false,
