@@ -70,7 +70,8 @@ class FleetEngineTracker(private val app: Application, private val client: ApiCl
             val first = withContext(Dispatchers.IO) { fetch(ride) }
             val consumer = api ?: initialize()
             api = consumer
-            val trip = consumer.tripModelManager?.getTripModel(first.tripId) ?: error("no trip manager")
+            // the SDK wants the trip's full name, providers/<project>/trips/<id>, not the bare id
+            val trip = consumer.tripModelManager?.getTripModel("providers/${BuildConfig.FLEET_PROVIDER_ID}/trips/${first.tripId}") ?: error("no trip manager")
             val cb = object : TripModelCallback() {
                 override fun onTripVehicleLocationUpdated(info: TripInfo, v: VehicleLocation?) { publish(info, v) }
                 override fun onTripETAToNextWaypointUpdated(info: TripInfo, etaMs: Long?) { publish(info, info.vehicleLocation) }
