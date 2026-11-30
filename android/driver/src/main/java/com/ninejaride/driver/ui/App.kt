@@ -51,6 +51,9 @@ import com.ninejaride.core.ui.theme.C
 @Composable
 fun App(vm: DriverViewModel = viewModel()) {
     LaunchedEffect(Unit) { vm.boot() }
+    // Google Fleet Engine: while the driver is online, the Driver SDK reports the car there too (off unless built with -PfleetEngine=true)
+    val hostActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    LaunchedEffect(vm.online) { com.ninejaride.driver.fleet.FleetEngineReporter.follow(hostActivity, vm.apiClient, vm.online) }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         val watcher = androidx.lifecycle.LifecycleEventObserver { _, e ->
