@@ -66,3 +66,21 @@ Google's [verify guide](https://developers.google.com/maps/documentation/mobilit
 - Every issue is logged with the vehicle or trip id only, never the token.
 - The admin account (`fleet-engine-admin`) is never given to the apps. The server will call Fleet Engine with it through Application Default Credentials.
 - The wildcard `*` can never be put in a token (`assertResourceId`).
+
+## Server sync (rides into Fleet Engine)
+
+The server copies what happens to our rides into Fleet Engine, so the Consumer SDK (rider app) can show the driver coming and the Driver SDK has a trip to work on. It is **off by default** and never touches a ride, a payment or a driver: our database stays the truth.
+
+| Setting | What it does |
+|---|---|
+| `FLEET_ENGINE_SYNC=on` | Switches the sync on. Without it nothing is sent and the apps behave exactly as before. |
+| `FLEET_ENGINE_PROJECT_ID` | The Google Cloud project (`jaride-mobility`). Optional: it is read from the driver or consumer key's account address when not set. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path of the key file of the **admin** account (`fleet-engine-admin`), on the server only. The server calls Fleet Engine as the admin through Application Default Credentials, so no key is written in the code. |
+
+How it works:
+- A driver's **vehicle** is made in Fleet Engine (state OFFLINE) when the driver app asks for its token. The Driver SDK then sets it ONLINE and reports where it is. Fleet Engine deletes idle vehicles after 7 days, which is why it is checked each time.
+- A ride's **trip** is made when a driver is assigned, already given to that driver's vehicle, and then moved along: `DRIVER_ASSIGNED` = ENROUTE_TO_PICKUP, `DRIVER_ARRIVED` = ARRIVED_AT_PICKUP, `IN_TRANSIT` = ENROUTE_TO_DROPOFF, `TRIP_COMPLETED` = COMPLETE, any cancel = CANCELED. A missed step is walked through, a step is never sent twice, and a finished ride Fleet Engine never saw is never replayed.
+- The trip's id in Fleet Engine is the ride id. If a first driver cancels and another takes the ride, the old trip is closed and the new one is `<ride id>-2` (a cancelled trip cannot be reused). The rider's token endpoint returns the right `tripId` to follow.
+- What has been sent is kept in `fleet_engine_sync`. A failure is written there and retried with a growing wait (10 s up to 15 min); only rides touched in the last 24 hours are looked at.
+
+Not done yet: stopovers (intermediate destinations), reporting billable trips to Mobility Billing (ask the Google rep what the contract needs reported), and the Driver and Consumer SDKs in the apps.
