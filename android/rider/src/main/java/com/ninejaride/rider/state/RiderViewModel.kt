@@ -98,6 +98,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     val api = RiderApi(client)
     /** The shared client, for screens that call the server themselves (the referral panel). */
     val apiClient get() = client
+    private val fleet = com.ninejaride.rider.fleet.FleetEngineTracker(app, client)
+    private var fleetJob: kotlinx.coroutines.Job? = null
     init { com.ninejaride.core.data.MapsGateway.client = client } // place search, addresses and routes go through the server
     val location = DeviceLocation(app)
     private val prefs = app.getSharedPreferences("rider_state", Context.MODE_PRIVATE)
@@ -655,9 +657,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
      * It survives the screen changing and stops on a terminal state.
      */
     fun startWatching(id: String) {
-        pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel()
+        pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel()
         searchSeconds = 0
-        fun stopHelpers() { carJob?.cancel(); clockJob?.cancel() }
+        fun stopHelpers() { carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel(); fleet.stop() }
         pollJob = viewModelScope.launch {
             var seen: String? = null
             var seenDest: String? = null
@@ -701,6 +703,21 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { updateEtas(r) }
                 }
                 delay(if (r == null) 1_000 else if (r.status == "DRIVER_ARRIVED") 10_000 else 5_000)
+            }
+        }
+        // Google Fleet Engine (off unless the app is built with -PfleetEngine=true): once a driver is on the way, its position is followed there too and the car
+        // is moved by whichever answer arrives, ours above or Google's here, so a slow or missing Google answer changes nothing.
+        if (com.ninejaride.rider.BuildConfig.FLEET_ENGINE) fleetJob = viewModelScope.launch {
+            launch {
+                while (true) {
+                    val r = ride
+                    if (visible && r != null && r.driver != null && r.status in watchedStatuses) fleet.follow(id)
+                    delay(5_000)
+                }
+            }
+            fleet.live.collect { l ->
+                val r = ride; val car = l?.car
+                if (car != null && r != null && r.status in watchedStatuses) { carAtMs = l.atMs; followRoad(r, car) }
             }
         }
         clockJob = viewModelScope.launch {
