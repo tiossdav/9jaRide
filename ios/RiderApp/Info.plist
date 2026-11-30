@@ -28,6 +28,10 @@
 	<true/>
 	<key>GoogleMapsKey</key>
 	<string>$(GOOGLE_MAPS_KEY)</string>
+	<key>FleetEngine</key>
+	<string>$(FLEET_ENGINE)</string>
+	<key>FleetProviderId</key>
+	<string>$(FLEET_PROVIDER_ID)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -19,7 +19,8 @@ let package = Package(
     ],
     dependencies: [
         // Google Maps for the apps' map (NinejaUI/MapPanel). Only built for iPhone; the logic targets stay plain Swift.
-        .package(url: "https://github.com/googlemaps/ios-maps-sdk", from: "9.0.0"),
+        // Held to the 11.1 line because Google's Driver SDK 11.1 is built for exactly that Maps and Navigation version (see ios/project.yml).
+        .package(url: "https://github.com/googlemaps/ios-maps-sdk", .upToNextMinor(from: "11.1.1")),
     ],
     targets: [
         .target(name: "NinejaCore"),

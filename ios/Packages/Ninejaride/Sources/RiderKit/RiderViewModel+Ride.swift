@@ -164,6 +164,14 @@ extension RiderViewModel {
         else if r.status == "DRIVER_ASSIGNED" { pickupRoute = fix.ahead; toPickupM = Int(fix.remainingM); driverEtaMin = mins }
     }
 
+    /// A position for the car from another source (Google Fleet Engine). It moves the car exactly as the server's own answer does, so whichever arrives first wins and
+    /// a slow or missing one changes nothing.
+    public func carSeen(at p: MapPoint) {
+        guard let r = ride, watchedStatuses.contains(r.status) else { return }
+        carAtMs = Int64(Date().timeIntervalSince1970 * 1000)
+        Task { await followRoad(r, p) }
+    }
+
     /// Slides the car to its new place over a few seconds instead of jumping, unless it is far away or has not been shown yet.
     func moveCarTo(_ to: MapPoint) {
         carTarget = to

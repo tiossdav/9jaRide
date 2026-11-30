@@ -4,5 +4,8 @@
 API_BASE = https:/$()/api.9jaridepro.com
 GOOGLE_MAPS_KEY =
 MAPBOX_TOKEN =
+// Google Fleet Engine (the Driver and Consumer SDKs report to it). Off unless a build sets FLEET_ENGINE = YES (put it in Local.xcconfig). The provider is the Google Cloud project id.
+FLEET_ENGINE = NO
+FLEET_PROVIDER_ID = jaride-mobility
 DEVELOPMENT_TEAM =
 #include? "Local.xcconfig"
