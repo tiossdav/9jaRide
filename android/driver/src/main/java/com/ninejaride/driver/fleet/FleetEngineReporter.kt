@@ -1,6 +1,8 @@
 package com.ninejaride.driver.fleet
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.google.android.libraries.mapsplatform.transportation.driver.api.base.data.AuthTokenContext
 import com.google.android.libraries.mapsplatform.transportation.driver.api.base.data.DriverContext
@@ -29,6 +31,7 @@ import kotlinx.serialization.json.longOrNull
  */
 object FleetEngineReporter {
     private const val TAG = "FleetEngine"
+    private const val OFFLINE_GRACE_MS = 5_000L
 
     private var reporter: RidesharingVehicleReporter? = null
     private var starting = false
@@ -71,7 +74,9 @@ object FleetEngineReporter {
         val r = reporter ?: return
         reporter = null
         runCatching { r.setVehicleState(RidesharingVehicleReporter.VehicleState.OFFLINE) }
-        runCatching { r.disableLocationTracking() }
+        // The SDK sends the new state with its next update. Switching tracking off straight away stops it before that update goes, and Fleet Engine keeps saying ONLINE
+        // (seen on a real run), so tracking is switched off a few seconds later, unless the driver has gone online again in the meantime.
+        Handler(Looper.getMainLooper()).postDelayed({ if (reporter == null) runCatching { r.disableLocationTracking() } }, OFFLINE_GRACE_MS)
     }
 
     /** Google's navigation terms are shown once, the first time. Returns whether they are accepted. */

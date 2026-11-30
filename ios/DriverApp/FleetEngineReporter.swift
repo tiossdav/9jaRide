@@ -54,9 +54,17 @@ final class FleetEngineReporter {
     /// The car is no longer available: tell Fleet Engine, then stop reporting its position.
     func stop() {
         guard let driver = api else { return }
-        driver.vehicleReporter.update(.offline)
-        driver.vehicleReporter.locationTrackingEnabled = false
+        let reporter = driver.vehicleReporter
+        reporter.update(.offline)
+        // The SDK sends the new state with its next update. Switching tracking off straight away stops it before that update goes, and Fleet Engine keeps saying ONLINE
+        // (seen on a real run on Android), so tracking is switched off a few seconds later, unless the driver has gone online again in the meantime.
+        let keep = (driver, host) // the SDK's objects stay alive until then
         api = nil; host = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if self.api == nil { reporter.locationTrackingEnabled = false }
+            _ = keep
+        }
     }
 
     /// Google's navigation terms are shown once, the first time. Returns whether they are accepted.
