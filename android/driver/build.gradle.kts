@@ -31,6 +31,12 @@ android {
         val apiBase = (project.findProperty("apiBase") as String?) ?: "http://10.0.2.2:3000"
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
         buildConfigField("boolean", "DEMO_MODE", demoMode)
+
+        // Google Fleet Engine (the Driver SDK reports the car to Google). Off unless asked for: -PfleetEngine=true. The provider id is the Google Cloud project id.
+        val fleetEngine = (project.findProperty("fleetEngine") as String?) ?: "false"
+        val fleetProvider = (project.findProperty("fleetProviderId") as String?) ?: "jaride-mobility"
+        buildConfigField("boolean", "FLEET_ENGINE", fleetEngine)
+        buildConfigField("String", "FLEET_PROVIDER_ID", "\"$fleetProvider\"")
     }
 
     // A release build is signed with the company's own key when it is given (the environment, or -P properties; never a file in the repository).
@@ -59,6 +65,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // the Navigation SDK asks for newer Java library classes than older Android versions have
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
 
@@ -68,8 +76,16 @@ android {
     }
 }
 
+// The Navigation SDK brings its own copy of the Maps SDK (same classes), so the separate Maps SDK that :core pulls in must not be in this app as well:
+// maps-compose then draws on the Navigation SDK's maps. The rider app is not touched and keeps the plain Maps SDK.
+configurations.all { exclude(group = "com.google.android.gms", module = "play-services-maps") }
+
 dependencies {
     implementation(project(":core"))
+    // Google Fleet Engine: the Driver SDK reports the vehicle's position and state; it runs on the Navigation SDK
+    implementation("com.google.android.libraries.mapsplatform.transportation:transportation-driver:7.1.0")
+    implementation("com.google.android.libraries.navigation:navigation:7.6.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.3")
     testImplementation("junit:junit:4.13.2")
 }
 
