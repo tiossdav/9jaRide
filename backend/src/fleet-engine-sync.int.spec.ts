@@ -10,17 +10,19 @@ suite('Fleet Engine sync', () => {
   let h: Awaited<ReturnType<typeof bootApp>>;
   let calls: string[];
   let failWith: Error | null;
+  let billFailWith: Error | null;
   let sync: FleetEngineSyncService;
 
   const fake = {
     ensureVehicle: async (id: string) => { if (failWith) throw failWith; calls.push(`vehicle ${id}`); },
     ensureTrip: async (id: string, t: { vehicleId: string }) => { if (failWith) throw failWith; calls.push(`trip ${id} on ${t.vehicleId}`); },
+    reportBillableTrip: async (id: string) => { if (billFailWith) throw billFailWith; calls.push(`bill ${id}`); },
     setTripStatus: async (id: string, s: string) => { if (failWith) throw failWith; calls.push(`status ${id} ${s}`); },
   } as unknown as FleetEngineClient;
 
   beforeAll(async () => { h = await bootApp(); sync = new FleetEngineSyncService(h.pool, fake); }, 60_000);
   afterAll(async () => { await h.close(); });
-  beforeEach(() => { calls = []; failWith = null; });
+  beforeEach(() => { calls = []; failWith = null; billFailWith = null; });
 
   async function driverWithVehicle(name: string) {
     const d = await h.login('driver', name);
@@ -107,5 +109,43 @@ suite('Fleet Engine sync', () => {
     await sync.runOnce(100000);
     expect(mine(id)).toEqual([`trip ${id} on ${d.vehicleId}`, `status ${id} ENROUTE_TO_PICKUP`]);
     expect((await row(id)).attempts).toBe(0);
+  });
+
+  it('reports a completed trip to Google for billing once, never a cancelled one, and tries again after a failure', async () => {
+    const bill = new FleetEngineSyncService(h.pool, fake, true);
+    const rider = await h.login('rider', 'Bill Rider'); const d = await driverWithVehicle('Bill Driver');
+    const done = await ride(rider.id, d.id, 'DRIVER_ASSIGNED'); await bill.runOnce(100000);
+    await move(done, 'TRIP_COMPLETED'); await bill.runOnce(100000);
+    expect(mine(done).filter((c) => c.startsWith('bill'))).toEqual([`bill ${done}`]);
+    expect((await row(done)).billed_at).not.toBeNull();
+    calls = []; await bill.runOnce(100000);
+    expect(mine(done)).toEqual([]); // reported once, not again
+
+    const d2 = await driverWithVehicle('Bill Driver 2');
+    const cancelled = await ride(rider.id, d2.id, 'DRIVER_ASSIGNED'); await bill.runOnce(100000);
+    await move(cancelled, 'CANCELLED_BY_RIDER'); await bill.runOnce(100000);
+    expect(mine(cancelled).some((c) => c.startsWith('bill'))).toBe(false);
+
+    const d3 = await driverWithVehicle('Bill Driver 3');
+    const flaky = await ride(rider.id, d3.id, 'DRIVER_ASSIGNED'); await bill.runOnce(100000);
+    billFailWith = new FleetEngineError(503, 'UNAVAILABLE', 'try later');
+    await move(flaky, 'TRIP_COMPLETED'); await bill.runOnce(100000);
+    const failed = await row(flaky);
+    expect(failed.billed_at).toBeNull(); expect(failed.bill_attempts).toBe(1); expect(failed.bill_error).toContain('UNAVAILABLE');
+    billFailWith = null; calls = [];
+    await bill.runOnce(100000);
+    expect(mine(flaky)).toEqual([]); // still waiting out the delay
+    await h.pool.query(`UPDATE fleet_engine_sync SET bill_next_at = now() WHERE ride_id = $1`, [flaky]);
+    await bill.runOnce(100000);
+    expect(mine(flaky)).toEqual([`bill ${flaky}`]);
+    expect((await row(flaky)).billed_at).not.toBeNull();
+  });
+
+  it('never reports anything for billing unless billing is switched on', async () => {
+    const rider = await h.login('rider', 'NoBill Rider'); const d = await driverWithVehicle('NoBill Driver');
+    const id = await ride(rider.id, d.id, 'DRIVER_ASSIGNED'); await sync.runOnce(100000);
+    await move(id, 'TRIP_COMPLETED'); await sync.runOnce(100000);
+    expect(mine(id).some((c) => c.startsWith('bill'))).toBe(false);
+    expect((await row(id)).billed_at).toBeNull();
   });
 });

@@ -71,6 +71,15 @@ export class FleetEngineClient {
     }
   }
 
+  /**
+   * Tells Google a trip was completed, which is what Google's mobility billing charges for (one report per successful trip).
+   * The billable trip is named by the trip id. Reporting the same trip again is the caller's job to avoid (see the billed_at column).
+   * https://developers.google.com/maps/documentation/mobility/fleet-engine/reference/trips/rest/v1/providers.billableTrips
+   */
+  reportBillableTrip(tripId: string, countryCode = 'NG') {
+    return this.call('POST', `billableTrips/${encodeURIComponent(tripId)}:report`, { countryCode, platform: 'SERVER', solutionType: 'ON_DEMAND_RIDESHARING_AND_DELIVERIES' });
+  }
+
   getTrip(id: string) { return this.call<{ tripStatus?: string }>('GET', `trips/${encodeURIComponent(id)}`); }
 
   setTripStatus(id: string, status: TripStatus) {

@@ -5,6 +5,8 @@ import { FleetEngineClient, FleetEngineError, TripStatus } from './fleet-engine-
 import { stepsBetween, tripIdFor, tripStatusFor } from './fleet-engine-trip';
 
 export const FLEET_ENGINE_ADMIN = 'FLEET_ENGINE_ADMIN';
+/** true when completed trips are to be reported to Google for billing (FLEET_ENGINE_BILLING=on). */
+export const FLEET_ENGINE_BILLING = 'FLEET_ENGINE_BILLING';
 const LOCK_KEY = 727010;
 /** Only rides touched in the last day are looked at, so switching the sync on never replays old history. */
 const WINDOW = "interval '24 hours'";
@@ -28,7 +30,11 @@ export class FleetEngineSyncService {
   private readonly log = new Logger(FleetEngineSyncService.name);
   private running = false;
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Optional() @Inject(FLEET_ENGINE_ADMIN) private readonly client: FleetEngineClient | null = null) {}
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Optional() @Inject(FLEET_ENGINE_ADMIN) private readonly client: FleetEngineClient | null = null,
+    @Optional() @Inject(FLEET_ENGINE_BILLING) private readonly billing: boolean = false,
+  ) {}
 
   get enabled(): boolean { return !!this.client; }
 
@@ -48,6 +54,7 @@ export class FleetEngineSyncService {
       try {
         const rows = await this.due(limit);
         for (const r of rows) await this.syncRide(r);
+        if (this.billing) await this.reportCompleted(limit);
         return rows.length;
       } finally {
         await lock.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
@@ -79,6 +86,28 @@ export class FleetEngineSyncService {
       [limit],
     );
     return rows;
+  }
+
+  /**
+   * Google charges for each successfully completed trip, and wants each one reported. Only trips that Fleet Engine itself has as COMPLETE are reported
+   * (a ride that never reached Fleet Engine is not billable there), each once; a failure is tried again later with a growing wait.
+   */
+  private async reportCompleted(limit: number): Promise<void> {
+    const { rows } = await this.pool.query<{ ride_id: string; trip_id: string; bill_attempts: number }>(
+      `SELECT ride_id, trip_id, bill_attempts FROM fleet_engine_sync
+        WHERE synced_status = 'COMPLETE' AND billed_at IS NULL AND bill_next_at <= now() ORDER BY bill_next_at LIMIT $1`, [limit]);
+    for (const r of rows) {
+      try {
+        await this.client!.reportBillableTrip(r.trip_id);
+        await this.pool.query(`UPDATE fleet_engine_sync SET billed_at = now(), bill_error = NULL WHERE ride_id = $1`, [r.ride_id]);
+      } catch (e) {
+        const attempts = r.bill_attempts + 1;
+        this.log.warn(`reporting trip ${r.trip_id} to Google for billing will be retried: ${describe(e)}`);
+        await this.pool.query(
+          `UPDATE fleet_engine_sync SET bill_attempts = $2, bill_error = $3, bill_next_at = now() + make_interval(secs => $4) WHERE ride_id = $1`,
+          [r.ride_id, attempts, describe(e).slice(0, 300), Math.min(3600, 10 * 2 ** Math.min(attempts, 9))]).catch(() => undefined);
+      }
+    }
   }
 
   private async save(rideId: string, tripId: string, status: string, error: string | null, attempts: number) {

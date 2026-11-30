@@ -74,6 +74,7 @@ The server copies what happens to our rides into Fleet Engine, so the Consumer S
 | Setting | What it does |
 |---|---|
 | `FLEET_ENGINE_SYNC=on` | Switches the sync on. Without it nothing is sent and the apps behave exactly as before. |
+| `FLEET_ENGINE_BILLING=on` | Also reports each completed trip to Google for **Mobility Billing** (see below). Separate on purpose: it is what starts the paid meter. Needs `FLEET_ENGINE_SYNC=on`. |
 | `FLEET_ENGINE_PROJECT_ID` | The Google Cloud project (`jaride-mobility`). Optional: it is read from the driver or consumer key's account address when not set. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path of the key file of the **admin** account (`fleet-engine-admin`), on the server only. The server calls Fleet Engine as the admin through Application Default Credentials, so no key is written in the code. |
 
@@ -83,4 +84,19 @@ How it works:
 - The trip's id in Fleet Engine is the ride id. If a first driver cancels and another takes the ride, the old trip is closed and the new one is `<ride id>-2` (a cancelled trip cannot be reused). The rider's token endpoint returns the right `tripId` to follow.
 - What has been sent is kept in `fleet_engine_sync`. A failure is written there and retried with a growing wait (10 s up to 15 min); only rides touched in the last 24 hours are looked at.
 
-Not done yet: stopovers (intermediate destinations), reporting billable trips to Mobility Billing (ask the Google rep what the contract needs reported), and the Driver and Consumer SDKs in the apps.
+**Mobility Billing.** Google charges per successfully completed trip, and wants each one reported ([billing guide](https://developers.google.com/maps/architecture/mvi-mobility-billing)). With `FLEET_ENGINE_BILLING=on`, once Fleet Engine has a trip as `COMPLETE` the server calls `billableTrips/{trip id}:report` (country `NG`, platform `SERVER`) **once**; `fleet_engine_sync.billed_at` records it and a failure is retried with a growing wait (10 s up to 1 h). Cancelled trips and rides that never reached Fleet Engine are not reported. Google says not to link the mobility billing account until billing has been validated, so leave this off until the rep confirms the trip price and the account is ready. Not yet tested against Google itself.
+
+Not done yet: stopovers (intermediate destinations), and the iOS Driver and Consumer SDKs.
+
+## Opting out of a service
+
+Each Google service can be dropped without touching the others:
+
+| Service | How to turn it off |
+|---|---|
+| Server sync | Leave `FLEET_ENGINE_SYNC` unset. |
+| Billing reports | Leave `FLEET_ENGINE_BILLING` unset. |
+| Driver and Consumer SDKs in the apps | Build without `-PfleetEngine=true` (Android). The app then behaves as before. |
+| Navigation SDK (driver app) | Remove the two Google dependencies and `FleetEngineReporter` from `android/driver`; the plain Maps SDK comes back (delete the `exclude` line in `driver/build.gradle.kts`). This also removes about 25 MB or more from the app. |
+| Routes, Places and Geocoding (server) | Set `MAPS_PROVIDER` to another provider, or leave the Google key unset. |
+| Maps (apps and admin) | The map is drawn in one file per platform (`MapPanel`), so the map library can be swapped there. |

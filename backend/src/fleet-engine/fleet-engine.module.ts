@@ -2,7 +2,7 @@ import { Logger, Module } from '@nestjs/common';
 import { FleetEngineController } from './fleet-engine.controller';
 import { adminTokenProvider, FleetEngineClient } from './fleet-engine-client';
 import { serviceAccountFromEnv } from './fleet-engine-auth';
-import { FLEET_ENGINE_ADMIN, FleetEngineSyncService } from './fleet-engine-sync.service';
+import { FLEET_ENGINE_ADMIN, FLEET_ENGINE_BILLING, FleetEngineSyncService } from './fleet-engine-sync.service';
 import { FleetEngineSyncWorker } from './fleet-engine-sync.worker';
 import { FleetEngineService } from './fleet-engine.service';
 
@@ -18,6 +18,11 @@ export function fleetEngineProjectId(env: NodeJS.ProcessEnv = process.env): stri
   controllers: [FleetEngineController],
   providers: [
     FleetEngineService, FleetEngineSyncService, FleetEngineSyncWorker,
+    {
+      // reporting finished trips to Google for billing: its own switch, because it is what starts the paid meter (see docs/FLEET_ENGINE.md)
+      provide: FLEET_ENGINE_BILLING,
+      useFactory: () => process.env.FLEET_ENGINE_SYNC === 'on' && process.env.FLEET_ENGINE_BILLING === 'on',
+    },
     {
       // the server's own admin client: only when the sync is switched on, so a server without it behaves exactly as before
       provide: FLEET_ENGINE_ADMIN,
