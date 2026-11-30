@@ -26,6 +26,12 @@ android {
         // Phone on USB:  adb reverse tcp:3000 tcp:3000  then use http://localhost:3000.  Emulator: http://10.0.2.2:3000.
         val apiBase = (project.findProperty("apiBase") as String?) ?: "http://localhost:3000"
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
+
+        // Google Fleet Engine (the Consumer SDK follows the trip there). Off unless asked for: -PfleetEngine=true. The provider id is the Google Cloud project id.
+        val fleetEngine = (project.findProperty("fleetEngine") as String?) ?: "false"
+        val fleetProvider = (project.findProperty("fleetProviderId") as String?) ?: "jaride-mobility"
+        buildConfigField("boolean", "FLEET_ENGINE", fleetEngine)
+        buildConfigField("String", "FLEET_PROVIDER_ID", "\"$fleetProvider\"")
     }
 
     // A release build is signed with the company's own key when it is given (the environment, or -P properties; never a file in the repository).
@@ -65,6 +71,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // Google Fleet Engine: the Consumer SDK follows the rider's trip (the car's position and the time left)
+    implementation("com.google.android.libraries.mapsplatform.transportation:transportation-consumer:4.1.0")
 }
 
 // A release build must not point at the emulator, this computer, or a plain-HTTP address: the app could not reach the server, or would send sign-in
