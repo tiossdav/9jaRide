@@ -42,6 +42,12 @@ struct RootView: View {
     @Bindable var vm: RiderViewModel
     let locationSource: CoreLocationSource
 
+    /// The ride that has a driver on the way, if any.
+    private var followedRide: String? {
+        guard let r = vm.ride, r.driver != nil, ["DRIVER_ASSIGNED", "DRIVER_ARRIVED", "IN_TRANSIT"].contains(r.status) else { return nil }
+        return r.id
+    }
+
     private let nav = [NavBar.Item("Home", Ic.home), NavBar.Item("Trips", Ic.route2), NavBar.Item("Wallet", Ic.wallet), NavBar.Item("Account", Ic.user)]
 
     var body: some View {
@@ -64,6 +70,8 @@ struct RootView: View {
         .task(id: vm.toast) { if vm.toast != nil { try? await Task.sleep(nanoseconds: 3_000_000_000); vm.toast = nil } }
         .onChange(of: vm.dialog) { _, d in if d != nil { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
         .task(id: vm.profile?.id) { if vm.profile != nil { await Push.requestPermission() } }
+        // Google Fleet Engine: once a driver is on the way, the trip is followed there too and the car is moved by whichever answer arrives (off unless the build sets FLEET_ENGINE = YES)
+        .task(id: followedRide) { await FleetEngineTracker.shared.follow(ride: followedRide, client: vm.client) { vm.carSeen(at: $0) } }
     }
 
     @ViewBuilder private var screen: some View {

@@ -24,6 +24,13 @@ packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     from: 11.0.0
+  # Google Fleet Engine. The Driver SDK runs on the Navigation SDK, and both are built for one exact Maps SDK line (11.1), so the three are held together.
+  GoogleRidesharingDriver:
+    url: https://github.com/googlemaps/ios-driver-sdk
+    exactVersion: 11.1.1
+  GoogleRidesharingConsumer:
+    url: https://github.com/googlemaps/ios-consumer-sdk
+    exactVersion: 11.1.1
 targets:
   RiderApp:
     type: application
@@ -40,6 +47,8 @@ targets:
         product: NinejaUI
       - package: Firebase
         product: FirebaseMessaging
+      - package: GoogleRidesharingConsumer
+        product: GoogleRidesharingConsumer
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.naijaridepro.rider
@@ -63,6 +72,8 @@ targets:
         product: NinejaUI
       - package: Firebase
         product: FirebaseMessaging
+      - package: GoogleRidesharingDriver
+        product: GoogleRidesharingDriver
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.naijaridepro.driver

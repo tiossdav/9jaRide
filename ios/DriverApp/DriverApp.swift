@@ -17,6 +17,8 @@ struct DriverApp: App {
                 RootView(vm: env.vm, locationSource: env.locationSource)
             }
                 .onChange(of: phase) { _, p in env.vm.setVisible(p == .active) }
+                // Google Fleet Engine: while the driver is online, the Driver SDK reports the car there too (off unless the build sets FLEET_ENGINE = YES)
+                .task(id: env.vm.online) { await FleetEngineReporter.shared.follow(online: env.vm.online, client: env.vm.client) }
         }
     }
 
