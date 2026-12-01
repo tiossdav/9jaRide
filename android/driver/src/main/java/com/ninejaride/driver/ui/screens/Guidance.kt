@@ -46,33 +46,31 @@ private const val TAG = "Guidance"
 fun GuidanceScreen(destination: MapPoint, title: String, onClose: () -> Unit) {
     val activity = LocalContext.current as? Activity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var view by remember { mutableStateOf<NavigationView?>(null) }
+    val ctx = LocalContext.current
+    // one view for the life of this screen: created once, destroyed once when the screen goes away
+    val view = remember { NavigationView(ctx).also { it.onCreate(null) } }
     var navigator by remember { mutableStateOf<Navigator?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
 
     BackHandler { onClose() }
 
-    // the map view must be told what the screen is doing, or it draws nothing
+    // destroyed once, when the screen leaves (declared first so it runs last)
+    DisposableEffect(view) { onDispose { runCatching { view.onDestroy() } } }
+    // the map view must be told what the screen is doing, or it draws nothing. Adding the observer replays the current state (start, then resume).
     DisposableEffect(view, lifecycle) {
-        val v = view ?: return@DisposableEffect onDispose { }
-        val state = lifecycle.currentState
-        if (state.isAtLeast(Lifecycle.State.STARTED)) v.onStart()
-        if (state.isAtLeast(Lifecycle.State.RESUMED)) v.onResume()
         val watcher = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_START -> v.onStart()
-                Lifecycle.Event.ON_RESUME -> v.onResume()
-                Lifecycle.Event.ON_PAUSE -> v.onPause()
-                Lifecycle.Event.ON_STOP -> v.onStop()
+                Lifecycle.Event.ON_START -> view.onStart()
+                Lifecycle.Event.ON_RESUME -> view.onResume()
+                Lifecycle.Event.ON_PAUSE -> view.onPause()
+                Lifecycle.Event.ON_STOP -> view.onStop()
                 else -> {}
             }
         }
         lifecycle.addObserver(watcher)
         onDispose {
             lifecycle.removeObserver(watcher)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) v.onPause()
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) v.onStop()
-            v.onDestroy()
+            runCatching { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause(); if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop() }
         }
     }
 
@@ -82,12 +80,11 @@ fun GuidanceScreen(destination: MapPoint, title: String, onClose: () -> Unit) {
         if (!FleetEngineReporter.termsAccepted(activity)) { problem = "Navigation needs you to accept Google's terms."; return@LaunchedEffect }
         navigator = FleetEngineReporter.navigator(activity) ?: run { problem = "Navigation could not start on this phone."; null }
     }
-    LaunchedEffect(navigator, view, destination) {
+    LaunchedEffect(navigator, destination) {
         val n = navigator ?: return@LaunchedEffect
-        val v = view ?: return@LaunchedEffect
-        runCatching {
-            v.setNavigationUiEnabled(true)
-            v.getMapAsync { map -> map.followMyLocation(com.google.android.gms.maps.GoogleMap.CameraPerspective.TILTED) }
+                runCatching {
+            view.setNavigationUiEnabled(true)
+            view.getMapAsync { map -> map.followMyLocation(com.google.android.gms.maps.GoogleMap.CameraPerspective.TILTED) }
             n.setAudioGuidance(Navigator.AudioGuidance.VOICE_ALERTS_AND_GUIDANCE)
             val place = Waypoint.builder().setLatLng(destination.lat, destination.lng).setTitle(title).build()
             n.setDestination(place).setOnResultListener { status ->
@@ -101,7 +98,7 @@ fun GuidanceScreen(destination: MapPoint, title: String, onClose: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(C.Bg)) {
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx -> NavigationView(ctx).also { it.onCreate(null); view = it } })
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { view })
         Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
             Btn("Close", onClose, kind = BtnKind.Light, height = 40.dp)
         }
