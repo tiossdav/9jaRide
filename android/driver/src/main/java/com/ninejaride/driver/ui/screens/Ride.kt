@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -85,7 +86,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(content:
 
 /** Banner on top with the SOS button directly under it, so a long street name can never push them into each other. */
 @Composable
-private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, onBannerClick: (() -> Unit)? = null) {
+private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, onBannerClick: (() -> Unit)? = null, onNavigate: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (banner != null) Box(Modifier.let { if (onBannerClick != null) it.tap(onBannerClick, "Open navigation") else it }) { banner() }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -97,7 +98,13 @@ private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, o
                 }
             } else if (note != null) Txt(note, 12f, 500, C.Muted, modifier = Modifier.weight(1f), maxLines = 2)
             Box(Modifier.weight(1f))
-            Btn("SOS", vm::askSos, Modifier.width(64.dp), kind = BtnKind.Danger, height = 46.dp, size = 14f)
+            // two round buttons: Google's turn-by-turn navigation (when there is somewhere to go) and SOS
+            if (onNavigate != null) Box(Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(C.Green).tap(onNavigate, "Navigate"), contentAlignment = Alignment.Center) {
+                Icon24(Ic.Navigate, Color.White, 24.dp)
+            }
+            Box(Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(C.Red).tap(vm::askSos, "SOS"), contentAlignment = Alignment.Center) {
+                Txt("SOS", 13f, 800, Color.White)
+            }
         }
     }
 }
@@ -194,7 +201,7 @@ fun ToPickupScreen(vm: DriverViewModel) {
             markers = listOf(MapMarker(vm.demoPickup, MarkerKind.Pickup)) + carMarkers(vm),
             route = vm.routeToPickup, fit = true, fitBorderDp = 120, follow = if (vm.demo) null else vm.carPoint,
         )
-        TopOverlay(vm, { if (vm.demo) DirectionBanner("Head north on Moboluwaduro Street", "400 m") else NavBanner(vm, "Go to ${o.pickup.substringBefore(',')}") })
+        TopOverlay(vm, { if (vm.demo) DirectionBanner("Head north on Moboluwaduro Street", "400 m") else NavBanner(vm, "Go to ${o.pickup.substringBefore(',')}") }, onNavigate = if (vm.demo) null else ({ guiding = true }))
         BottomSheetCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -215,7 +222,6 @@ fun ToPickupScreen(vm: DriverViewModel) {
             RouteBlock(o.pickup, o.dropoff)
             // The first time, Android asks for the microphone; whatever the answer, arrival is confirmed and the trip carries on.
             val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.arrived() }
-            if (!vm.demo) Btn("Navigate to pickup", { guiding = true }, Modifier.fillMaxWidth(), kind = BtnKind.Dark)
             Btn("I've arrived", { if (vm.needsMicrophoneAtArrival()) mic.launch(android.Manifest.permission.RECORD_AUDIO) else vm.arrived() }, Modifier.fillMaxWidth())
             Btn("Cancel trip", { vm.confirm("Cancel this trip?", "Cancelling often lowers how many rides you are offered.", "Yes, cancel trip", true, vm::cancelTrip) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
         }
@@ -281,7 +287,7 @@ fun InTripScreen(vm: DriverViewModel) {
             markers = listOf(MapMarker(vm.demoDropoff, MarkerKind.Dropoff)) + carMarkers(vm),
             route = vm.routeTrip, fit = true, fitBorderDp = 120, follow = if (vm.demo) null else vm.carPoint,
         )
-        TopOverlay(vm, { if (vm.demo) DirectionBanner("Continue on Iwo Road", "1.1 km") else NavBanner(vm, "Continue to ${o.dropoff.substringBefore(',')}") })
+        TopOverlay(vm, { if (vm.demo) DirectionBanner("Continue on Iwo Road", "1.1 km") else NavBanner(vm, "Continue to ${o.dropoff.substringBefore(',')}") }, onNavigate = if (vm.demo || vm.atDestination) null else ({ guiding = true }))
         BottomSheetCard {
             if (vm.atDestination) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -325,7 +331,6 @@ fun InTripScreen(vm: DriverViewModel) {
                     Txt("There is no network right now. Your end time is kept, and the trip is saved as soon as the network is back. You do not need to do anything.", 12.5f, 500, C.Muted)
                 }
             } else {
-                if (!vm.demo && !vm.atDestination) Btn("Navigate to drop-off", { guiding = true }, Modifier.fillMaxWidth(), kind = BtnKind.Dark)
                 Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
             }
         }
