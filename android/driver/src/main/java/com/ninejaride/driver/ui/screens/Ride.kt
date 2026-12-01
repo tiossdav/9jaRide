@@ -187,6 +187,7 @@ fun OfferScreen(vm: DriverViewModel) {
 fun ToPickupScreen(vm: DriverViewModel) {
     val o = vm.offer
     val ctx = LocalContext.current
+    var guiding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
             Modifier.fillMaxWidth().fillMaxHeight(0.52f),
@@ -214,9 +215,11 @@ fun ToPickupScreen(vm: DriverViewModel) {
             RouteBlock(o.pickup, o.dropoff)
             // The first time, Android asks for the microphone; whatever the answer, arrival is confirmed and the trip carries on.
             val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.arrived() }
+            if (!vm.demo) Btn("Navigate to pickup", { guiding = true }, Modifier.fillMaxWidth(), kind = BtnKind.Dark)
             Btn("I've arrived", { if (vm.needsMicrophoneAtArrival()) mic.launch(android.Manifest.permission.RECORD_AUDIO) else vm.arrived() }, Modifier.fillMaxWidth())
             Btn("Cancel trip", { vm.confirm("Cancel this trip?", "Cancelling often lowers how many rides you are offered.", "Yes, cancel trip", true, vm::cancelTrip) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
         }
+        if (guiding) GuidanceScreen(vm.demoPickup, o.pickup.substringBefore(',')) { guiding = false }
     }
 }
 
@@ -271,6 +274,7 @@ fun InTripScreen(vm: DriverViewModel) {
     val o = vm.offer
     val ctx = LocalContext.current
     var stopSheet by remember { mutableStateOf(false) }
+    var guiding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
             Modifier.fillMaxWidth().fillMaxHeight(0.56f),
@@ -320,8 +324,12 @@ fun InTripScreen(vm: DriverViewModel) {
                     Txt("Trip ended. Saving it...", 14f, 800)
                     Txt("There is no network right now. Your end time is kept, and the trip is saved as soon as the network is back. You do not need to do anything.", 12.5f, 500, C.Muted)
                 }
-            } else Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
+            } else {
+                if (!vm.demo && !vm.atDestination) Btn("Navigate to drop-off", { guiding = true }, Modifier.fillMaxWidth(), kind = BtnKind.Dark)
+                Btn("End trip", { vm.confirm("End the trip?", "Do this at your destination. The fare is worked out when you end the trip.", "Yes, end trip", false, vm::endTrip) }, Modifier.fillMaxWidth())
+            }
         }
+        if (guiding) GuidanceScreen(vm.demoDropoff, o.dropoff.substringBefore(',')) { guiding = false }
         if (!vm.demo) com.ninejaride.core.ui.components.DestinationNotice(vm.destination, "driver")
         if (stopSheet) StopReasonSheet(vm) { stopSheet = false }
         if (vm.safetyCheckOpen) com.ninejaride.core.ui.components.SafetyCheckSheet(onFine = { vm.answerSafety(true) }, onNeedHelp = { vm.answerSafety(false) })
