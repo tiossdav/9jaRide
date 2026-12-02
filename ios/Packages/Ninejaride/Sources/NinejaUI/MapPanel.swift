@@ -33,25 +33,6 @@ public enum GoogleMapsSetup {
         let k = key
         if !k.isEmpty, !k.hasPrefix("$(") { GMSServices.provideAPIKey(k) }
     }
-
-    /// Google's night look, so a dark screen never holds a bright map (the same one the Android app uses).
-    static let darkStyle = """
-    [{"elementType":"geometry","stylers":[{"color":"#1d2c24"}]},
-     {"elementType":"labels.text.fill","stylers":[{"color":"#9fb3a6"}]},
-     {"elementType":"labels.text.stroke","stylers":[{"color":"#0d1f12"}]},
-     {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#3a4d42"}]},
-     {"featureType":"poi","stylers":[{"visibility":"off"}]},
-     {"featureType":"transit","stylers":[{"visibility":"off"}]},
-     {"featureType":"road","elementType":"geometry","stylers":[{"color":"#2c3f35"}]},
-     {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1d2c24"}]},
-     {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3e5a4a"}]},
-     {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0b1712"}]}]
-    """
-    /// The light look keeps Google's streets but drops the shops and bus stops, so the pickup and destination pins stand out.
-    static let lightStyle = """
-    [{"featureType":"poi.business","stylers":[{"visibility":"off"}]},
-     {"featureType":"transit","stylers":[{"visibility":"off"}]}]
-    """
 }
 
 /// The map used on every screen that shows one, drawn by Google Maps.
@@ -98,12 +79,7 @@ public struct MapPanel: UIViewRepresentable {
     public func updateUIView(_ v: GMSMapView, context: Context) {
         let c = context.coordinator
         c.onCenterChange = onCenterChange
-        let dark = context.environment.colorScheme == .dark
-        if c.styleDark != dark {
-            c.styleDark = dark
-            v.overrideUserInterfaceStyle = dark ? .dark : .light
-            v.mapStyle = try? GMSMapStyle(jsonString: dark ? GoogleMapsSetup.darkStyle : GoogleMapsSetup.lightStyle)
-        }
+        // Google's own map, as it ships: no custom colours or hidden places
         v.padding = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
 
         // markers
@@ -174,7 +150,6 @@ public struct MapPanel: UIViewRepresentable {
         var lines: [MapLine] = []
         var fit: [MapPoint] = []
         var focusTick = 0
-        var styleDark: Bool?
         var placed = false
         var programmatic = false
         var userMoved = false
