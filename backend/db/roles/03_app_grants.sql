@@ -27,7 +27,7 @@ DECLARE
     ['ride_fare_lines','SI'], ['ride_fares','SI'], ['ride_messages','SI'], ['ride_offers','SIU'], ['ride_ratings','SI'],
     ['ride_schedules','SIU'], ['ride_status_history','SI'], ['rider_flags','SI'], ['rider_kyc','SIUD'], ['ride_stopovers','SIU'], ['ride_tracking','SIU'], ['rides','SIU'], ['setting_versions','SIUD'],
     ['security_events','SIUD'], ['sos_events','SIU'], ['sos_timeline','SI'], ['staff_audit_log','SI'], ['staff_users','SIU'], ['stakeholder_payouts','SIU'],
-    ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_reviews','SIU'], ['trip_safety_checks','SIU'], ['rider_location_points','SID'], ['trip_trail_holds','SI'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
+    ['support_chat_messages','SIUD'], ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_reviews','SIU'], ['trip_safety_checks','SIU'], ['rider_location_points','SID'], ['trip_trail_holds','SI'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
     ['user_messages','SIU'], ['user_status_events','SI'], ['users','SIU'], ['vehicle_arrangements','S'], ['vehicle_assignments','SIU'],
     ['vehicle_deductions','SI'], ['vehicle_owners','SI'], ['vehicle_plan_payments','SI'], ['vehicle_plans','SIU'],
     ['vehicle_payment_contributions','SI'], ['vehicle_payment_events','SI'], ['vehicle_payment_plans','SIU'],
