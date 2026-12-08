@@ -21,8 +21,8 @@ Migrations 061 to 065 only add columns and tables. New tables are listed in `db/
 - `TRUST_PROXY` must equal the number of proxies in front of the API, or the audit trail and limits record the proxy's address.
 - Optional: `RIDER_KYC`, `SUPPORT_BOT`, `SECURITY_ALERT_WEBHOOK_URL`.
 
-## One behaviour change for existing apps
-`/maps/route` now answers `422 no_route` where it used to return a straight-line estimate when the map service found no road. Test pickup and destination selection in the rider app before releasing to production.
+## The apps do not show the new route errors yet
+`/maps/route` now answers `422 no_route` instead of a straight-line estimate when the map service finds no road. The Android app (`core/data/Routing.kt`) replaces **any** server error with its own straight line, so nothing breaks, but the rider still sees a straight line. The apps must handle `no_route` (show the message, do not quote) before this requirement is met. The iOS app has not been checked.
 
 ## Order of rollout
 1. Staging backend (migrations, grants), then check sign-in, booking, payouts and the admin screens.
