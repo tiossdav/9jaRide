@@ -185,3 +185,53 @@ describe('helpers', () => {
     expect(estimateRoute(LAGOS, ABUJA).distanceM).toBeGreaterThan(distanceM(LAGOS, ABUJA));
   });
 });
+
+describe('the route an app asks for: what went wrong is told apart', () => {
+  beforeEach(() => { process.env.MAPBOX_ACCESS_TOKEN = 'TOKEN'; });
+
+  it('returns the road route when there is one', async () => {
+    const r = await new MapsService(answer({ routes: [{ distance: 5230, duration: 812, geometry: 'abc' }] }) as never).routeChecked(LAGOS, IBADAN);
+    expect(r).toMatchObject({ source: 'road', distanceM: 5230 });
+    expect(r.notice).toBeUndefined();
+  });
+
+  it('says "no_route" when the map service answers and there is none, and never draws a straight line', async () => {
+    const err = await new MapsService(answer({ routes: [] }) as never).routeChecked(LAGOS, IBADAN).catch((e) => e);
+    expect(err.getStatus()).toBe(422);
+    expect(err.getResponse()).toMatchObject({ code: 'no_route' });
+  });
+
+  it('gives a marked estimate (and says why) only when the map service cannot be reached, after trying twice', async () => {
+    const down = answer({}, false, 503);
+    const r = await new MapsService(down as never).routeChecked(LAGOS, IBADAN);
+    expect(r).toMatchObject({ source: 'estimate', notice: 'map_unavailable' });
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats an unusable answer as an outage, not as "no route"', async () => {
+    const r = await new MapsService(answer({ routes: [{ distance: 'x', duration: 'y' }] }) as never).routeChecked(LAGOS, IBADAN);
+    expect(r).toMatchObject({ source: 'estimate', notice: 'map_unavailable' });
+  });
+
+  it('succeeds on the second try when the first connection drops', async () => {
+    const http = jest.fn()
+      .mockRejectedValueOnce(new Error('socket hang up'))
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ routes: [{ distance: 1000, duration: 100, geometry: 'abc' }] }), text: async () => '' });
+    expect((await new MapsService(http as never).routeChecked(LAGOS, IBADAN)).source).toBe('road');
+  });
+
+  it('refuses a place that is not a real location, with a stable code', async () => {
+    const err = await new MapsService(answer({}) as never).routeChecked({ lat: 999, lng: 0 }, IBADAN).catch((e) => e);
+    expect(err.getStatus()).toBe(400);
+    expect(err.getResponse()).toMatchObject({ code: 'invalid_location' });
+  });
+
+  it('tells a search outage from "not set up" by code, and keeps the old message', async () => {
+    process.env.MAPBOX_ACCESS_TOKEN = 'TOKEN';
+    const down = await new MapsService(answer({}, false, 500) as never).searchPlaces('u9', 'kfc', null).catch((e) => e);
+    expect(down.getResponse()).toMatchObject({ code: 'map_unavailable' });
+    delete process.env.MAPBOX_ACCESS_TOKEN;
+    const off = await new MapsService(answer({}) as never).searchPlaces('u9', 'kfc', null).catch((e) => e);
+    expect(off.getResponse()).toMatchObject({ code: 'map_not_configured' });
+  });
+});

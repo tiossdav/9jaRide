@@ -12,14 +12,15 @@ export class DomainExceptionFilter implements ExceptionFilter {
 
   catch(e: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse();
-    const send = (status: number, code: string, message: string) => res.status(status).json({ statusCode: status, code, message });
+    const requestId = host.switchToHttp().getRequest()?.id; // the same id is in the X-Request-Id header and the audit trail, so a report of an error can be found
+    const send = (status: number, code: string, message: string) => res.status(status).json({ statusCode: status, code, message, ...(requestId ? { requestId } : {}) });
 
     if (e instanceof HttpException) {
       const body = e.getResponse();
       const status = e.getStatus();
       // the upload library's own "File too large" is a bare phrase the apps would show as it is
       if (e instanceof PayloadTooLargeException && /^file too large$/i.test(e.message)) return send(413, 'file_too_large', 'that file is too big (8 MB at most)');
-      if (typeof body === 'object' && body !== null) return res.status(status).json({ statusCode: status, ...(body as object) });
+      if (typeof body === 'object' && body !== null) return res.status(status).json({ statusCode: status, ...(body as object), ...(requestId ? { requestId } : {}) });
       return send(status, 'error', String(body));
     }
     if (e instanceof InsufficientFundsError) return send(402, 'insufficient_funds', 'not enough money in the wallet');

@@ -38,7 +38,8 @@ export class GoogleMapProvider implements MapProvider {
     });
     const r = data.routes?.[0];
     const seconds = Number(String(r?.duration ?? '').replace('s', ''));
-    if (!r || !Number.isFinite(Number(r.distanceMeters)) || !Number.isFinite(seconds)) return null;
+    if (!r) return null; // Google answered and found no road route between the two places
+    if (!Number.isFinite(Number(r.distanceMeters)) || !Number.isFinite(seconds)) throw new Error('Google answered with a route that has no distance or time'); // not a "no route": the answer is unusable
     return { distanceM: Math.round(Number(r.distanceMeters)), durationS: Math.round(seconds), polyline: r.polyline?.encodedPolyline ?? null };
   }
 }

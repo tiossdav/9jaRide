@@ -25,6 +25,8 @@ export interface RouteStep {
 export type RouteProvider = 'mapbox' | 'google' | 'estimate';
 
 export interface RouteResult {
+  /** Set when this is an estimate because the map service could not be reached: "map_unavailable". Never set on a road route. */
+  notice?: 'map_unavailable';
   distanceM: number;
   durationS: number;
   /** An encoded polyline (precision 5, the same format from Mapbox and Google), or null when the road route is not available. */
