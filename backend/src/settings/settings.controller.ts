@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseEnumPipe, ParseUUI
 import { Type } from 'class-transformer';
 import { IsDate, IsObject } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
-import { StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditCritical, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { SettingsService } from './settings.service';
 import { SettingKey } from './settings.types';
 
@@ -29,7 +29,7 @@ export class SettingsController {
     return this.settings.propose(me.id, key, dto.value, dto.effectiveFrom);
   }
 
-  @Roles('admin') @Post('versions/:id/approve') @HttpCode(204)
+  @AuditCritical() @Roles('admin') @Post('versions/:id/approve') @HttpCode(204)
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { await this.settings.approve(me.id, id); }
 
   @Roles('admin') @Delete('versions/:id') @HttpCode(204)

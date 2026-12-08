@@ -1,7 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import Redis from 'ioredis';
-import { REDIS } from '../common/infra.module';
+import { Pool } from 'pg';
+import { writeAudit } from '../common/audit';
+import { PG_POOL, REDIS } from '../common/infra.module';
 import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, ROLES, Role } from './auth.types';
 import { TokensService, revokedKey } from './tokens.service';
 
@@ -13,10 +15,13 @@ export const suspendedKey = (userId: string) => `suspended:${userId}`;
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly log = new Logger(AuthGuard.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly tokens: TokensService,
     @Inject(REDIS) private readonly redis: Redis,
+    @Inject(PG_POOL) private readonly pool: Pool,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -43,7 +48,28 @@ export class AuthGuard implements CanActivate {
     }
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
-    if (roles && !roles.includes(principal.role)) throw new ForbiddenException('you do not have access to this');
+    if (roles && !roles.includes(principal.role)) {
+      await this.recordDenial(req, principal);
+      throw new ForbiddenException('you do not have access to this');
+    }
     return true;
+  }
+
+  /** A team member turned away from a route their role does not allow is written to the audit trail. The refusal stands even if the note cannot be written. */
+  private async recordDenial(req: any, principal: { id: string; kind: string; role: string }): Promise<void> {
+    if (principal.kind !== 'staff') return;
+    await writeAudit(this.pool, {
+      staffId: principal.id,
+      method: req.method,
+      path: req.route?.path ?? req.path,
+      params: { params: req.params },
+      statusCode: 403,
+      ip: req.ip ?? null,
+      role: principal.role,
+      userAgent: req.headers?.['user-agent'] ?? null,
+      requestId: req.id ?? null,
+      target: typeof req.params?.id === 'string' ? req.params.id : null,
+      outcome: 'denied',
+    }).catch((e) => this.log.error(`audit write failed for a refused request: ${e}`));
   }
 }

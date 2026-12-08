@@ -3,7 +3,7 @@ import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min
 import { Request } from 'express';
 import { Pool } from 'pg';
 import { CurrentUser, Principal, Public, Roles } from '../auth/auth.types';
-import { StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditCritical, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { IdempotencyKey } from '../common/idempotency-key';
 import { PG_POOL } from '../common/infra.module';
 import { NoRateLimit } from '../common/rate-limit';
@@ -171,12 +171,12 @@ export class AdminPaymentsController {
     return this.payouts.listByStatus(q.status);
   }
 
-  @Post('payouts/:id/approve') @HttpCode(200)
+  @AuditCritical() @Post('payouts/:id/approve') @HttpCode(200)
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return { approved: await this.payouts.approve(id, me.id) };
   }
 
-  @Post('payouts/:id/reject') @HttpCode(200)
+  @AuditCritical() @Post('payouts/:id/reject') @HttpCode(200)
   async reject(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectDto) {
     return { rejected: await this.payouts.reject(id, me.id, dto.reason) };
   }

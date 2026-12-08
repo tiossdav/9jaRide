@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { Pool } from 'pg';
+import { outcomeOf, writeAudit } from '../common/audit';
 import { PG_POOL } from '../common/infra.module';
 import { MessagesService } from '../messages/messages.service';
 import { OtpService } from './otp.service';
@@ -27,6 +28,9 @@ async function checkPassword(password: string, stored: string): Promise<boolean>
 }
 // A real-looking hash to compare against when the email is unknown, so timing does not reveal which emails exist.
 const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
+
+/** What the sign-in routes pass along about the request, for the audit trail only. */
+export interface RequestMeta { userAgent?: string | null; requestId?: string | null }
 
 export interface Registration {
   role: 'rider' | 'driver';
@@ -141,9 +145,8 @@ export class AuthService {
   }
 
   /** One line in the audit trail for a team member's own sign-in events. Never holds up or fails the sign-in; never records a password. */
-  private audit(staffId: string, path: string, status: number, ip: string | null): void {
-    void this.pool
-      .query(`INSERT INTO staff_audit_log (staff_id, method, path, params, status_code, ip) VALUES ($1, 'POST', $2, '{}', $3, $4)`, [staffId, path, status, ip])
+  private audit(staffId: string, path: string, status: number, ip: string | null, meta: RequestMeta = {}, role: string | null = null): void {
+    void writeAudit(this.pool, { staffId, method: 'POST', path, statusCode: status, ip, role, userAgent: meta.userAgent, requestId: meta.requestId, outcome: outcomeOf(status) })
       .catch((e) => this.log.error(`audit write failed: ${e}`));
   }
 
@@ -177,7 +180,7 @@ export class AuthService {
 
   // ------------------------------------------------------------------ staff
 
-  async staffLogin(rawEmail: string, password: string, ip: string | null = null): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
+  async staffLogin(rawEmail: string, password: string, ip: string | null = null, meta: RequestMeta = {}): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
     const email = rawEmail.trim().toLowerCase();
     const { rows } = await this.pool.query(
       `SELECT id, role, password_hash, active, must_change_password, locked_until > now() AS locked FROM staff_users WHERE email = $1`,
@@ -188,7 +191,7 @@ export class AuthService {
     const bad = () => new UnauthorizedException('wrong email or password');
 
     if (!staff) throw bad();
-    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
+    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip, meta, staff.role); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
     if (!ok || !staff.active) {
       await this.pool.query(
         `UPDATE staff_users
@@ -198,26 +201,26 @@ export class AuthService {
           WHERE id = $1`,
         [staff.id, LOGIN_LOCK.failures, LOGIN_LOCK.minutes],
       );
-      this.audit(staff.id, '/auth/staff/login', 401, ip);
+      this.audit(staff.id, '/auth/staff/login', 401, ip, meta, staff.role);
       throw bad();
     }
     await this.pool.query(`UPDATE staff_users SET failed_logins = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, [staff.id]);
     // a new team member's token says so, and the API then lets them do nothing but choose their own password (AuthGuard)
     const tokens = await this.tokens.startSession({ id: staff.id, kind: 'staff', role: staff.role, mustChangePassword: staff.must_change_password === true });
-    this.audit(staff.id, '/auth/staff/login', 200, ip);
+    this.audit(staff.id, '/auth/staff/login', 200, ip, meta, staff.role);
     return { tokens, role: staff.role, mustChangePassword: staff.must_change_password };
   }
 
   /** Staff change their own password. Every session is ended, so the caller signs in again with the new one. */
-  async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null): Promise<void> {
+  async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
     if (next.length < 12) throw new BadRequestException('the new password must be at least 12 characters');
     if (next === current) throw new BadRequestException('the new password must be different from the current one');
     if (!/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) throw new BadRequestException('use letters and numbers in the new password');
     const { rows } = await this.pool.query(`SELECT password_hash FROM staff_users WHERE id = $1 AND active`, [staffId]);
-    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip); throw new UnauthorizedException('the current password is wrong'); }
+    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip, meta); throw new UnauthorizedException('the current password is wrong'); }
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
     await this.tokens.revokeAll('staff', staffId);
-    this.audit(staffId, '/auth/staff/change-password', 204, ip);
+    this.audit(staffId, '/auth/staff/change-password', 204, ip, meta);
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {
