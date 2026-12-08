@@ -11,6 +11,8 @@ import { OTP_SENDER, OtpSender, otpTestMode } from './auth.types';
 import { OtpService } from './otp.service';
 import { TermiiOtpSender, termiiConfigFromEnv } from './termii.sender';
 import { TokensService } from './tokens.service';
+import { UserPasswordController } from './user-password.controller';
+import { UserPasswordService } from './user-password.service';
 
 // Live codes go out through Termii when TERMII_API_KEY is set. In test mode (the default) the code is always 0000 and
 // nothing is sent. Live mode without a Termii key refuses to "send" in production, so a missing provider fails loudly
@@ -30,10 +32,11 @@ const otpSender: OtpSender = termii
 
 @Module({
   imports: [MessagesModule],
-  controllers: [AuthController, EmailVerificationController],
+  controllers: [AuthController, EmailVerificationController, UserPasswordController],
   providers: [
     AuthService,
     OtpService,
+    UserPasswordService,
     EmailVerificationService,
     TokensService,
     { provide: OTP_SENDER, useValue: otpSender },

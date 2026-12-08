@@ -8,6 +8,7 @@ import {
   ACCESS_TOKEN_SECONDS,
   Principal,
   Role,
+  SessionDevice,
   STAFF_REFRESH_SECONDS,
   TokenPair,
   USER_REFRESH_SECONDS,
@@ -42,7 +43,7 @@ export class TokensService {
   signAccess(p: Principal): string {
     // im: the moment of issue in milliseconds (the standard "iat" is whole seconds, too coarse to tell "before the sign-out" from "just after it").
     // mcp: a new team member on a one-time password, who may do nothing but choose their own (see AuthGuard).
-    return jwt.sign({ kind: p.kind, role: p.role, im: Date.now(), ...(p.mustChangePassword ? { mcp: true } : {}) }, this.secret, {
+    return jwt.sign({ kind: p.kind, role: p.role, im: Date.now(), ...(p.familyId ? { fid: p.familyId } : {}), ...(p.mustChangePassword ? { mcp: true } : {}) }, this.secret, {
       algorithm: 'HS256',
       subject: p.id,
       issuer: ISSUER,
@@ -56,7 +57,7 @@ export class TokensService {
       // The algorithm is pinned: a token claiming "none" or another algorithm is rejected.
       const c = jwt.verify(token, this.secret, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE }) as jwt.JwtPayload;
       if (c.purpose || !c.sub || (c.kind !== 'user' && c.kind !== 'staff') || typeof c.role !== 'string') throw new Error('bad claims');
-      return { id: c.sub, kind: c.kind, role: c.role as Role, mustChangePassword: c.mcp === true, issuedMs: typeof c.im === 'number' ? c.im : undefined };
+      return { id: c.sub, kind: c.kind, role: c.role as Role, mustChangePassword: c.mcp === true, issuedMs: typeof c.im === 'number' ? c.im : undefined, familyId: typeof c.fid === 'string' ? c.fid : undefined };
     } catch {
       throw new UnauthorizedException('invalid or expired token');
     }
@@ -77,16 +78,16 @@ export class TokensService {
     }
   }
 
-  /** Start a new login: returns a fresh access + refresh pair. */
-  async startSession(p: Principal, familyId = randomUUID()): Promise<TokenPair> {
+  /** Start a new login: returns a fresh access + refresh pair. `device` says which phone this is, for the owner's device list. */
+  async startSession(p: Principal, familyId = randomUUID(), device: SessionDevice = {}): Promise<TokenPair> {
     const refreshToken = randomBytes(32).toString('base64url');
     const ttl = p.kind === 'staff' ? STAFF_REFRESH_SECONDS : USER_REFRESH_SECONDS;
     await this.pool.query(
-      `INSERT INTO auth_sessions (family_id, subject_kind, subject_id, token_hash, expires_at)
-       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`,
-      [familyId, p.kind, p.id, sha256(refreshToken), ttl],
+      `INSERT INTO auth_sessions (family_id, subject_kind, subject_id, token_hash, expires_at, device_id, device_name, user_agent, ip, trusted, last_used_at)
+       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6, $7, $8, $9, $10, now())`,
+      [familyId, p.kind, p.id, sha256(refreshToken), ttl, clip(device.deviceId, 100), clip(device.deviceName, 80), clip(device.userAgent, 200), device.ip ?? null, device.trusted === true],
     );
-    return { accessToken: this.signAccess(p), refreshToken, expiresInSeconds: ACCESS_TOKEN_SECONDS };
+    return { accessToken: this.signAccess({ ...p, familyId }), refreshToken, expiresInSeconds: ACCESS_TOKEN_SECONDS };
   }
 
   /**
@@ -105,7 +106,7 @@ export class TokensService {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `SELECT id, family_id, subject_kind, subject_id, used_at, revoked_at, expires_at < now() AS expired,
+        `SELECT id, family_id, subject_kind, subject_id, used_at, revoked_at, expires_at < now() AS expired, device_id, device_name, user_agent, ip, trusted,
                 used_at > now() - make_interval(secs => $2) AS just_used
            FROM auth_sessions WHERE token_hash = $1 FOR UPDATE`,
         [sha256(refreshToken), REFRESH_REUSE_GRACE_SECONDS],
@@ -132,12 +133,12 @@ export class TokensService {
       const next = randomBytes(32).toString('base64url');
       const ttl = principal.kind === 'staff' ? STAFF_REFRESH_SECONDS : USER_REFRESH_SECONDS;
       await client.query(
-        `INSERT INTO auth_sessions (family_id, subject_kind, subject_id, token_hash, expires_at)
-         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`,
-        [s.family_id, principal.kind, principal.id, sha256(next), ttl],
+        `INSERT INTO auth_sessions (family_id, subject_kind, subject_id, token_hash, expires_at, device_id, device_name, user_agent, ip, trusted, last_used_at)
+         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6, $7, $8, $9, $10, now())`,
+        [s.family_id, principal.kind, principal.id, sha256(next), ttl, s.device_id, s.device_name, s.user_agent, s.ip, s.trusted],
       );
       await client.query('COMMIT');
-      return { accessToken: this.signAccess(principal), refreshToken: next, expiresInSeconds: ACCESS_TOKEN_SECONDS };
+      return { accessToken: this.signAccess({ ...principal, familyId: s.family_id }), refreshToken: next, expiresInSeconds: ACCESS_TOKEN_SECONDS };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw e;
@@ -149,7 +150,7 @@ export class TokensService {
   /** Sign out this device: revoke the family the token belongs to. Unknown tokens are ignored. */
   async revokeFamilyOf(refreshToken: string): Promise<void> {
     await this.pool.query(
-      `UPDATE auth_sessions SET revoked_at = now()
+      `UPDATE auth_sessions SET revoked_at = now(), trusted = false
         WHERE revoked_at IS NULL AND family_id = (SELECT family_id FROM auth_sessions WHERE token_hash = $1)`,
       [sha256(refreshToken)],
     );
@@ -158,10 +159,53 @@ export class TokensService {
   /** Sign out everywhere: the refresh tokens end now, and so does every access token already issued (see revokedKey). */
   async revokeAll(kind: 'user' | 'staff', id: string): Promise<void> {
     await this.pool.query(
-      `UPDATE auth_sessions SET revoked_at = now() WHERE subject_kind = $1 AND subject_id = $2 AND revoked_at IS NULL`,
+      `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, now()), trusted = false WHERE subject_kind = $1 AND subject_id = $2 AND (revoked_at IS NULL OR trusted)`,
       [kind, id],
     );
     // if the cache is down the access tokens simply run out on their own, as before
     await this.redis?.set(revokedKey(kind, id), String(Date.now()), 'EX', ACCESS_TOKEN_SECONDS + 60).catch(() => undefined);
   }
+
+  /** Sign out every phone of this person's except the one calling (used when the password changes), and stop trusting those phones. */
+  async revokeOthers(kind: 'user' | 'staff', id: string, keepFamilyId: string | undefined): Promise<void> {
+    await this.pool.query(
+      `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, now()), trusted = false
+        WHERE subject_kind = $1 AND subject_id = $2 AND ($3::uuid IS NULL OR family_id <> $3) AND (revoked_at IS NULL OR trusted)`,
+      [kind, id, keepFamilyId ?? null],
+    );
+  }
+
+  /** The phones this person is signed in on now: one row per login, newest use first. */
+  async activeSessions(kind: 'user' | 'staff', id: string) {
+    const { rows } = await this.pool.query(
+      `SELECT DISTINCT ON (family_id) family_id, device_name, user_agent, ip, trusted, created_at, last_used_at
+         FROM auth_sessions WHERE subject_kind = $1 AND subject_id = $2 AND revoked_at IS NULL AND expires_at > now()
+        ORDER BY family_id, id DESC`,
+      [kind, id],
+    );
+    return rows
+      .map((r) => ({ id: r.family_id as string, deviceName: r.device_name as string | null, userAgent: r.user_agent as string | null, ip: r.ip as string | null, trusted: r.trusted as boolean, signedInAt: r.created_at as Date, lastUsedAt: (r.last_used_at ?? r.created_at) as Date }))
+      .sort((a, b) => b.lastUsedAt.getTime() - a.lastUsedAt.getTime());
+  }
+
+  /** Sign out one phone of this person's (never anybody else's), and stop trusting it. Returns false when there is no such login. */
+  async revokeFamily(kind: 'user' | 'staff', id: string, familyId: string): Promise<boolean> {
+    const r = await this.pool.query(
+      `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, now()), trusted = false WHERE family_id = $1 AND subject_kind = $2 AND subject_id = $3 AND (revoked_at IS NULL OR trusted)`,
+      [familyId, kind, id],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /** True when this phone has already passed a code check for this account and has not been signed out since. A password alone is then enough there. */
+  async isTrustedDevice(userId: string, deviceId: string | null | undefined): Promise<boolean> {
+    if (!deviceId) return false;
+    const { rowCount } = await this.pool.query(`SELECT 1 FROM auth_sessions WHERE subject_kind = 'user' AND subject_id = $1 AND device_id = $2 AND trusted LIMIT 1`, [userId, deviceId]);
+    return !!rowCount;
+  }
+}
+
+function clip(v: string | null | undefined, max: number): string | null {
+  if (v == null || v === '') return null;
+  return v.length > max ? v.slice(0, max) : v;
 }

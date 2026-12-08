@@ -7,7 +7,7 @@ import { PG_POOL } from '../common/infra.module';
 import { MessagesService } from '../messages/messages.service';
 import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
-import { OtpChannel, Principal, Role, TokenPair } from './auth.types';
+import { OtpChannel, Principal, Role, SessionDevice, TokenPair } from './auth.types';
 import { TokensService } from './tokens.service';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -19,7 +19,7 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
-async function checkPassword(password: string, stored: string): Promise<boolean> {
+export async function checkPassword(password: string, stored: string): Promise<boolean> {
   const [alg, saltHex, hashHex] = stored.split('$');
   if (alg !== 'scrypt' || !saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, 'hex');
@@ -27,7 +27,7 @@ async function checkPassword(password: string, stored: string): Promise<boolean>
   return timingSafeEqual(expected, actual);
 }
 // A real-looking hash to compare against when the email is unknown, so timing does not reveal which emails exist.
-const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
+export const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
 
 /** What the sign-in routes pass along about the request, for the audit trail only. */
 export interface RequestMeta { userAgent?: string | null; requestId?: string | null }
@@ -94,7 +94,7 @@ export class AuthService {
    * Sign in with a code. A number with no account gets a 422 carrying a short-lived registration ticket: the code is
    * already spent, so the app finishes sign-up with POST /auth/register instead of asking for a second SMS.
    */
-  async verifyOtp(rawPhone: string, code: string): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
+  async verifyOtp(rawPhone: string, code: string, device: SessionDevice = {}): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
     const phone = await this.otp.verify(rawPhone, code);
     const found = await this.pool.query(`SELECT id, role, status FROM users WHERE phone = $1`, [phone]);
     if (!found.rows[0]) {
@@ -103,11 +103,11 @@ export class AuthService {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
-    return this.signIn(found.rows[0], false);
+    return this.signIn(found.rows[0], false, device);
   }
 
   /** Finish sign-up for a number that passed the code check. The role is fixed from then on. */
-  async register(ticket: string, registration: Registration): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
+  async register(ticket: string, registration: Registration, device: SessionDevice = {}): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
     const phone = this.tokens.verifyRegistrationTicket(ticket);
     let isNewUser = true;
     let user: any;
@@ -125,12 +125,13 @@ export class AuthService {
       user = (await this.pool.query(`SELECT id, role, status FROM users WHERE phone = $1`, [phone])).rows[0];
       isNewUser = false;
     }
-    return this.signIn(user, isNewUser);
+    return this.signIn(user, isNewUser, device);
   }
 
-  private async signIn(user: { id: string; role: Role; status: string }, isNewUser: boolean) {
+  /** A sign-in that started with a code: the phone it came from is remembered, so a password alone is enough there from now on. */
+  private async signIn(user: { id: string; role: Role; status: string }, isNewUser: boolean, device: SessionDevice = {}) {
     if (user.status !== 'active') throw new ForbiddenException('this account is suspended');
-    const tokens = await this.tokens.startSession({ id: user.id, kind: 'user', role: user.role });
+    const tokens = await this.tokens.startSession({ id: user.id, kind: 'user', role: user.role }, undefined, { ...device, trusted: true });
     return { tokens, isNewUser, role: user.role };
   }
 
@@ -154,9 +155,9 @@ export class AuthService {
   async profile(p: Principal) {
     const { rows } =
       p.kind === 'user'
-        ? await this.pool.query(`SELECT full_name AS name, phone, avatar_file_id FROM users WHERE id = $1`, [p.id])
+        ? await this.pool.query(`SELECT full_name AS name, phone, avatar_file_id, password_hash IS NOT NULL AS has_password FROM users WHERE id = $1`, [p.id])
         : await this.pool.query(`SELECT full_name AS name, email, must_change_password FROM staff_users WHERE id = $1`, [p.id]);
-    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, photoFileId: rows[0]?.avatar_file_id ?? null, mustChangePassword: rows[0]?.must_change_password ?? false };
+    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, photoFileId: rows[0]?.avatar_file_id ?? null, mustChangePassword: rows[0]?.must_change_password ?? false, hasPassword: rows[0]?.has_password ?? null };
   }
 
   /** The rider's profile photo: a picture they already sent to POST /files. */

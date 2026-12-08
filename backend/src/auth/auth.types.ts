@@ -11,6 +11,8 @@ export interface Principal {
   mustChangePassword?: boolean;
   /** When the access token was issued (ms). Tokens from before a "sign out everywhere" are refused. */
   issuedMs?: number;
+  /** The login (one phone's sign-in) this token belongs to, so "this phone" can be told from the others. */
+  familyId?: string;
 }
 
 export const IS_PUBLIC = 'isPublic';
@@ -52,6 +54,16 @@ export const STAFF_REFRESH_SECONDS = Number(process.env.STAFF_REFRESH_SECONDS ??
 export const otpTestMode = () => (process.env.OTP_MODE ?? (process.env.NODE_ENV === 'production' ? 'live' : 'test')) !== 'live';
 export const TEST_OTP_CODE = '0000';
 export const otpCodeLength = () => (otpTestMode() ? TEST_OTP_CODE.length : 6);
+
+/** What is known about the phone or browser a login starts on. For the account owner's device list and for recognising a phone that has passed a code check; never proof of identity. */
+export interface SessionDevice {
+  deviceId?: string | null;
+  deviceName?: string | null;
+  userAgent?: string | null;
+  ip?: string | null;
+  /** The login was started with a code, so a password alone is enough on this phone next time. */
+  trusted?: boolean;
+}
 
 export interface TokenPair {
   accessToken: string;
