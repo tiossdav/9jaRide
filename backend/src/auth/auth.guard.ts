@@ -1,8 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { writeAudit } from '../common/audit';
+import { SecurityEventsService, RULES } from '../security/security-events.service';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, ROLES, Role } from './auth.types';
 import { TokensService, revokedKey } from './tokens.service';
@@ -22,6 +23,7 @@ export class AuthGuard implements CanActivate {
     private readonly tokens: TokensService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(PG_POOL) private readonly pool: Pool,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -58,6 +60,7 @@ export class AuthGuard implements CanActivate {
   /** A team member turned away from a route their role does not allow is written to the audit trail. The refusal stands even if the note cannot be written. */
   private async recordDenial(req: any, principal: { id: string; kind: string; role: string }): Promise<void> {
     if (principal.kind !== 'staff') return;
+    void this.security?.countRepeats(`staff-denied:${principal.id}`, RULES.staffDeniedWindowSeconds, RULES.staffDeniedCount, { kind: 'staff_probing_routes', severity: 'high', response: 'flag', subjectKind: 'staff', subjectId: principal.id, ip: req.ip ?? null, details: { role: principal.role } });
     await writeAudit(this.pool, {
       staffId: principal.id,
       method: req.method,

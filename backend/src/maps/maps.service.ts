@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { SecurityEventsService } from '../security/security-events.service';
 import { GoogleMapProvider } from './providers/google.provider';
 import { MapboxMapProvider } from './providers/mapbox.provider';
 import { Fetch, LatLng, MAPS_HTTP, MapProvider, PlaceResult, RouteResult } from './maps.types';
@@ -69,7 +70,7 @@ export class MapsService {
   private readonly http: Fetch;
 
   /** [http] is only given in tests, to stand in for the map service. */
-  constructor(@Optional() @Inject(MAPS_HTTP) http?: Fetch) { this.http = http ?? (fetch as unknown as Fetch); }
+  constructor(@Optional() @Inject(MAPS_HTTP) http?: Fetch, @Optional() private readonly security?: SecurityEventsService) { this.http = http ?? (fetch as unknown as Fetch); }
 
   private provider(): MapProvider | null { return selectProvider(this.http); }
   get configured(): boolean { return this.provider() !== null; }
@@ -80,7 +81,11 @@ export class MapsService {
   private allow(who: string, perMinute: number): void {
     const now = Date.now();
     const hits = (this.recent.get(who) ?? []).filter((t) => now - t < 60_000);
-    if (hits.length >= perMinute) throw new HttpException('too many searches, slow down for a moment', HttpStatus.TOO_MANY_REQUESTS);
+    if (hits.length >= perMinute) {
+      // a script, not a person typing: noted once in ten minutes for a human to look at
+      void this.security?.recordOnce(`maps:${who}`, 600, { kind: 'maps_probing', severity: 'warn', response: 'throttle', subjectKind: 'user', subjectId: who, details: { perMinute } });
+      throw new HttpException('too many searches, slow down for a moment', HttpStatus.TOO_MANY_REQUESTS);
+    }
     hits.push(now);
     this.recent.set(who, hits);
     if (this.recent.size > 5000) for (const [k, v] of this.recent) if (!v.some((t) => now - t < 60_000)) this.recent.delete(k);

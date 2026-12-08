@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
+import { SecurityEventsService } from '../security/security-events.service';
 import { DUMMY_HASH, checkPassword, hashPassword } from './auth.service';
 import { Principal, Role, SessionDevice, TokenPair } from './auth.types';
 import { OtpService } from './otp.service';
@@ -23,7 +24,7 @@ const SAME_FAILURE = 'wrong phone number or password';
 export class UserPasswordService {
   private readonly log = new Logger(UserPasswordService.name);
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService, private readonly otp: OtpService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService, private readonly otp: OtpService, @Optional() private readonly security?: SecurityEventsService) {}
 
   /** The first password, chosen while signed in. After that it is changed with the current one (see change). */
   async set(me: Principal, password: string): Promise<void> {
@@ -61,14 +62,17 @@ export class UserPasswordService {
           WHERE id = $1`,
         [row.id, LOCK.failures, LOCK.minutes],
       );
+      void this.security?.countRepeats(`pw-fail:${row.id}`, LOCK.minutes * 60, LOCK.failures, { kind: 'password_locked', severity: 'warn', response: 'throttle', subjectKind: 'user', subjectId: row.id, ip: device.ip ?? null });
       throw new UnauthorizedException(SAME_FAILURE);
     }
     if (row.status !== 'active') throw new ForbiddenException('this account is suspended');
     if (!(await this.tokens.isTrustedDevice(row.id, device.deviceId))) {
       // right password, but not from a phone this account has confirmed with a code: the code is needed once on this phone
+      void this.security?.recordOnce(`pw-newdev:${row.id}:${device.deviceId ?? 'none'}`, 3600, { kind: 'password_on_new_phone', severity: 'info', response: 'challenge', subjectKind: 'user', subjectId: row.id, ip: device.ip ?? null });
       throw new ForbiddenException({ code: 'otp_required', message: 'For your security, confirm this phone with a code first.' });
     }
     await this.pool.query(`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [row.id]);
+    void this.security?.afterUserSignIn(row.id, device.ip ?? null);
     return { tokens: await this.tokens.startSession({ id: row.id, kind: 'user', role: row.role }, undefined, { ...device, trusted: true }), role: row.role };
   }
 

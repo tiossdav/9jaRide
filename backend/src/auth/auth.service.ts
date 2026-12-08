@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { Pool } from 'pg';
 import { outcomeOf, writeAudit } from '../common/audit';
 import { PG_POOL } from '../common/infra.module';
 import { MessagesService } from '../messages/messages.service';
+import { SecurityEventsService } from '../security/security-events.service';
 import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
 import { OtpChannel, Principal, Role, SessionDevice, TokenPair } from './auth.types';
@@ -47,6 +48,7 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
     private readonly messages: MessagesService,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
   private readonly signupChecks = new Map<string, number[]>();
@@ -66,7 +68,7 @@ export class AuthService {
         throw new ConflictException({ message: 'This number already has an account. Please sign in instead.', code: 'phone_registered' });
       }
     }
-    if (channel !== 'email') return { ...(await this.otp.request(phone, channel, ip)), sentTo: 'sms' as const, maskedEmail: null };
+    if (channel !== 'email') return { ...(await this.askOtp(() => this.otp.request(phone, channel, ip), normal, ip)), sentTo: 'sms' as const, maskedEmail: null };
 
     // A code by email goes ONLY to the address already saved on that number's account, never to one typed into this request: otherwise anyone could
     // "confirm" a phone number they do not own by giving their own email. So it is for signing in, and a new number has to use a text.
@@ -78,7 +80,20 @@ export class AuthService {
     const email = (await this.pool.query(`SELECT email FROM users WHERE phone = $1`, [normal])).rows[0]?.email as string | null | undefined;
     // The same answer whether the number has no account or just no email, so this does not reveal which numbers are registered.
     if (!email) throw new BadRequestException({ message: 'No email address is saved for this number. Ask for a text message instead.', code: 'email_code_unavailable' });
-    return { ...(await this.otp.request(phone, 'email', ip, email)), sentTo: 'email' as const, maskedEmail: maskEmail(email) };
+    return { ...(await this.askOtp(() => this.otp.request(phone, 'email', ip, email), normal, ip)), sentTo: 'email' as const, maskedEmail: maskEmail(email) };
+  }
+
+  /** Asks for a code. A refusal for asking too often is noted as a security signal (the number is kept only as its last four digits). */
+  private async askOtp<T>(ask: () => Promise<T>, phone: string | null, ip: string | null): Promise<T> {
+    try {
+      return await ask();
+    } catch (e) {
+      if (e instanceof HttpException && e.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+        const code = (e.getResponse() as { code?: string })?.code;
+        void this.security?.recordOnce(`otp:${ip ?? phone}`, 600, { kind: 'otp_abuse', severity: 'warn', response: 'throttle', subjectKind: ip ? 'ip' : 'phone', subjectId: ip ?? `…${(phone ?? '').slice(-4)}`, ip, details: { limit: code ?? 'too_many', phoneEnds: (phone ?? '').slice(-4) } });
+      }
+      throw e;
+    }
   }
 
   private limitSignupChecks(who: string): void {
@@ -132,6 +147,7 @@ export class AuthService {
   private async signIn(user: { id: string; role: Role; status: string }, isNewUser: boolean, device: SessionDevice = {}) {
     if (user.status !== 'active') throw new ForbiddenException('this account is suspended');
     const tokens = await this.tokens.startSession({ id: user.id, kind: 'user', role: user.role }, undefined, { ...device, trusted: true });
+    void this.security?.afterUserSignIn(user.id, device.ip ?? null);
     return { tokens, isNewUser, role: user.role };
   }
 
@@ -192,7 +208,7 @@ export class AuthService {
     const bad = () => new UnauthorizedException('wrong email or password');
 
     if (!staff) throw bad();
-    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip, meta, staff.role); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
+    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip, meta, staff.role); void this.security?.recordOnce(`staff-locked:${staff.id}`, 600, { kind: 'staff_login_while_locked', severity: 'warn', response: 'throttle', subjectKind: 'staff', subjectId: staff.id, ip }); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
     if (!ok || !staff.active) {
       await this.pool.query(
         `UPDATE staff_users
@@ -203,8 +219,10 @@ export class AuthService {
         [staff.id, LOGIN_LOCK.failures, LOGIN_LOCK.minutes],
       );
       this.audit(staff.id, '/auth/staff/login', 401, ip, meta, staff.role);
+      void this.security?.countRepeats(`staff-fail:${staff.id}`, 900, LOGIN_LOCK.failures, { kind: 'staff_locked_out', severity: 'high', response: 'throttle', subjectKind: 'staff', subjectId: staff.id, ip });
       throw bad();
     }
+    await this.security?.staffNewIp(staff.id, ip); // before this sign-in is written down, so "not seen before" can be told
     await this.pool.query(`UPDATE staff_users SET failed_logins = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, [staff.id]);
     // a new team member's token says so, and the API then lets them do nothing but choose their own password (AuthGuard)
     const tokens = await this.tokens.startSession({ id: staff.id, kind: 'staff', role: staff.role, mustChangePassword: staff.must_change_password === true });
