@@ -34,7 +34,7 @@ function clip(v: string | null | undefined, max: number): string | null {
 }
 
 /** A field name that can hold a secret or a private identifier. Whatever its value, it is never written down. */
-const SENSITIVE = /pass(word|phrase)?|secret|token|otp|pin$|cvv|card|authorization|refresh|signature|private|api[-_]?key|credential|bvn|licen[cs]e|dateofbirth|^dob$|(^|[^a-z])nin$|account[-_]?number|^code$/i;
+const SENSITIVE = /pass(word|phrase)?|secret|token|otp|pin$|cvv|card|authorization|refresh|signature|private|api[-_]?key|credential|bvn|licen[cs]e|dateofbirth|^dob$|(^|[^a-z])nin$|account[-_]?number|home[-_]?address|^code$/i;
 
 const MAX_STRING = 200;
 const MAX_KEYS = 30;

@@ -6,6 +6,7 @@ import { AppConfigModule } from './app-config/app-config.module';
 import { AuthModule } from './auth/auth.module';
 import { TeamModule } from './team/team.module';
 import { PromoModule } from './promo/promo.module';
+import { RiderKycModule } from './rider-kyc/rider-kyc.controller';
 import { SupportModule } from './support/support.module';
 import { StakeholdersModule } from './stakeholders/stakeholders.module';
 import { CatalogModule } from './catalog/catalog.module';
@@ -33,6 +34,6 @@ import { MapsModule } from './maps/maps.controller';
 
 @Module({
   controllers: [HealthController],
-  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
+  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RiderKycModule, RecordingsModule, BonusModule, PerformanceModule],
 })
 export class AppModule {}
