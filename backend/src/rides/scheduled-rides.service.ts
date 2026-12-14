@@ -69,7 +69,7 @@ export class ScheduledRidesService {
     if (input.repeat === 'weekly' && (!Number.isInteger(count) || count < 2 || count > MAX_WEEKS)) {
       throw new BadRequestException({ code: 'bad_weeks', message: `a weekly ride repeats for 2 to ${MAX_WEEKS} weeks` });
     }
-    const estimate = await this.fares.preview(input.category, { distanceM: input.distanceM, durationS: input.durationS });
+    const estimate = await this.fares.preview(input.category, { distanceM: input.distanceM, durationS: input.durationS }, new Date(first), { pickup: input.pickup, dropoff: input.dropoff });
 
     return this.ledger.withTransaction(async (client) => {
       const inserted = await client.query(
@@ -176,6 +176,7 @@ export class ScheduledRidesService {
       const claimed = await this.ledger.withTransaction(async (client) => {
         const { rows } = await client.query(
           `SELECT id, rider_id, category, payment_method, est_distance_m, est_duration_s,
+                  ST_Y(pickup::geometry) AS plat, ST_X(pickup::geometry) AS plng, ST_Y(dropoff::geometry) AS dlat, ST_X(dropoff::geometry) AS dlng,
                   scheduled_for + make_interval(mins => $2) < now() AS missed
              FROM rides
             WHERE status = 'SCHEDULED' AND scheduled_for - make_interval(mins => $1) <= now()
@@ -192,13 +193,15 @@ export class ScheduledRidesService {
         }
         try {
           // Price with the rates in force NOW; this pins the pricing version for the whole ride.
-          const quote = await this.fares.estimate(ride.rider_id, ride.category, { distanceM: ride.est_distance_m, durationS: ride.est_duration_s });
+          const at = new Date();
+          const quote = await this.fares.estimate(ride.rider_id, ride.category, { distanceM: ride.est_distance_m, durationS: ride.est_duration_s }, at,
+            { pickup: { lat: ride.plat, lng: ride.plng }, dropoff: { lat: ride.dlat, lng: ride.dlng } });
           await client.query(
             `UPDATE rides SET status = 'SEARCHING_DRIVER', search_started_at = now(), search_window_seconds = $2, updated_at = now() WHERE id = $1`,
             [ride.id, SEARCH_WINDOW_SECONDS],
           );
           await client.query(`INSERT INTO ride_status_history (ride_id, from_status, to_status, reason) VALUES ($1, 'SCHEDULED', 'SEARCHING_DRIVER', 'dispatch time reached')`, [ride.id]);
-          await this.fares.attachQuote(client, ride.id, ride.rider_id, quote.quoteId);
+          await this.fares.attachQuote(client, ride.id, ride.rider_id, quote.quoteId, at);
           if (ride.payment_method === 'wallet') await this.ledger.holdForRide(client, ride.rider_id, ride.id, quote.highKobo);
           state.started = ride.id;
         } catch (e) {

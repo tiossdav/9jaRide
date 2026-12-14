@@ -83,8 +83,8 @@ export class RidesService {
     return { code: promo.code, description: promo.description, discountKobo, expectedKobo: estimate.expectedKobo, payKobo: estimate.expectedKobo - discountKobo };
   }
 
-  quote(riderId: string, category: Category, trip: { distanceM: number; durationS: number }) {
-    return this.fares.estimate(riderId, category, trip);
+  quote(riderId: string, category: Category, trip: { distanceM: number; durationS: number }, places: { pickup?: { lat: number; lng: number }; dropoff?: { lat: number; lng: number } } = {}) {
+    return this.fares.estimate(riderId, category, trip, new Date(), places);
   }
 
   /**
