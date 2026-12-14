@@ -13,6 +13,8 @@ import { DispatchService } from '../dispatch/dispatch.service';
 import { ChatService } from './chat.service';
 import { DestinationService } from './destination.service';
 import { TrackingService } from './tracking.service';
+import { TrailBufferService } from './trail-buffer.service';
+import { Batcher } from '../common/batcher';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { PromoService } from '../promo/promo.service';
 import { SettingsService } from '../settings/settings.service';
@@ -63,6 +65,7 @@ export class RidesService {
     private readonly promo: PromoService,
     private readonly settings: SettingsService,
     private readonly tracking: TrackingService,
+    private readonly trail: TrailBufferService,
     private readonly chat: ChatService,
     private readonly destination: DestinationService,
     @Optional() private readonly bonus?: BonusService,
@@ -339,6 +342,9 @@ export class RidesService {
   async complete(driverId: string, rideId: string, claimed: Measured, extra: { endedAtMs?: number; attempts?: number[] } = {}) {
     const { rows } = await this.pool.query(`SELECT 1 FROM rides WHERE id = $1 AND driver_id = $2`, [rideId, driverId]);
     if (!rows[0]) throw new NotFoundException('ride not found');
+    // the price is worked out from what the database holds, so whatever is still waiting in Valkey is saved first
+    await this.trail.flush(driverId).catch((e) => this.log.error(`could not save the trail for ${rideId}: ${e}`));
+    await this.tracking.sync(rideId).catch((e) => this.log.error(`could not save the tracking for ${rideId}: ${e}`));
     const held = await this.holdAgainstEvidence(rideId, driverId, claimed, extra);
     const anyReadings = !!(await this.pool.query(`SELECT 1 FROM ride_tracking WHERE ride_id = $1 AND trip_anchor IS NOT NULL`, [rideId])).rowCount;
     // the stopover waiting is added after the guard: it is not part of what the rider was quoted, and a held fare must not take the driver's waiting money with it
@@ -580,13 +586,18 @@ export class RidesService {
 
   // ------------------------------------------------------------------ what the driver app shows
 
+  /** Every held request asks through these, so a thousand of them cost a handful of queries a second, not a thousand. */
+  private readonly statusOf = new Batcher<string>(async (ids) => {
+    const { rows } = await this.pool.query(`SELECT id, status FROM rides WHERE id = ANY($1::uuid[])`, [ids]);
+    return new Map(rows.map((r) => [r.id as string, r.status as string]));
+  });
+
   /** Holds until a ride's status is no longer [was], or the time is up. True when it changed. Checks once a second, cheaply. */
   async waitForStatusChange(rideId: string, was: string, seconds: number, destWas?: string): Promise<boolean> {
     const until = Date.now() + Math.min(seconds, 25) * 1000;
     while (Date.now() < until) {
-      const { rows } = await this.pool.query(`SELECT status FROM rides WHERE id = $1`, [rideId]);
-      if (!rows[0] || rows[0].status !== was) return true;
-      if (destWas !== undefined && (await this.destination.version(rideId)) !== destWas) return true;
+      const [status, dest] = await Promise.all([this.statusOf.get(rideId.toLowerCase()), destWas === undefined ? undefined : this.destination.versionShared(rideId)]);
+      if (status !== was || (destWas !== undefined && dest !== destWas)) return true;
       await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(0, until - Date.now()))));
     }
     return false;

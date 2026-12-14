@@ -16,7 +16,7 @@ import { FakeProvider } from '../payments/testing/fake-provider.testing';
 /** The real app on a real port, with only SMS and Paystack faked. Shared by the HTTP integration specs. */
 import { EMAIL_SENDER, SMS_SENDER } from '../messages/channels';
 
-export async function bootApp(opts: { otpMode?: 'test' | 'live'; rateLimit?: boolean; tripLimits?: boolean } = {}) {
+export async function bootApp(opts: { otpMode?: 'test' | 'live'; rateLimit?: boolean; tripLimits?: boolean; bufferSeconds?: number } = {}) {
   process.env.JWT_SECRET = 'test-secret-' + 'x'.repeat(40);
   process.env.OTP_COOLDOWN_SECONDS = '0'; // specs ask for many codes in a row; the cooldown has its own spec
   process.env.OTP_MODE = opts.otpMode ?? 'live'; // real random codes and limits, unless a spec asks for the fixed test code
@@ -25,6 +25,8 @@ export async function bootApp(opts: { otpMode?: 'test' | 'live'; rateLimit?: boo
   // (rides/trip-limits.ts). The limits have their own spec.
   process.env.TRIP_METRIC_LIMITS = opts.tripLimits ? 'on' : 'off';
   process.env.FARE_HOLD_MULTIPLIER = '0'; // the fare guard is switched on by the tests that are about it
+  // Specs look in the database straight after a reading, so buffering is off unless the spec is about it (TEST_TRIP_BUFFER_SECONDS runs every spec with it on).
+  process.env.TRIP_BUFFER_SECONDS = String(opts.bufferSeconds ?? process.env.TEST_TRIP_BUFFER_SECONDS ?? 0);
   const provider = new FakeProvider();
   const codes = new Map<string, string>();
   /** Every code the server tried to send, with the channel (text or email). */

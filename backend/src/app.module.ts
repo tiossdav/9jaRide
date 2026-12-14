@@ -31,8 +31,10 @@ import { BonusModule } from './bonus/bonus.module';
 import { PerformanceModule } from './performance/performance.module';
 import { MapsModule } from './maps/maps.controller';
 
+import { TripBufferModule } from './rides/trip-buffer.module';
+
 @Module({
   controllers: [HealthController],
-  imports: [ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
+  imports: [TripBufferModule, ScheduleModule.forRoot(), InfraModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RecordingsModule, BonusModule, PerformanceModule],
 })
 export class AppModule {}

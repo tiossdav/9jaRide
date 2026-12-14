@@ -5,6 +5,7 @@ import { PG_POOL, REDIS } from '../common/infra.module';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { TrackingService } from './tracking.service';
+import { TrailBufferService } from './trail-buffer.service';
 import { SettingsService } from '../settings/settings.service';
 import { insideServiceArea } from '../settings/settings.types';
 
@@ -42,6 +43,7 @@ export class LocationService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly dispatch: DispatchService,
     private readonly tracking: TrackingService,
+    private readonly trail: TrailBufferService,
     private readonly settings: SettingsService,
   ) {}
 
@@ -123,20 +125,7 @@ export class LocationService {
     if (rideId) {
       // distance driven, kept apart for the way to the pickup and the trip itself
       await this.tracking.record(driverId, rideId, valid.map((p) => ({ lat: p.lat, lng: p.lng, atMs: p.recordedAt.getTime(), accuracyM: p.accuracyM })));
-      await this.pool.query(
-        `INSERT INTO driver_location_points (driver_id, recorded_at, location, accuracy_m, speed_kmh)
-         SELECT $1, t.ts, ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326)::geography, t.acc, t.spd
-           FROM unnest($2::timestamptz[], $3::float8[], $4::float8[], $5::real[], $6::real[]) AS t(ts, lat, lng, acc, spd)
-         ON CONFLICT (driver_id, recorded_at) DO NOTHING`,
-        [
-          driverId,
-          valid.map((p) => p.recordedAt),
-          valid.map((p) => p.lat),
-          valid.map((p) => p.lng),
-          valid.map((p) => p.accuracyM ?? null),
-          valid.map((p) => p.speedKmh ?? null),
-        ],
-      );
+      await this.trail.add(driverId, valid);
     }
     return { accepted: valid.length, rejected, live };
   }

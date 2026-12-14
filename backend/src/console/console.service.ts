@@ -1,3 +1,5 @@
+import { TrackingService } from '../rides/tracking.service';
+import { TrailBufferService } from '../rides/trail-buffer.service';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
@@ -24,7 +26,8 @@ const STAGE_LABEL: Record<string, string> = { onboarding: 'Onboarding', submitte
 
 @Injectable()
 export class ConsoleService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly plans: VehiclePlansService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly plans: VehiclePlansService,
+    private readonly tracking: TrackingService, private readonly trail: TrailBufferService) {}
 
   private async q<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
     return (await this.pool.query(sql, params)).rows;
@@ -176,12 +179,18 @@ export class ConsoleService {
 
   /** The driver's readings for one trip since they accepted it, oldest first (the newest `limit` of them). */
   private async trailOf(driverId: string, since: Date | null, limit: number) {
+    // what is still waiting in Valkey is read first: if it is saved in between, it shows up twice and is merged below, never lost
+    const from = since ? new Date(since).getTime() : Date.now() - 6 * 3_600_000;
+    const waiting = (await this.trail.pending(driverId)).filter((p) => p.recordedAt.getTime() >= from);
     const rows = await this.q(
       `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
          FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= COALESCE($2::timestamptz, now() - interval '6 hours')
         ORDER BY p.recorded_at DESC LIMIT $3`, [driverId, since, limit],
     );
-    return rows.reverse().map((p) => ({ lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at as Date, accuracyM: p.accuracy_m == null ? null : Number(p.accuracy_m), speedKmh: p.speed_kmh == null ? null : Number(p.speed_kmh) }));
+    const byTime = new Map<number, { lat: number; lng: number; at: Date; accuracyM: number | null; speedKmh: number | null }>();
+    for (const p of waiting) byTime.set(p.recordedAt.getTime(), { lat: p.lat, lng: p.lng, at: p.recordedAt, accuracyM: p.accuracyM ?? null, speedKmh: p.speedKmh ?? null });
+    for (const p of rows) byTime.set((p.recorded_at as Date).getTime(), { lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at as Date, accuracyM: p.accuracy_m == null ? null : Number(p.accuracy_m), speedKmh: p.speed_kmh == null ? null : Number(p.speed_kmh) });
+    return [...byTime.values()].sort((x, y) => x.at.getTime() - y.at.getTime()).slice(-limit);
   }
 
   /** Where the driver is now: their newest reading of this trip, or (before any was stored) the live position the matching system holds. */
@@ -196,8 +205,8 @@ export class ConsoleService {
     return { ...(now ?? { lat: null, lng: null, at: null, speedKmh: null, accuracyM: null }), ageSeconds, signal: ConsoleService.signalOf(ageSeconds) };
   }
 
-  private liveTripRows(where: string, params: unknown[]) {
-    return this.q(
+  private async liveTripRows(where: string, params: unknown[]) {
+    const rows = await this.q(
       `SELECT r.id, r.short_code, r.status, r.category, r.driver_id, r.pickup_address, r.dropoff_address, r.created_at,
               ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
               rd.id AS rider_id, rd.full_name AS rider_name, rd.phone AS rider_phone, dr.full_name AS driver_name, dr.phone AS driver_phone,
@@ -210,6 +219,11 @@ export class ConsoleService {
          LEFT JOIN ride_tracking t ON t.ride_id = r.id
         WHERE ${where} ORDER BY r.created_at`, params,
     );
+    for (const r of rows) {
+      const live = await this.tracking.buffered(r.id);
+      if (live) Object.assign(r, { pickup_leg_m: live.pickup_leg_m, trip_m: live.trip_m });
+    }
+    return rows;
   }
 
   private shapeLiveTrip(r: any, current: Awaited<ReturnType<ConsoleService['currentOf']>>, route: { lat: number; lng: number }[]) {
@@ -331,6 +345,7 @@ export class ConsoleService {
     if (!r) throw new NotFoundException('trip not found');
     const lines = await this.q(`SELECT kind, label, amount_kobo FROM ride_fare_lines WHERE ride_id = $1 ORDER BY position`, [id]);
     const history = await this.q(`SELECT to_status, reason, created_at FROM ride_status_history WHERE ride_id = $1 ORDER BY created_at, id`, [id]);
+    await this.tracking.sync(id);
     const [trk] = await this.q(`SELECT pickup_leg_m, trip_m, accepted_points, ignored_points, noise_points, inaccurate_points, jump_points, duplicate_points, finished_at FROM ride_tracking WHERE ride_id = $1`, [id]);
     const [chk] = await this.q(`SELECT ended_far_m, flagged FROM trip_distance_checks WHERE ride_id = $1`, [id]);
     return {
@@ -375,6 +390,7 @@ export class ConsoleService {
     let reason: string | null = null;
     let rows: { recorded_at: Date; lat: number; lng: number; accuracy_m: number | null; speed_kmh: number | null }[] = [];
     if (r.driver_id && r.t0) {
+      await this.trail.flush(r.driver_id);
       rows = await this.q(
         `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
            FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= $2::timestamptz - interval '30 seconds' AND p.recorded_at <= $3::timestamptz + interval '60 seconds'
@@ -401,6 +417,7 @@ export class ConsoleService {
     if (!r.driver_id) throw new BadRequestException('this trip never had a driver, so there is no trail to keep');
     const note = reason?.trim() ? reason.trim().slice(0, 300) : null;
     await this.pool.query(`INSERT INTO trip_trail_holds (ride_id, held_by, reason) VALUES ($1, $2, $3) ON CONFLICT (ride_id) DO NOTHING`, [id, staffId, note]);
+    await this.trail.flushAll(); // the trail must be in the database before it can be copied
     const [kept] = await this.q(`SELECT archive_trip_trail($1, 'held') AS n`, [id]);
     return { held: true, points: Number(kept.n) };
   }
