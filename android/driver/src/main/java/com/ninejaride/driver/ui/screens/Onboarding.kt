@@ -48,7 +48,6 @@ import com.ninejaride.driver.state.Dialog
 import com.ninejaride.driver.state.DriverViewModel
 import com.ninejaride.driver.state.documentLabel
 
-private val CATEGORIES = listOf("regular" to "Regular", "comfort" to "Comfort")
 
 /** Name and number for a new driver; the code and everything after it work as in sign-in. */
 @Composable
@@ -129,7 +128,7 @@ fun ApplyScreen(vm: DriverViewModel) {
                 3 -> {
                     Txt("CATEGORY", 11f, 500, C.Muted, letterSpacing = 1f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CATEGORIES.forEach { (code, label) -> PillChoice(label, vm.vehicleCategory == code, { vm.vehicleCategory = code }, Modifier.weight(1f)) }
+                        vm.rideTypes.forEach { (code, label) -> PillChoice(label, vm.vehicleCategory == code, { vm.vehicleCategory = code }, Modifier.weight(1f)) }
                     }
                     Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5f, 500, C.Muted)
                     if (a?.asksForVehicle == true) {

@@ -82,4 +82,5 @@ export function neededDocuments(arrangement: string): DocKind[] {
   return arrangement === "platform_plan" || arrangement === "business_vehicle" ? person : [...person, "vehicle_photo", "insurance"];
 }
 
+/** Shown only if the server does not send the types on offer. */
 export const CATEGORIES = [{ code: "regular", label: "Regular" }, { code: "comfort", label: "Comfort" }] as const;

@@ -7,6 +7,7 @@ import { VerifyButton } from './Verification';
 import type { VerificationState } from './Verification';
 import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, Loading, Modal, moneyInput, moneyChange, naira, Pill, title, toKobo, useLoad } from '../ui';
 import { AssignModal } from './AssignVehicle';
+import { usable, useRideTypes } from '../rideTypes';
 
 interface App {
   id: string; driverId: string; driverName: string; phone: string; status: string; accountStatus: string;
@@ -31,8 +32,6 @@ interface App {
   missingDocuments: string[];
 }
 
-const CATEGORIES = [['regular', 'Regular'], ['comfort', 'Comfort'], ['package', 'Send Package']] as const;
-const label = (c?: string | null) => CATEGORIES.find(([k]) => k === c)?.[1] ?? (c ? title(c) : '-');
 
 export default function OnboardingDetail() {
   const { id } = useParams();
@@ -41,6 +40,7 @@ export default function OnboardingDetail() {
   const [ask, setAsk] = useState<'changes' | 'reject' | null>(null);
   const confirm = useConfirm();
   const { me } = useOutletContext<{ me: { role: string } | null }>();
+  const { label } = useRideTypes();
   const [assigning, setAssigning] = useState(false);
   const [approving, setApproving] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -120,7 +120,9 @@ export default function OnboardingDetail() {
 
 /** The reviewer looks at the vehicle and confirms (or corrects) the category the driver asked for. */
 function InspectModal({ app, onClose, onDone }: { app: App; onClose: () => void; onDone: () => void }) {
-  const [category, setCategory] = useState(app.vehicle.category);
+  const { on, label } = useRideTypes();
+  const [picked, setCategory] = useState(app.vehicle.category);
+  const category = usable(on, picked);
   const [inspected, setInspected] = useState(false);
   const confirm = useConfirm();
   return (
@@ -128,7 +130,7 @@ function InspectModal({ app, onClose, onDone }: { app: App; onClose: () => void;
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Inspect and approve {app.driverName}</h3>
       <div className="note">{app.vehicle.plate ? <>{app.vehicle.colour} {app.vehicle.make} · {formatPlate(app.vehicle.plate)}. </> : null}The driver asked for <b>{label(app.vehicle.category)}</b>. {app.vehicle.plate ? 'Confirm the category after you have looked at the vehicle, its photo and its inspection certificate.' : 'The business will give them a vehicle; this is the kind of trips they will be sent on.'}</div>
       <div className="field"><label htmlFor="ic">Confirmed category</label>
-        <select id="ic" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <select id="ic" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
       {category !== app.vehicle.category && <div className="banner" role="status">This is different from what the driver asked for. Trips and fares for this driver will follow {label(category)}.</div>}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={inspected} onChange={(e) => setInspected(e.target.checked)} /> {app.vehicle.plate ? 'I have inspected this vehicle and its documents.' : 'I have checked this driver and their documents.'}</label>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
@@ -149,7 +151,9 @@ function InspectModal({ app, onClose, onDone }: { app: App; onClose: () => void;
  */
 function PaymentPlanModal({ app, isAdmin, onClose, onDone }: { app: App; isAdmin: boolean; onClose: () => void; onDone: () => void }) {
   const rules = useLoad<{ defaultBps: number; minBps: number; maxBps: number }>('/admin/console/vehicle-savings/rules');
-  const [category, setCategory] = useState(app.vehicle.category);
+  const { on } = useRideTypes();
+  const [picked, setCategory] = useState(app.vehicle.category);
+  const category = usable(on, picked);
   const [owed, setOwed] = useState(moneyInput(String((app.payment?.outstandingKobo ?? 0) / 100)));
   const [share, setShare] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
@@ -171,7 +175,7 @@ function PaymentPlanModal({ app, isAdmin, onClose, onDone }: { app: App; isAdmin
           <div id="pp-help" className={shareOk || !r ? 'note' : 'error'}>{r ? `From ${r.minBps / 100}% to ${r.maxBps / 100}% (the approved limit; usual ${r.defaultBps / 100}%)` : 'Loading the limits…'}</div></div>
       </div>
       <div className="field"><label htmlFor="pp-cat">Confirmed category</label>
-        <select id="pp-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <select id="pp-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I have inspected the vehicle and its documents, and checked what is still owed.</label>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>

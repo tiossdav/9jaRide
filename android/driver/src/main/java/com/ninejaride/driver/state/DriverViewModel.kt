@@ -279,6 +279,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     // vehicle
     var vehicleCategory by mutableStateOf("regular")
+    /** The ride types sign-up offers, from the server; these two only until it has answered. */
+    val rideTypes = mutableStateListOf("regular" to "Regular", "comfort" to "Comfort")
     var plate by mutableStateOf("")
     var make by mutableStateOf("")
     var colour by mutableStateOf("")
@@ -443,7 +445,12 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (!restored) applyStep = if (updateMode) applySteps.first() else 0
         watchDraft()
         viewModelScope.launch {
-            if (arrangements.isEmpty()) runCatching { api.arrangements() }.getOrNull()?.let { arrangements.addAll(it) }
+            if (arrangements.isEmpty()) runCatching { api.signupOptions() }.getOrNull()?.let { (ways, types) ->
+                arrangements.addAll(ways)
+                if (types.isNotEmpty()) { rideTypes.clear(); rideTypes.addAll(types) }
+            }
+            // a saved or earlier form may hold a type that is no longer offered
+            if (rideTypes.none { it.first == vehicleCategory }) vehicleCategory = rideTypes.first().first
             if (arrangementCode.isEmpty()) arrangementCode = arrangements.firstOrNull()?.code ?: "own"
             if (arrangementCode !in arrangements.map { it.code } && arrangements.isNotEmpty()) arrangementCode = arrangements.first().code
             reset(Dest.Apply)
@@ -451,7 +458,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun prefill(a: ServerApplication) {
-        arrangementCode = a.arrangement; vehicleCategory = a.category.takeIf { it == "regular" || it == "comfort" } ?: "regular"
+        arrangementCode = a.arrangement; vehicleCategory = a.category
         email = a.email; contactPreference = a.contactPreference; nin = a.nin; lassdri = a.lassdri; address = a.address
         dateOfBirth = a.dateOfBirth.takeIf { it.length == 10 }?.let { "${it.substring(8, 10)}/${it.substring(5, 7)}/${it.substring(0, 4)}" } ?: ""
         kinName = a.kinName; kinPhone = a.kinPhone.replace("+234", "0"); kinRelationship = a.kinRelationship; kinAddress = a.kinAddress

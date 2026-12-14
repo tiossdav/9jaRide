@@ -5,6 +5,7 @@ import { ReasonModal, Toast, go, useConfirm, PlateInput } from '../bits';
 import { arrangementLabel, dateTime, formatPlate, isValidPlate, plateProblem, Loading, Modal, naira, Pill, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
 import { words } from '../capitalize';
+import { usable, useRideTypes } from '../rideTypes';
 
 interface Vehicle {
   id: string; plate: string; make: string; colour: string; category: string; inUse: boolean; suspendedAt: string | null; suspendedReason: string | null;
@@ -69,16 +70,18 @@ export function AddVehicleModal({ driverId, driverName, onClose, onDone }: { dri
 
 
 function AddVehicleForm({ driverId, driverName, onClose, onDone }: { driverId: string; driverName: string; onClose: () => void; onDone: () => void }) {
-  const [category, setCategory] = useState('regular');
+  const { on } = useRideTypes();
+  const [picked, setCategory] = useState('');
+  const category = usable(on, picked);
   const [make, setMake] = useState(''); const [colour, setColour] = useState(''); const [plate, setPlate] = useState('');
   const confirm = useConfirm();
-  const ok = make.trim().length >= 2 && colour.trim().length >= 2 && isValidPlate(plate);
+  const ok = !!category && make.trim().length >= 2 && colour.trim().length >= 2 && isValidPlate(plate);
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Add a vehicle for {driverName}</h3>
       <div className="note">Their current vehicle is retired, because a driver drives one vehicle at a time.</div>
       <div className="field"><label htmlFor="vc">Category</label><select id="vc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-        <option value="regular">Regular</option><option value="comfort">Comfort</option><option value="package">Send Package</option></select></div>
+        {on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
       <div className="grid g2">
         <div className="field"><label htmlFor="vm">Make and model</label><input id="vm" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="vo">Colour</label><input id="vo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>

@@ -166,12 +166,18 @@ export async function me(): Promise<{ id: string; name: string; phone: string; r
 
 export interface Arrangement { code: string; name: string; description: string; asksForVehicle: boolean; asksForOwner: boolean; hasPaymentPlan: boolean; asksForPaymentDetails: boolean }
 
-export async function arrangements(): Promise<Arrangement[]> {
-  const o = await call<{ items?: Record<string, unknown>[] }>("/driver/application/arrangements", { auth: true });
-  return (o.items ?? []).map((a) => ({
-    code: String(a.code), name: String(a.name), description: String(a.description ?? ""),
-    asksForVehicle: a.asksForVehicle === true, asksForOwner: a.asksForOwner === true, hasPaymentPlan: a.hasPaymentPlan === true, asksForPaymentDetails: a.asksForPaymentDetails === true,
-  }));
+export interface RideType { code: string; label: string }
+
+/** What the sign-up form offers: the ways to get a vehicle, and the ride types on offer now (empty from a server that does not say). */
+export async function signupOptions(): Promise<{ arrangements: Arrangement[]; categories: RideType[] }> {
+  const o = await call<{ items?: Record<string, unknown>[]; categories?: Record<string, unknown>[] }>("/driver/application/arrangements", { auth: true });
+  return {
+    arrangements: (o.items ?? []).map((a) => ({
+      code: String(a.code), name: String(a.name), description: String(a.description ?? ""),
+      asksForVehicle: a.asksForVehicle === true, asksForOwner: a.asksForOwner === true, hasPaymentPlan: a.hasPaymentPlan === true, asksForPaymentDetails: a.asksForPaymentDetails === true,
+    })),
+    categories: (o.categories ?? []).map((c) => ({ code: String(c.code), label: String(c.label) })),
+  };
 }
 
 /** What the server holds of an application, as much as an edit needs: the form is filled from it when staff ask for changes. */

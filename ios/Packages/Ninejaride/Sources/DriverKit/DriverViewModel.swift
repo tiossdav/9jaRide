@@ -173,6 +173,8 @@ public final class DriverViewModel {
 
     public var application: ServerApplication?
     public var arrangements: [Arrangement] = []
+    /// The ride types sign-up offers, from the server; these two only until it has answered.
+    public var rideTypes: [(code: String, label: String)] = [("regular", "Regular"), ("comfort", "Comfort")]
     public var applyStep = 0
     public var applying = false
     // the email address is proved with a code sent to it, on the personal details step

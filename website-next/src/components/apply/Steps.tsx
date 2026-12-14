@@ -1,7 +1,8 @@
 "use client";
 
+import type { RideType } from "@/lib/driverApi";
 import type { Arrangement } from "@/lib/driverApi";
-import { adultLimitIso, CATEGORIES, cleanPlate, nationalPhone, onlyDigits, showPlate, spacedPhone } from "@/lib/applyRules";
+import { adultLimitIso, cleanPlate, nationalPhone, onlyDigits, showPlate, spacedPhone } from "@/lib/applyRules";
 import { AgreementBlock } from "./Agreement";
 import { VERIFY_MESSAGES } from "@/lib/messages";
 import { CameraButton } from "./Camera";
@@ -85,12 +86,12 @@ export function KinStep({ d, set, problems }: Omit<StepProps, "arr">) {
   );
 }
 
-export function VehicleStep({ d, set, problems, arr }: StepProps) {
+export function VehicleStep({ d, set, problems, arr, types }: StepProps & { types: readonly RideType[] }) {
   return (
     <>
       <div className="flex flex-col gap-2">
         <span className="text-[11px] font-semibold tracking-[0.12em] text-quiet">CATEGORY</span>
-        <Pills value={d.category} options={CATEGORIES} onChange={(v) => set({ category: v })} label="Category" />
+        <Pills value={d.category} options={types} onChange={(v) => set({ category: v })} label="Category" />
         <span className="text-[12px] leading-[1.5] text-quiet">Our team will inspect the vehicle and confirm the category before you are approved.</span>
       </div>
       {arr?.asksForVehicle ? (

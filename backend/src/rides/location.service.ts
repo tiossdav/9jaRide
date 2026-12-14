@@ -2,6 +2,7 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
+import { operatingAs } from '../catalog/passenger-types';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { TrackingService } from './tracking.service';
@@ -82,7 +83,7 @@ export class LocationService {
   async driverCategory(driverId: string): Promise<Category> {
     const cacheKey = `driver:${driverId}:category`;
     const cached = await this.redis.get(cacheKey);
-    if (cached) return cached as Category;
+    if (cached) return operatingAs(this.pool, this.redis, cached) as Promise<Category>;
     const { rows } = await this.pool.query(
       `SELECT v.category FROM vehicles v JOIN users u ON u.id = v.driver_id WHERE v.driver_id = $1 AND v.active AND v.suspended_at IS NULL AND u.status = 'active'`,
       [driverId],
@@ -92,7 +93,7 @@ export class LocationService {
     const pending = await this.pool.query(`SELECT 1 FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL AND owner_id IS NOT NULL AND agreement_accepted_at IS NULL`, [driverId]);
     if (pending.rowCount) throw new ConflictException({ code: 'agreement_pending', message: 'agree to the vehicle payment arrangement before you go online' });
     await this.redis.set(cacheKey, rows[0].category, 'EX', CATEGORY_CACHE_SECONDS);
-    return rows[0].category;
+    return operatingAs(this.pool, this.redis, rows[0].category) as Promise<Category>;
   }
 
   /**

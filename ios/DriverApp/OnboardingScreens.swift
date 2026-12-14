@@ -29,7 +29,6 @@ struct SignUpScreen: View {
     }
 }
 
-private let categories = [("regular", "Regular"), ("comfort", "Comfort")]
 /// Documents that must be photographed on the spot: the driver's own face and the car. Everything else may also come from the gallery.
 private let cameraOnly: Set<String> = ["selfie", "vehicle_photo"]
 
@@ -121,7 +120,7 @@ struct ApplyScreen: View {
     @ViewBuilder private var vehicleStep: some View {
         let a = vm.chosen
         Txt("CATEGORY", 11, 500, color: C.muted, spacing: 1)
-        HStack(spacing: 8) { ForEach(categories, id: \.0) { c in PillChoice(c.1, selected: vm.form.vehicleCategory == c.0) { vm.form.vehicleCategory = c.0; vm.saveDraft() } } }
+        HStack(spacing: 8) { ForEach(vm.rideTypes, id: \.code) { c in PillChoice(c.label, selected: vm.form.vehicleCategory == c.code) { vm.form.vehicleCategory = c.code; vm.saveDraft() } } }
         Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5, 500, color: C.muted)
         if a?.asksForVehicle == true {
             PlateField(text: Binding(get: { vm.form.plate }, set: { vm.form.plate = $0; vm.fieldErrors["plate"] = nil; vm.applyError = nil; vm.saveDraft() }), error: vm.fieldErrors["plate"])

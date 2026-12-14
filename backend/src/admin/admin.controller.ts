@@ -145,10 +145,10 @@ export class DriverApplicationController {
     return this.applications.mine(me.id);
   }
 
-  /** The ways to get a vehicle, shown on the sign-up screen. */
+  /** The ways to get a vehicle, and the ride types on offer, shown on the sign-up screen. */
   @Get('arrangements')
   async arrangements() {
-    return { items: await this.applications.arrangements() };
+    return { items: await this.applications.arrangements(), categories: await this.applications.categories() };
   }
 
   /** Whether a NIN, LASDRI or licence number is free, so the app can say so beside the field before the form is sent. Yes or no only. */

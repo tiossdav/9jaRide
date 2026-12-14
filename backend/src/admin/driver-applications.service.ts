@@ -11,6 +11,7 @@ import { TokensService } from '../auth/tokens.service';
 import { EmailVerificationService } from '../auth/email-verification.service';
 import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
+import { operatingAs, signupTypes } from '../catalog/passenger-types';
 import { EXPIRY_YEARS, OLDEST_BIRTH_DAY, addYears, dayOf, lagosToday, youngestBirthDay } from '../common/dates';
 import { hit, tooManyRequests } from '../common/rate-limit';
 import { matchNames, NameMatch } from '../verification/name-match';
@@ -40,9 +41,6 @@ export const DOCUMENT_LABELS: Record<string, string> = {
 export const documentLabel = (kind: string) => DOCUMENT_LABELS[kind] ?? kind.replace(/_/g, ' ');
 
 export const CHANGE_ITEMS: string[] = ['about_you', 'next_of_kin', 'vehicle', ...DOCUMENT_KINDS];
-/** A driver can ask for these two. Staff may confirm a different one after seeing the vehicle. */
-export const REQUESTABLE_CATEGORIES = ['regular', 'comfort'];
-
 /**
  * What must be on file before approval, by arrangement. A platform or business vehicle's papers and insurance are the platform's or the business's, so
  * the driver only proves who they are; a car owned by someone else also needs that owner's permission.
@@ -232,6 +230,11 @@ export class DriverApplicationsService {
     return rows.map((r) => ({ code: r.code, name: r.name, description: r.description, asksForVehicle: r.needs_vehicle_details, asksForOwner: r.needs_owner_details, hasPaymentPlan: r.needs_plan, asksForPaymentDetails: r.asks_payment_details }));
   }
 
+  /** The ride types a driver can sign up for, for the sign-up screen. Staff may confirm a different one after seeing the vehicle. */
+  categories() {
+    return signupTypes(this.pool, this.redis);
+  }
+
   // ------------------------------------------------------------------ driver side
 
   /** Submit, or resubmit after staff asked for changes. A driver can have one open application at a time. */
@@ -243,7 +246,10 @@ export class DriverApplicationsService {
 
     const arr = (await this.pool.query(`SELECT * FROM vehicle_arrangements WHERE code = $1 AND active`, [input.arrangement ?? 'own'])).rows[0];
     if (!arr) throw new BadRequestException('choose how you will get your vehicle');
-    if (!REQUESTABLE_CATEGORIES.includes(input.vehicle.category)) throw new BadRequestException('choose Regular or Comfort');
+    // an older app may still send a type that has since been switched off: with one type on offer, that is what the driver gets
+    const offered = await this.categories();
+    const vehicleCategory = await operatingAs(this.pool, this.redis, input.vehicle.category);
+    if (!offered.some((t) => t.code === vehicleCategory)) throw new BadRequestException(`choose ${offered.map((t) => t.label).join(' or ')}`);
 
     let plate: string | null = null;
     let make: string | null = null;
@@ -366,7 +372,7 @@ export class DriverApplicationsService {
         [driverId],
       );
       const cols = [
-        input.vehicle.category, make, colour, plate, arr.code, ownerName, ownerPhone,
+        vehicleCategory, make, colour, plate, arr.code, ownerName, ownerPhone,
         email, p.contactPreference, born, p.nin.trim(), p.lassdri.trim().toUpperCase(), p.address.trim(),
         p.nextOfKin.name.trim(), kinPhone, p.nextOfKin.relationship?.trim() || null, p.nextOfKin.address.trim(),
         ninCheck.status, ninCheck.reason ?? null, ninCheck.reference ?? null, arr.needs_owner_details || arr.asks_payment_details ? input.deductionBps : null, owedKobo,
@@ -581,6 +587,7 @@ export class DriverApplicationsService {
       }
       if (!business) car.plate = parsePlate(car.plate);
 
+      category = await operatingAs(client, this.redis, category); // asked for, or registered with, a type that has since been switched off
       const cat = await client.query(`SELECT active FROM asset_types WHERE code = $1`, [category]);
       if (!cat.rows[0]?.active) throw new ConflictException({ code: 'category_off', message: 'that vehicle category is switched off' });
       // approve first (the database refuses unless the category is confirmed), then create the vehicle from it
@@ -895,9 +902,7 @@ export class DriverApplicationsService {
         await this.redis.set(suspendedKey(userId), '1', 'EX', ACCESS_TOKEN_SECONDS + 60);
         await this.tokens.revokeAll('user', userId);
         await this.redis.del(`driver:${userId}:category`, keys.driverState(userId));
-        await this.redis.zrem(keys.geo('regular'), userId);
-        await this.redis.zrem(keys.geo('comfort'), userId);
-        await this.redis.zrem(keys.geo('package'), userId);
+        for (const { code } of (await this.pool.query(`SELECT code FROM asset_types`)).rows) await this.redis.zrem(keys.geo(code), userId);
       }
       return true;
     } catch (e) {

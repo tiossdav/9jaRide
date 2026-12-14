@@ -5,6 +5,7 @@ import { shortCode } from '../common/short-code';
 import Redis from 'ioredis';
 import { Pool, PoolClient } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
+import { operatingAs } from '../catalog/passenger-types';
 import {
   AcceptResult,
   DRIVER_STATE_TTL_SECONDS,
@@ -222,8 +223,10 @@ export class DispatchService {
     radiusKm: number,
     exclude: Set<string>,
   ): Promise<{ driverId: string; distanceKm: number; rank: number }[]> {
+    // a ride booked before its type was switched off is offered to the drivers of the type that replaced it
+    const pool = await operatingAs(this.pool, this.redis, category);
     const raw = (await this.redis.geosearch(
-      keys.geo(category), 'FROMLONLAT', lng, lat, 'BYRADIUS', radiusKm, 'km', 'ASC', 'COUNT', CANDIDATES_PER_RADIUS, 'WITHDIST',
+      keys.geo(pool), 'FROMLONLAT', lng, lat, 'BYRADIUS', radiusKm, 'km', 'ASC', 'COUNT', CANDIDATES_PER_RADIUS, 'WITHDIST',
     )) as [string, string][];
 
     const out: { driverId: string; distanceKm: number; rank: number }[] = [];
@@ -232,7 +235,7 @@ export class DispatchService {
       const state = await this.redis.hgetall(keys.driverState(driverId));
       if (!state.status) {
         // No recent ping: the state hash expired, so this geo member is stale.
-        await this.redis.zrem(keys.geo(category), driverId);
+        await this.redis.zrem(keys.geo(pool), driverId);
         continue;
       }
       if (state.status !== 'available' && state.status !== 'finishing') continue;
