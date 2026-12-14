@@ -163,8 +163,10 @@ public final class RiderApi: @unchecked Sendable {
     }
     public func fileBytes(_ fileId: String) async throws -> Data { try await client.download("/files/\(fileId)") }
 
-    public func quote(category: String, distanceM: Int, durationS: Int) async throws -> Quote {
-        let o = try await client.call("POST", "/rides/quote", body: ["category": .string(category), "distanceM": .number(Double(max(1, distanceM))), "durationS": .number(Double(durationS))], auth: true)
+    /// `from` and `to` let the server price the trip for where it really goes.
+    public func quote(category: String, distanceM: Int, durationS: Int, from: MapPoint, to: MapPoint) async throws -> Quote {
+        let o = try await client.call("POST", "/rides/quote", body: ["category": .string(category), "distanceM": .number(Double(max(1, distanceM))), "durationS": .number(Double(durationS)),
+            "pickup": ["lat": .number(from.lat), "lng": .number(from.lng)], "dropoff": ["lat": .number(to.lat), "lng": .number(to.lng)]], auth: true)
         guard let id = o["quoteId"]?.string, let expected = o["expectedKobo"]?.long, let low = o["lowKobo"]?.long, let high = o["highKobo"]?.long else { throw ApiException(502, nil, "We could not work out the fare.") }
         return Quote(id: id, expectedKobo: expected, lowKobo: low, highKobo: high)
     }

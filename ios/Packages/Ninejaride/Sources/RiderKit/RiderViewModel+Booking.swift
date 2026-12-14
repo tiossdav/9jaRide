@@ -156,7 +156,7 @@ extension RiderViewModel {
             let api = self.api
             var results: [String: Quote] = [:]
             await withTaskGroup(of: (String, Quote?).self) { group in
-                for c in self.categories { group.addTask { (c, try? await api.quote(category: c, distanceM: r.distanceM, durationS: r.durationS)) } }
+                for c in self.categories { group.addTask { (c, try? await api.quote(category: c, distanceM: r.distanceM, durationS: r.durationS, from: a.point, to: b.point)) } }
                 for await (c, q) in group { if let q { results[c] = q } }
             }
             self.quotes = results
@@ -187,7 +187,7 @@ extension RiderViewModel {
                         // The quote only lasts five minutes: take a fresh one and try again once.
                         let r: RouteInfo
                         if let known = self.route { r = known } else { r = await Routing.routeInfo(from: a.point, to: b.point) }
-                        let fresh = try await self.api.quote(category: self.selectedCategory, distanceM: r.distanceM, durationS: r.durationS)
+                        let fresh = try await self.api.quote(category: self.selectedCategory, distanceM: r.distanceM, durationS: r.durationS, from: a.point, to: b.point)
                         let newKey = newIdempotencyKey()
                         self.rideKey = newKey
                         id = try await self.api.requestRide(key: newKey, quoteId: fresh.id, category: self.selectedCategory, method: self.payMethod, from: a.point, fromAddress: a.address, to: b.point, toAddress: b.address, promoCode: self.promo?.code)
