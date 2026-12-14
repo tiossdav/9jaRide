@@ -1,5 +1,6 @@
 import { Batcher } from '../common/batcher';
 import { TrailBufferService } from './trail-buffer.service';
+import { TrailStore } from './trail-store';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Pool } from 'pg';
 import Redis from 'ioredis';
@@ -46,6 +47,7 @@ export class DestinationService {
     @Optional() private readonly push?: PushService,
     @Optional() @Inject(REDIS) private readonly redis?: Redis,
     @Optional() private readonly trail?: TrailBufferService,
+    @Optional() private readonly trailStore?: TrailStore,
   ) {}
 
   private view(r: any): DestinationChangeView {
@@ -89,9 +91,9 @@ export class DestinationService {
   /** The driver's latest real position (never a mock, never old), or null. */
   private async driverFix(driverId: string) {
     await this.trail?.flush(driverId);
-    const { rows } = await this.pool.query(
+    const { rows } = await (this.trailStore ?? (this.pool as unknown as TrailStore)).query(
       `SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM driver_location_points
-        WHERE driver_id = $1 AND recorded_at > now() - make_interval(secs => $2) ORDER BY recorded_at DESC LIMIT 1`, [driverId, DRIVER_FIX_MAX_AGE_S]);
+        WHERE driver_id = $1 AND recorded_at > now() - make_interval(secs => $2) ORDER BY recorded_at DESC LIMIT 1`, [driverId, DRIVER_FIX_MAX_AGE_S]).catch(() => ({ rows: [] as { lat: number; lng: number }[] })); // no position is better than a failed change of drop-off
     return rows[0] ? { lat: Number(rows[0].lat), lng: Number(rows[0].lng) } : null;
   }
 

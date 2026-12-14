@@ -1,5 +1,6 @@
 import { TrackingService } from '../rides/tracking.service';
 import { TrailBufferService } from '../rides/trail-buffer.service';
+import { TrailStore } from '../rides/trail-store';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
@@ -27,7 +28,8 @@ const STAGE_LABEL: Record<string, string> = { onboarding: 'Onboarding', submitte
 @Injectable()
 export class ConsoleService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, private readonly plans: VehiclePlansService,
-    private readonly tracking: TrackingService, private readonly trail: TrailBufferService) {}
+    private readonly tracking: TrackingService, private readonly trail: TrailBufferService,
+    private readonly trailStore: TrailStore) {}
 
   private async q<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
     return (await this.pool.query(sql, params)).rows;
@@ -182,7 +184,7 @@ export class ConsoleService {
     // what is still waiting in Valkey is read first: if it is saved in between, it shows up twice and is merged below, never lost
     const from = since ? new Date(since).getTime() : Date.now() - 6 * 3_600_000;
     const waiting = (await this.trail.pending(driverId)).filter((p) => p.recordedAt.getTime() >= from);
-    const rows = await this.q(
+    const { rows } = await this.trailStore.query(
       `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
          FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= COALESCE($2::timestamptz, now() - interval '6 hours')
         ORDER BY p.recorded_at DESC LIMIT $3`, [driverId, since, limit],
@@ -391,11 +393,12 @@ export class ConsoleService {
     let rows: { recorded_at: Date; lat: number; lng: number; accuracy_m: number | null; speed_kmh: number | null }[] = [];
     if (r.driver_id && r.t0) {
       await this.trail.flush(r.driver_id);
-      rows = await this.q(
-        `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
+      const sql = `SELECT p.recorded_at, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng, p.accuracy_m, p.speed_kmh
            FROM driver_location_points p WHERE p.driver_id = $1 AND p.recorded_at >= $2::timestamptz - interval '30 seconds' AND p.recorded_at <= $3::timestamptz + interval '60 seconds'
-          ORDER BY p.recorded_at`, [r.driver_id, r.t0, r.t1],
-      );
+          ORDER BY p.recorded_at`;
+      rows = (await this.trailStore.query(sql, [r.driver_id, r.t0, r.t1])).rows;
+      // trips from before the trail moved to the server are still in the main database
+      if (!rows.length && this.trailStore.separate) rows = await this.q(sql, [r.driver_id, r.t0, r.t1]);
       if (rows.length) source = 'live';
     }
     if (!rows.length) {
@@ -419,7 +422,8 @@ export class ConsoleService {
     await this.pool.query(`INSERT INTO trip_trail_holds (ride_id, held_by, reason) VALUES ($1, $2, $3) ON CONFLICT (ride_id) DO NOTHING`, [id, staffId, note]);
     await this.trail.flushAll(); // the trail must be in the database before it can be copied
     const [kept] = await this.q(`SELECT archive_trip_trail($1, 'held') AS n`, [id]);
-    return { held: true, points: Number(kept.n) };
+    const onServer = this.trailStore.separate ? await this.trailStore.archive(id, 'held') : 0;
+    return { held: true, points: Number(kept.n) + onServer };
   }
 
   /**

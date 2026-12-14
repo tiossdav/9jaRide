@@ -1,0 +1,30 @@
+# Keeps the drivers' GPS trail in a database on this server instead of in Neon. Trips, payments and the archive of flagged, SOS and kept routes stay in Neon.
+# Switched on by naming it in .env, after the Neon file:
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.neon.yml:docker-compose.trail.yml
+#     TRAIL_DB_PASSWORD=<openssl rand -hex 32>      (letters and numbers only: it goes inside a web address)
+# Nothing is published: only the API can reach it. Its data is on this server's disk only, so the server's backups are its backups.
+services:
+  trail-db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    environment:
+      POSTGRES_USER: trail
+      POSTGRES_PASSWORD: ${TRAIL_DB_PASSWORD:?set TRAIL_DB_PASSWORD in .env}
+      POSTGRES_DB: trail
+    volumes:
+      - traildata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trail -d trail"]
+      interval: 10s
+      retries: 6
+  api:
+    environment:
+      TRAIL_DATABASE_URL: postgres://trail:${TRAIL_DB_PASSWORD}@trail-db:5432/trail
+    depends_on:
+      trail-db: { condition: service_healthy }
+
+volumes:
+  traildata:

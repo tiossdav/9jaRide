@@ -14,6 +14,7 @@ import { ChatService } from './chat.service';
 import { DestinationService } from './destination.service';
 import { TrackingService } from './tracking.service';
 import { TrailBufferService } from './trail-buffer.service';
+import { TrailStore } from './trail-store';
 import { Batcher } from '../common/batcher';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { PromoService } from '../promo/promo.service';
@@ -66,6 +67,7 @@ export class RidesService {
     private readonly settings: SettingsService,
     private readonly tracking: TrackingService,
     private readonly trail: TrailBufferService,
+    private readonly trailStore: TrailStore,
     private readonly chat: ChatService,
     private readonly destination: DestinationService,
     @Optional() private readonly bonus?: BonusService,
@@ -541,24 +543,25 @@ export class RidesService {
 
   /** What the server knows about this trip apart from what the driver says: when it started, and the readings the phone sent while it lasted. */
   private async tripEvidence(rideId: string, driverId: string, minPoints: number): Promise<TripEvidence> {
-    const { rows } = await this.pool.query(
-      `WITH started AS (
-         SELECT created_at AS t0 FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1
-       )
-       SELECT extract(epoch FROM now() - s.t0)::float8 AS elapsed_s,
+    const started = (await this.pool.query(
+      `SELECT created_at AS t0, extract(epoch FROM now() - created_at)::float8 AS elapsed_s FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1`, [rideId])).rows[0];
+    if (!started) return { elapsedS: null, trail: null }; // the server never recorded the trip starting
+    const { rows } = await this.trailStore.query(
+      `SELECT $3::float8 AS elapsed_s,
               count(p.driver_id)::int AS n,
               ST_Length(ST_MakeLine(p.location::geometry ORDER BY p.recorded_at)::geography)::float8 AS len,
-              extract(epoch FROM min(p.recorded_at) - s.t0)::float8 AS first_after_start_s,
+              extract(epoch FROM min(p.recorded_at) - $2::timestamptz)::float8 AS first_after_start_s,
               extract(epoch FROM now() - max(p.received_at))::float8 AS last_age_s
-         FROM started s
-         LEFT JOIN driver_location_points p
-                ON p.driver_id = $2 AND p.recorded_at >= s.t0 - interval '30 seconds' AND p.recorded_at <= now() + interval '60 seconds'
-               AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)
-        GROUP BY s.t0`,
-      [rideId, driverId],
-    );
+         FROM driver_location_points p
+        WHERE p.driver_id = $1 AND p.recorded_at >= $2::timestamptz - interval '30 seconds' AND p.recorded_at <= now() + interval '60 seconds'
+          AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)`,
+      [driverId, started.t0, started.elapsed_s],
+    ).catch((e) => {
+      // the trail database being down must not take the server's own timing with it: the trip is priced with no trail to compare
+      this.log.error(`could not read the trail of ride ${rideId}: ${e}`);
+      return { rows: [{ elapsed_s: started.elapsed_s, n: 0, len: null, first_after_start_s: null, last_age_s: null }] };
+    });
     const r = rows[0];
-    if (!r) return { elapsedS: null, trail: null }; // the server never recorded the trip starting
     const trail = r.n >= Math.max(2, minPoints) && r.len != null
       ? { points: r.n as number, lengthM: r.len as number, coversStart: r.first_after_start_s <= 180, fresh: r.last_age_s <= 180 }
       : null;
@@ -694,24 +697,24 @@ export class RidesService {
    * is also flagged here, with the driver's original claim, so staff can see both numbers.)
    */
   private async checkTripDistance(rideId: string, driverId: string, claimedM: number, loweredByServer = false): Promise<void> {
-    const { rows } = await this.pool.query(
-      `WITH started AS (
-         SELECT created_at AS t0 FROM ride_status_history WHERE ride_id = $1 AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1
-       )
-       SELECT count(*)::int AS n,
+    const trip = (await this.pool.query(
+      `SELECT (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1) AS t0,
+              ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng FROM rides r WHERE r.id = $1`, [rideId])).rows[0];
+    const { rows } = await this.trailStore.query(
+      `SELECT count(*)::int AS n,
               ST_Length(ST_MakeLine(p.location::geometry ORDER BY p.recorded_at)::geography)::float8 AS len
-         FROM driver_location_points p, started
-        WHERE p.driver_id = $2 AND p.recorded_at >= started.t0 - interval '30 seconds' AND p.recorded_at <= now() + interval '60 seconds'
+         FROM driver_location_points p
+        WHERE p.driver_id = $1 AND p.recorded_at >= $2::timestamptz - interval '30 seconds' AND p.recorded_at <= now() + interval '60 seconds'
           AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)`,
-      [rideId, driverId],
+      [driverId, trip?.t0 ?? null], // no recorded start: nothing matches
     );
     const points: number = rows[0].n;
     const trailM: number | null = points >= 2 && rows[0].len != null ? Math.round(rows[0].len) : null;
     // how far from the drop-off the driver's last good reading was when the trip was ended (the drop-off as it stands, so a change made on the way counts)
-    const last = (await this.pool.query(
-      `SELECT ST_Distance(p.location, r.dropoff)::float8 AS d FROM driver_location_points p JOIN rides r ON r.id = $1
-        WHERE p.driver_id = $2 AND p.recorded_at >= now() - interval '5 minutes' AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)
-        ORDER BY p.recorded_at DESC LIMIT 1`, [rideId, driverId])).rows[0] as { d: number } | undefined;
+    const last = (await this.trailStore.query(
+      `SELECT ST_Distance(p.location, ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography)::float8 AS d FROM driver_location_points p
+        WHERE p.driver_id = $1 AND p.recorded_at >= now() - interval '5 minutes' AND (p.accuracy_m IS NULL OR p.accuracy_m <= 50)
+        ORDER BY p.recorded_at DESC LIMIT 1`, [driverId, trip?.dlat ?? null, trip?.dlng ?? null])).rows[0] as { d: number } | undefined;
     const endedFarM: number | null = last ? Math.round(last.d) : null;
     // flagged when the claim is well above the route the phone recorded, or when the server itself had to lower the numbers (trip-limits.ts)
     // ...or when the trip was ended well short of the drop-off (not blocked: a driver may have a real reason to stop; staff look at it)

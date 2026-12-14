@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
-import { Pool } from 'pg';
-import { PG_POOL, REDIS } from '../common/infra.module';
+import { REDIS } from '../common/infra.module';
+import { TrailStore } from './trail-store';
 import { bufferSeconds, withLock } from './trip-buffer';
 
 export interface TrailPoint { recordedAt: Date; lat: number; lng: number; accuracyM?: number | null; speedKmh?: number | null }
@@ -11,12 +11,12 @@ const PENDING = 'trail:pending';
 const listKey = (driverId: string) => `trail:points:${driverId}`;
 const CHUNK = 1000;
 
-/** The GPS trail of drivers on a trip: held in Valkey, saved to driver_location_points in batches. */
+/** The GPS trail of drivers on a trip: held in Valkey, saved to the trail database in batches. */
 @Injectable()
 export class TrailBufferService {
   private readonly log = new Logger(TrailBufferService.name);
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
+  constructor(private readonly store: TrailStore, @Inject(REDIS) private readonly redis: Redis) {}
 
   async add(driverId: string, points: TrailPoint[]): Promise<void> {
     const receivedAt = new Date().toISOString();
@@ -53,7 +53,7 @@ export class TrailBufferService {
   }
 
   private async insert(driverId: string, rows: Stored[]): Promise<void> {
-    await this.pool.query(
+    await this.store.query(
       `INSERT INTO driver_location_points (driver_id, recorded_at, location, accuracy_m, speed_kmh, received_at)
        SELECT $1, t.ts, ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326)::geography, t.acc, t.spd, t.got
          FROM unnest($2::timestamptz[], $3::float8[], $4::float8[], $5::real[], $6::real[], $7::timestamptz[]) AS t(ts, lat, lng, acc, spd, got)

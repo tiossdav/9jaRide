@@ -80,5 +80,8 @@ BEGIN
   IF to_regprocedure('retire_location_points(integer)') IS NOT NULL THEN
     GRANT EXECUTE ON FUNCTION archive_trip_trail(uuid, text), retire_location_points(integer), archived_trip_trail(uuid) TO jaride_app;
   END IF;
+  IF to_regprocedure('archive_trail_points(uuid,text,jsonb)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION archive_trail_points(uuid, text, jsonb) TO jaride_app;
+  END IF;
 END $$;
 COMMIT;

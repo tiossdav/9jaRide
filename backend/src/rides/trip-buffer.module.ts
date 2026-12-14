@@ -5,6 +5,7 @@ import Redis from 'ioredis';
 import { REDIS } from '../common/infra.module';
 import { TrackingService } from './tracking.service';
 import { TrailBufferService } from './trail-buffer.service';
+import { TrailStore } from './trail-store';
 import { bufferSeconds } from './trip-buffer';
 
 /** Saves the buffered trails and running distances to the database every TRIP_BUFFER_SECONDS. One copy of the API does it each time. */
@@ -32,5 +33,5 @@ export class TripBufferWorker {
 }
 
 @Global()
-@Module({ providers: [TrackingService, TrailBufferService, TripBufferWorker], exports: [TrackingService, TrailBufferService] })
+@Module({ providers: [TrailStore, TrackingService, TrailBufferService, TripBufferWorker], exports: [TrailStore, TrackingService, TrailBufferService] })
 export class TripBufferModule {}
