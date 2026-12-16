@@ -9,7 +9,9 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { AuthService } from './auth/auth.service';
 import { OTP_SENDER } from './auth/auth.types';
-import { PG_POOL } from './common/infra.module';
+import type Redis from 'ioredis';
+import { PG_POOL, REDIS } from './common/infra.module';
+import { keys } from './dispatch/dispatch.types';
 import { LedgerService } from './ledger/ledger.service';
 import { PaystackClient, paystackSignature } from './payments/paystack.client';
 import { FakeProvider, TEST_KEY } from './payments/testing/fake-provider.testing';
@@ -213,6 +215,9 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
     });
 
     async function onlineDriver() {
+      // Drivers that earlier tests in this file left online at the same spot stay in matching for 20 seconds, and two drivers at one spot are a tie that
+      // either can win: on a fast machine the offer went to one of them. This test is about its own driver, so it starts with nobody else on the map.
+      await app.get<Redis>(REDIS).del(keys.geo('package'));
       const d = await login('driver', 'Driver Dee');
       driverVehiclePlate = uniquePlate();
       await pool.query(`INSERT INTO vehicles (driver_id, category, make, colour, plate) VALUES ($1, 'package', 'Toyota', 'Silver', $2)`, [d.id, driverVehiclePlate]);
