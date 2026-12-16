@@ -8,7 +8,7 @@ import { Icon, IconName } from './ui';
 import logoOnDark from './assets/logo-on-dark.png';
 import logoOnLight from './assets/logo-on-light.png';
 
-type Role = 'support' | 'finance' | 'admin' | 'business';
+type Role = 'support' | 'finance' | 'admin' | 'business' | 'partner';
 interface Child { label: string; icon: IconName; to?: string; roles?: Role[]; badge?: 'bonus' }
 interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean; badge?: 'reviews' }
 const OPS: Role[] = ['support', 'admin'];
@@ -16,7 +16,7 @@ const MONEY: Role[] = ['finance', 'admin'];
 
 // The full menu from the design. Entries without a page yet are shown but not clickable.
 const NAV: { group: string; items: Item[] }[] = [
-  { group: 'Overview', items: [{ label: 'Dashboard', icon: 'grid', to: '/', roles: OPS }] },
+  { group: 'Overview', items: [{ label: 'Dashboard', icon: 'grid', to: '/', roles: OPS }, { label: 'Business overview', icon: 'grid', to: '/partner', roles: ['partner'] }] },
   {
     group: 'Fleet',
     items: [
@@ -91,8 +91,9 @@ function Soon({ icon, label, sub, collapsed }: { icon: IconName; label: string; 
 }
 
 export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
-  const notices = useNotifications(signedIn());
   const [me, setMe] = useState<Me | null>(null);
+  // the alert feed carries safety details, so it starts only once we know who is signed in, and never for a look-only partner
+  const notices = useNotifications(signedIn() && !!me && me.role !== 'partner');
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('side') === '1'; } catch { return false; } });
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
@@ -122,7 +123,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
   const [, newMinute] = useState(0);
   useEffect(() => { const t = setInterval(() => newMinute((n) => n + 1), 60_000); return () => clearInterval(t); }, []); // the date in the header moves on at midnight
   // Finance staff have no dashboard: send them to the money overview.
-  useEffect(() => { if (me?.role === 'finance' && loc.pathname === '/') nav('/finances/wallet', { replace: true }); if (me?.role === 'business' && loc.pathname === '/') nav('/fleet', { replace: true }); }, [me, loc.pathname, nav]);
+  useEffect(() => { if (me?.role === 'finance' && loc.pathname === '/') nav('/finances/wallet', { replace: true }); if (me?.role === 'business' && loc.pathname === '/') nav('/fleet', { replace: true }); if (me?.role === 'partner' && loc.pathname === '/') nav('/partner', { replace: true }); }, [me, loc.pathname, nav]);
   useEffect(() => { try { localStorage.setItem('side', collapsed ? '1' : '0'); } catch { /* not saved */ } }, [collapsed]);
   const trail = loc.pathname === '/' ? [] : (CRUMBS.find(([p]) => loc.pathname.startsWith(p))?.[1] ?? []);
   const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric' });

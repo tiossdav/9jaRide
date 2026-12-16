@@ -31,7 +31,8 @@ export class StaffAuditInterceptor implements NestInterceptor {
     if (!req.principal) return next.handle();
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (req.method === 'GET') {
-      const watched = this.reflector.getAllAndOverride<boolean>(AUDIT_READS, targets) === true;
+      // every look by a partner is recorded (a partner only ever reads, so the trail of what they looked at is the whole of their activity)
+      const watched = this.reflector.getAllAndOverride<boolean>(AUDIT_READS, targets) === true || req.principal.role === 'partner';
       if (!watched || req.principal.kind !== 'staff') return next.handle();
     }
     const critical = req.principal.kind === 'staff' && this.reflector.getAllAndOverride<boolean>(AUDIT_CRITICAL, targets) === true;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { download } from '../api';
-import { useAction } from '../bits';
+import { useAction, useCanExport } from '../bits';
 import { Bars, Donut, Loading, Pill, Stat, dateTime, initials, naira, paymentChip, statusChip, title, useLoad } from '../ui';
 
 interface Overview {
@@ -51,6 +51,7 @@ function LogsTab() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const exp = useAction();
+  const canExport = useCanExport();
   useEffect(() => { const t = setTimeout(() => { setSearch(typed); setPage(1); }, 350); return () => clearTimeout(t); }, [typed]);
   const qs = new URLSearchParams({ page: String(page), pageSize: '20', ...(search ? { search } : {}), ...(status ? { status } : {}) });
   const { data: d, error, reload } = useLoad<List>(`/admin/console/trips?${qs}`);
@@ -59,7 +60,7 @@ function LogsTab() {
     <>
       <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <input className="input" style={{ maxWidth: 320 }} placeholder="Search trip code, rider or driver" aria-label="Search trips" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/trips.csv${status ? `?status=${status}` : ''}`, 'trips.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>
+        {canExport && (<button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/trips.csv${status ? `?status=${status}` : ''}`, 'trips.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>)}
         {exp.error && <span className="error">{exp.error}</span>}
         <div className="seg" style={{ margin: 0 }}>{STATUSES.map(([k, label]) => <button key={k} className={status === k ? 'on' : ''} onClick={() => { setStatus(k); setPage(1); }}>{label}</button>)}</div>
       </div>

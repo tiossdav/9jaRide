@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { download } from '../api';
-import { LicenceChips, Pager, SearchBox, Segmented, useAction } from '../bits';
+import { LicenceChips, Pager, SearchBox, Segmented, useAction, useCanExport } from '../bits';
 import type { LicenceCheck } from '../bits';
 import { RatingsTab } from './Insights';
 import { arrangementLabel, dateTime, formatPlate, initials, Loading, Pill, Stat, title, useLoad } from '../ui';
@@ -101,13 +101,14 @@ export default function Drivers() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<DriverStatus>('');
   const exp = useAction();
+  const canExport = useCanExport();
   const filter = new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) });
   return (
     <>
       <div className="head"><div><h1>Drivers</h1><div className="sub">Manage all driver accounts and onboarding</div></div><div className="grow" />
         {tab === 'overview' && <>
           {exp.error && <span className="error">{exp.error}</span>}
-          <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/drivers.csv${filter.size ? `?${filter}` : ''}`, 'drivers.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>
+          {canExport && (<button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download(`/admin/console/drivers.csv${filter.size ? `?${filter}` : ''}`, 'drivers.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>)}
         </>}
       </div>
       <div className="pilltabs">

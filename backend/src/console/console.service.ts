@@ -659,12 +659,13 @@ export class ConsoleService {
 
   // ------------------------------------------------------------------ money overview
 
-  async finance() {
+  /** The money overview. A partner sees the company's own accounts only: the per-owner and per-source accounts name who holds what, and are for finance. */
+  async finance(partnerView = false) {
     const rows = await this.q(
       `SELECT a.kind, a.code, COALESCE(b.balance_kobo, 0)::bigint AS kobo FROM ledger_accounts a LEFT JOIN ledger_balances b ON b.account_id = a.id`,
     );
     const sum = (kind: string) => rows.filter((r) => r.kind === kind).reduce((s, r) => s + Number(r.kobo), 0);
-    const platform = rows.filter((r) => r.kind !== 'wallet' && r.kind !== 'vehicle_savings').map((r) => ({ code: r.code, kind: r.kind, kobo: Number(r.kobo) }));
+    const platform = rows.filter((r) => r.kind !== 'wallet' && r.kind !== 'vehicle_savings' && (!partnerView || r.code.startsWith('platform:'))).map((r) => ({ code: r.code, kind: r.kind, kobo: Number(r.kobo) }));
     const [p] = await this.q(
       `SELECT count(*) FILTER (WHERE status = 'PENDING_APPROVAL')::int AS pending, COALESCE(sum(amount_kobo) FILTER (WHERE status = 'PENDING_APPROVAL'), 0)::bigint AS pending_kobo,
               COALESCE(sum(amount_kobo) FILTER (WHERE status = 'PAID'), 0)::bigint AS paid_kobo, count(*) FILTER (WHERE status = 'FAILED')::int AS failed FROM payout_requests`,

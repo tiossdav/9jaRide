@@ -5,6 +5,7 @@ import Layout from './Layout';
 import Customers from './pages/Customers';
 import Activity from './pages/Activity';
 import Dashboard from './pages/Dashboard';
+import PartnerOverview from './pages/PartnerOverview';
 import Drivers from './pages/Drivers';
 import Recordings from './pages/Recordings';
 import { Adjustments, Debts, Payouts, Reconciliation, Wallet } from './pages/Finance';
@@ -52,6 +53,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route element={signedIn() ? <Layout toggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} /> : <Navigate to="/login" replace />}>
         <Route index element={<Dashboard />} />
+        <Route path="partner" element={<PartnerOverview />} />
         <Route path="live" element={<Live />} />
         <Route path="gps-monitoring" element={<LiveTrips />} />
         <Route path="safety" element={<Safety />} />

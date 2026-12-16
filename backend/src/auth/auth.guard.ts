@@ -5,7 +5,7 @@ import { Pool } from 'pg';
 import { writeAudit } from '../common/audit';
 import { SecurityEventsService, RULES } from '../security/security-events.service';
 import { PG_POOL, REDIS } from '../common/infra.module';
-import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, ROLES, Role } from './auth.types';
+import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, ROLES, Role, SELF_SERVICE } from './auth.types';
 import { TokensService, revokedKey } from './tokens.service';
 
 export const suspendedKey = (userId: string) => `suspended:${userId}`;
@@ -50,11 +50,23 @@ export class AuthGuard implements CanActivate {
     }
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
+    // A partner is a look-only account. Whatever a route's roles say, a partner gets through only to a route that NAMES 'partner' and only to read it (GET),
+    // or to the few routes about their own sign-in. A route that names no role at all (open to any signed-in person) is therefore closed to a partner, and so
+    // is any route that is later given a write method by mistake: this is the rule that keeps "look only" true as the code grows.
+    if (principal.role === 'partner' && !this.partnerMayUse(req.method, roles, targets)) {
+      await this.recordDenial(req, principal);
+      throw new ForbiddenException('you do not have access to this');
+    }
     if (roles && !roles.includes(principal.role)) {
       await this.recordDenial(req, principal);
       throw new ForbiddenException('you do not have access to this');
     }
     return true;
+  }
+
+  private partnerMayUse(method: string, roles: Role[] | undefined, targets: any[]): boolean {
+    if (this.reflector.getAllAndOverride<boolean>(SELF_SERVICE, targets)) return true;
+    return (method === 'GET' || method === 'HEAD') && !!roles?.includes('partner');
   }
 
   /** A team member turned away from a route their role does not allow is written to the audit trail. The refusal stands even if the note cannot be written. */

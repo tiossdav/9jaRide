@@ -1,6 +1,6 @@
 import { SetMetadata, createParamDecorator, ExecutionContext } from '@nestjs/common';
 
-export type Role = 'rider' | 'driver' | 'support' | 'finance' | 'admin' | 'business';
+export type Role = 'rider' | 'driver' | 'support' | 'finance' | 'admin' | 'business' | 'partner';
 
 /** Who is calling. Always taken from the verified token, never from the request body or URL. */
 export interface Principal {
@@ -18,11 +18,17 @@ export interface Principal {
 export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
 export const ALLOW_WHILE_PASSWORD_CHANGE = 'allowWhilePasswordChange';
+export const SELF_SERVICE = 'selfService';
 
 /** Opt a route OUT of authentication. Everything else requires a valid access token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Lets a team member who has not yet chosen their own password use this route (to see who they are, and to choose it). Every other route refuses them. */
 export const AllowWhilePasswordChange = () => SetMetadata(ALLOW_WHILE_PASSWORD_CHANGE, true);
+/**
+ * Marks a route that only ever concerns the caller's own sign-in (who am I, choose my password, sign out). A read-only team member (partner) may use
+ * these even though they are not GET; everything else a partner touches must be a GET that names 'partner' in its @Roles.
+ */
+export const SelfService = () => SetMetadata(SELF_SERVICE, true);
 /** Restrict a route (or a whole controller) to these roles. Without it, any signed-in caller may use the route. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
