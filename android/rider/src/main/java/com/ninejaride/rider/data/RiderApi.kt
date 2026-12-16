@@ -171,8 +171,14 @@ class RiderApi(private val client: ApiClient) {
 
     suspend fun fileBytes(fileId: String): ByteArray = client.download("/files/$fileId")
 
-    suspend fun quote(category: String, distanceM: Int, durationS: Int): Quote {
-        val o = client.call("POST", "/rides/quote", buildJsonObject { put("category", category); put("distanceM", distanceM.coerceAtLeast(1)); put("durationS", durationS) }.toString(), auth = true)
+    /** [from] and [to] let the server price the trip for where it really goes. */
+    suspend fun quote(category: String, distanceM: Int, durationS: Int, from: MapPoint, to: MapPoint): Quote {
+        val body = buildJsonObject {
+            put("category", category); put("distanceM", distanceM.coerceAtLeast(1)); put("durationS", durationS)
+            put("pickup", buildJsonObject { put("lat", from.lat); put("lng", from.lng) })
+            put("dropoff", buildJsonObject { put("lat", to.lat); put("lng", to.lng) })
+        }
+        val o = client.call("POST", "/rides/quote", body.toString(), auth = true)
         return Quote(o.str("quoteId")!!, o.long("expectedKobo")!!, o.long("lowKobo")!!, o.long("highKobo")!!)
     }
 

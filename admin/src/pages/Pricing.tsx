@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { del, post } from '../api';
 import { Toast, useAction, useConfirm, go } from '../bits';
-import { Loading, Modal, dateTime, naira, title, useLoad } from '../ui';
+import { Loading, Modal, dateTime, naira, useLoad } from '../ui';
+import { useRideTypes } from '../rideTypes';
 
 interface Version {
   id: string; category: string; zone: string; effectiveFrom: string; baseKobo: number; perKmKobo: number; perMinuteKobo: number; waitingPerMinuteKobo: number; stopoverPerMinuteKobo?: number;
@@ -10,7 +11,6 @@ interface Version {
 
 const CHIP = { live: 'chip', scheduled: 'chip blue', pending: 'chip amber', superseded: 'chip grey' } as const;
 const LABEL = { live: 'Live', scheduled: 'Scheduled', pending: 'Awaiting approval', superseded: 'Replaced' } as const;
-const label = (c: string) => title(c === 'package' ? 'send package' : c);
 
 /** Local date-time input value ("2026-10-05T09:00") for a Date. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -18,6 +18,7 @@ const toKobo = (n: string) => Math.round(Number(n) * 100);
 
 function ProposeModal({ base, category, onClose, onDone }: { base?: Version; category: string; onClose: () => void; onDone: () => void }) {
   const naira2 = (k?: number) => (k == null ? '' : String(k / 100));
+  const { all, label } = useRideTypes();
   const [cat, setCat] = useState(category);
   const [asap, setAsap] = useState(true);
   const [when, setWhen] = useState(localInput(new Date(Date.now() + 3600_000)));
@@ -35,7 +36,7 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Propose new fees</h3>
       <div className="note">Nothing changes until a different admin approves this and the start time arrives. Trips already in progress keep their old fees.</div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="pc">Category</label><select id="pc" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>{['regular', 'comfort', 'package'].map((c) => <option key={c} value={c}>{label(c)}</option>)}</select></div>
+        <div className="field"><label htmlFor="pc">Category</label><select id="pc" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>{all.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
         <div className="field"><label htmlFor="pm">Starts</label><select id="pm" className="select" value={asap ? 'now' : 'later'} onChange={(e) => setAsap(e.target.value === 'now')}><option value="now">As soon as it is approved</option><option value="later">On a date and time I choose</option></select></div>
         {!asap && <div className="field"><label htmlFor="pw">Start date and time</label><input id="pw" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>}
         {money.map(([k, l]) => <div className="field" key={k}><label htmlFor={`f-${k}`}>{l}</label><input id={`f-${k}`} className="input" inputMode="decimal" value={f[k]} onChange={set(k)} /></div>)}
@@ -62,9 +63,12 @@ export default function Pricing() {
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   const confirm = useConfirm();
+  const { all, label } = useRideTypes();
   if (!data) return <Loading error={error} retry={reload} />;
   const cats = [...new Set(data.map((v) => v.category))];
-  const cat = category || cats[0] || 'regular';
+  const cat = category || cats[0] || all[0]?.code || '';
+  // every type that can be booked or has had fees, so a new one can be given its first fees
+  const tabs = all.filter((t) => t.active || cats.includes(t.code));
   const versions = data.filter((v) => v.category === cat);
   const live = versions.find((v) => v.state === 'live');
   const pending = versions.filter((v) => v.state === 'pending');
@@ -72,7 +76,7 @@ export default function Pricing() {
     <>
       <div className="head"><div><h1>Trip Fees</h1><div className="sub">The items that make up trip fares</div></div><div className="grow" /><button className="btn" onClick={() => setProposing(true)}>Propose new fees</button></div>
       <div className="banner">Every change is saved as a new version with a start time, and a different admin must approve it. Trips in progress keep the version they started with.</div>
-      <div className="seg">{['regular', 'comfort', 'package'].map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCategory(c)}>{label(c)}</button>)}</div>
+      <div className="seg">{tabs.map((t) => <button key={t.code} className={cat === t.code ? 'on' : ''} onClick={() => setCategory(t.code)}>{t.label}</button>)}</div>
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       {pending.length > 0 && (
         <div className="card" style={{ marginBottom: 14, borderColor: 'var(--gold)' }}>

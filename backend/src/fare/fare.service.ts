@@ -3,6 +3,7 @@ import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { Fare, Measured, Rates, computeFare, estimateFare } from './fare.calc';
 import { percentOf, roundToStep } from '../common/money';
+import { NO_SURGE, Place, SurgeService } from '../surge/surge.service';
 
 // The one price list for the whole country. The key is a legacy name: approved pricing rows can never be changed, so it was kept.
 const DEFAULT_ZONE = 'lagos';
@@ -39,8 +40,9 @@ export interface StoredFare extends Fare {
   created: boolean;
 }
 
-function ratesFromRow(row: any): Rates {
+function ratesFromRow(row: any, surgeBps = NO_SURGE): Rates {
   return {
+    surgeBps,
     baseKobo: Number(row.base_kobo),
     perKmKobo: Number(row.per_km_kobo),
     perMinuteKobo: Number(row.per_minute_kobo),
@@ -56,7 +58,7 @@ function ratesFromRow(row: any): Rates {
 
 @Injectable()
 export class FareService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly surge: SurgeService) {}
 
   /** The approved pricing version in force at `at`. Unapproved or future versions are never used. */
   private async activeVersion(db: Pick<Pool, 'query'>, category: string, at: Date) {
@@ -79,18 +81,21 @@ export class FareService {
     category: string,
     trip: { distanceM: number; durationS: number },
     at = new Date(),
+    places: { pickup?: Place; dropoff?: Place } = {},
   ): Promise<QuoteResult> {
     const version = await this.activeVersion(this.pool, category, at);
-    const est = estimateFare(ratesFromRow(version), trip);
+    const surge = await this.surge.forTrip(places.pickup, places.dropoff, at);
+    const est = estimateFare(ratesFromRow(version, surge.bps), trip);
     const { rows } = await this.pool.query(
-      `INSERT INTO fare_quotes (rider_id, category, pricing_version_id, distance_m, duration_s, expected_kobo, low_kobo, high_kobo, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz + make_interval(secs => $10))
+      `INSERT INTO fare_quotes (rider_id, category, pricing_version_id, distance_m, duration_s, expected_kobo, low_kobo, high_kobo, expires_at, surge_bps, surge_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz + make_interval(secs => $10), $11, $12)
        RETURNING id, expires_at`,
       [
         riderId, category, version.id, trip.distanceM, trip.durationS,
-        est.expectedKobo, est.lowKobo, est.highKobo, at, version.quote_validity_seconds,
+        est.expectedKobo, est.lowKobo, est.highKobo, at, version.quote_validity_seconds, surge.bps, surge.name,
       ],
     );
+    // surge is already inside these figures and is not told apart to the rider; it is kept on the quote for staff
     return { quoteId: rows[0].id, ...est, expiresAt: rows[0].expires_at };
   }
 
@@ -99,10 +104,10 @@ export class FareService {
    * changed drop-off does to the fare (the new remaining route against the old one). No booking fee or daily tax is added again.
    */
   async remainingEstimate(db: Pick<Pool, 'query'>, rideId: string, trip: { distanceM: number; durationS: number }) {
-    const { rows } = await db.query(`SELECT pv.* FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id WHERE r.id = $1`, [rideId]);
+    const { rows } = await db.query(`SELECT pv.*, q.surge_bps FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id LEFT JOIN fare_quotes q ON q.id = r.fare_quote_id WHERE r.id = $1`, [rideId]);
     if (!rows[0]) throw new Error(`ride ${rideId} was never priced`);
-    const rates = ratesFromRow(rows[0]);
-    const raw = Math.round((rates.perKmKobo * trip.distanceM) / 1000) + Math.round((rates.perMinuteKobo * trip.durationS) / 60);
+    const rates = ratesFromRow(rows[0], rows[0].surge_bps ?? NO_SURGE);
+    const raw = percentOf(Math.round((rates.perKmKobo * trip.distanceM) / 1000) + Math.round((rates.perMinuteKobo * trip.durationS) / 60), rates.surgeBps ?? NO_SURGE);
     const expectedKobo = roundToStep(raw, rates.roundingStepKobo);
     return {
       expectedKobo,
@@ -113,22 +118,22 @@ export class FareService {
 
   /** What a trip in progress costs so far: the booking fee, daily tax and the distance and time fees on what has been driven, by the pricing the ride was booked under. */
   async running(db: Pick<Pool, 'query'>, rideId: string, trip: { distanceM: number; durationS: number; waitingS?: number; stopoverS?: number }): Promise<number | null> {
-    const { rows } = await db.query(`SELECT pv.* FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id WHERE r.id = $1`, [rideId]);
+    const { rows } = await db.query(`SELECT pv.*, q.surge_bps FROM rides r JOIN pricing_versions pv ON pv.id = r.pricing_version_id LEFT JOIN fare_quotes q ON q.id = r.fare_quote_id WHERE r.id = $1`, [rideId]);
     if (!rows[0]) return null;
-    return computeFare(ratesFromRow(rows[0]), { distanceM: trip.distanceM, durationS: trip.durationS, waitingS: trip.waitingS ?? 0, stopoverS: trip.stopoverS ?? 0 }).totalKobo;
+    return computeFare(ratesFromRow(rows[0], rows[0].surge_bps ?? NO_SURGE), { distanceM: trip.distanceM, durationS: trip.durationS, waitingS: trip.waitingS ?? 0, stopoverS: trip.stopoverS ?? 0 }).totalKobo;
   }
 
   /** An indicative price for a trip that is not being booked right now (a scheduled ride). Stores nothing. */
-  async preview(category: string, trip: { distanceM: number; durationS: number }, at = new Date()) {
+  async preview(category: string, trip: { distanceM: number; durationS: number }, at = new Date(), places: { pickup?: Place; dropoff?: Place } = {}) {
     const version = await this.activeVersion(this.pool, category, at);
-    return estimateFare(ratesFromRow(version), trip);
+    return estimateFare(ratesFromRow(version, (await this.surge.forTrip(places.pickup, places.dropoff, at)).bps), trip);
   }
 
   /**
    * Tie a still-live quote to a new ride, so the ride is priced by the version it was quoted under.
    * Call inside the ride-request transaction. Later fee changes never touch it (new rides only).
    */
-  async attachQuote(client: PoolClient, rideId: string, riderId: string, quoteId: string): Promise<void> {
+  async attachQuote(client: PoolClient, rideId: string, riderId: string, quoteId: string, at = new Date()): Promise<void> {
     const res = await client.query(
       `UPDATE rides r SET fare_quote_id = q.id, pricing_version_id = q.pricing_version_id, updated_at = now()
          FROM fare_quotes q
@@ -141,6 +146,12 @@ export class FareService {
       [rideId, quoteId, riderId],
     );
     if (res.rowCount === 0) throw new QuoteInvalidError();
+    // The quote must cover where the ride is really booked from and to: a price asked for elsewhere (or without saying where) cannot dodge a surge area.
+    const booked = (await client.query(
+      `SELECT ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng, q.surge_bps
+         FROM rides r JOIN fare_quotes q ON q.id = r.fare_quote_id WHERE r.id = $1`, [rideId])).rows[0];
+    const due = await this.surge.forTrip({ lat: booked.plat, lng: booked.plng }, { lat: booked.dlat, lng: booked.dlng }, at, client);
+    if (due.bps > booked.surge_bps) throw new QuoteInvalidError();
   }
 
   /**
@@ -150,7 +161,7 @@ export class FareService {
    */
   async finalize(client: PoolClient, rideId: string, measured: Measured): Promise<StoredFare> {
     const { rows } = await client.query(
-      `SELECT r.id, r.pricing_version_id, q.low_kobo + x.low AS low_kobo, q.high_kobo + x.high AS high_kobo
+      `SELECT r.id, r.pricing_version_id, q.surge_bps, q.low_kobo + x.low AS low_kobo, q.high_kobo + x.high AS high_kobo
          FROM rides r LEFT JOIN fare_quotes q ON q.id = r.fare_quote_id
          CROSS JOIN LATERAL (SELECT COALESCE(sum(delta_low_kobo), 0) AS low, COALESCE(sum(delta_high_kobo), 0) AS high FROM ride_destination_changes WHERE ride_id = r.id) x
         WHERE r.id = $1 FOR UPDATE OF r`,
@@ -164,7 +175,7 @@ export class FareService {
 
     if (!ride.pricing_version_id) throw new Error(`ride ${rideId} was never priced: no quote attached`);
     const versionRow = (await client.query(`SELECT * FROM pricing_versions WHERE id = $1`, [ride.pricing_version_id])).rows[0];
-    const fare = computeFare(ratesFromRow(versionRow), measured);
+    const fare = computeFare(ratesFromRow(versionRow, ride.surge_bps ?? NO_SURGE), measured);
 
     // The estimate guard is an open decision (spec). Until it is made, a fare above the shown range is
     // charged as computed but flagged for review, never silently capped or ignored.

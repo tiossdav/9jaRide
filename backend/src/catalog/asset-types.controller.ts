@@ -19,6 +19,7 @@ export class AssetTypesController {
   constructor(private readonly types: AssetTypesService) {}
 
   @Roles('support', 'finance', 'admin') @Get() list() { return this.types.list(); }
+  @Roles('support', 'finance', 'admin', 'business') @Get('names') names() { return this.types.names(); }
   @Roles('admin') @Post() @HttpCode(204) async create(@Body() dto: CreateDto) { await this.types.create(dto); }
   @Roles('admin') @Patch(':code') @HttpCode(204) async update(@Param('code') code: string, @Body() dto: UpdateDto) { await this.types.update(code, dto); }
 }

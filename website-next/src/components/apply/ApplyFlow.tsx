@@ -3,11 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, arrangements as loadArrangements, endSession, existingApplication, me, sessionStore, signedInBefore, submitApplication, withRetry } from "@/lib/driverApi";
-import type { Arrangement, ExistingApplication } from "@/lib/driverApi";
+import { ApiError, endSession, existingApplication, me, sessionStore, signedInBefore, signupOptions, submitApplication, withRetry } from "@/lib/driverApi";
+import type { Arrangement, ExistingApplication, RideType } from "@/lib/driverApi";
 import { AccountFlow } from "./AccountFlow";
 import { DocumentsStep } from "./DocumentsStep";
 import { Done, Status, WrongKind } from "./Finish";
+import { CATEGORIES } from "@/lib/applyRules";
 import { AboutStep, ArrangementStep, KinStep, VehicleStep } from "./Steps";
 import { VERIFY_MESSAGES } from "@/lib/messages";
 import { AutofillForm, Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
@@ -57,6 +58,7 @@ export function ApplyFlow() {
   const [step, setStep] = useState(0);
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
   const [options, setOptions] = useState<Arrangement[] | null>(null);
+  const [types, setTypes] = useState<readonly RideType[]>(CATEGORIES);
   const [app, setApp] = useState<ExistingApplication | null>(null);
   // set while a driver fixes what staff asked for (the items staff named; empty = nothing specific, so every step after "how you'll drive")
   const [updating, setUpdating] = useState<string[] | null>(null);
@@ -79,6 +81,8 @@ export function ApplyFlow() {
   const clearServer = useCallback(() => setServer((s) => (Object.keys(s).length ? {} : s)), []);
   const set = useCallback((p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setServer((s) => (Object.keys(s).length ? {} : s)); setNotice(null); }, []);
   const { busyKind, preview, problem: uploadProblem, clearProblem, upload } = usePictures(d.uploads, setD, clearServer);
+  // a saved form may hold a type that is no longer offered: the first one offered is shown and sent instead
+  const category = types.some((t) => t.code === d.category) ? d.category : types[0].code;
   const arr = useMemo(() => options?.find((o) => o.code === d.arrangement) ?? null, [options, d.arrangement]);
   const flow = useMemo(() => (updating ? stepsToFix(updating, d.arrangement) : stepsFor(d.arrangement)), [d.arrangement, updating]);
   const position = flow.indexOf(step); // where this step is in the steps that apply to the chosen way of driving
@@ -115,9 +119,10 @@ export function ApplyFlow() {
     try {
       // all three at once (a driver who is signed in waits for the slowest, not the sum), and each is tried again by itself if the connection or the
       // database was only briefly away: one request that hiccups is not a reason to send the other two again
-      const [who, opts, existing] = await Promise.all([withRetry(() => me()), withRetry(() => loadArrangements()), withRetry(() => existingApplication())]);
+      const [who, opts, existing] = await Promise.all([withRetry(() => me()), withRetry(() => signupOptions()), withRetry(() => existingApplication())]);
       if (who.role !== "driver") { await endSession(); setStage("wrong"); return; }
-      setOptions(opts);
+      setOptions(opts.arrangements);
+      if (opts.categories.length) setTypes(opts.categories);
       if (existing) { sync.current?.stop(); sync.current = null; setApp(existing); setStage("status"); return; }
       if (sync.current && sync.current.owner === who.id) {
         // the same driver signed back in (the sign-in had expired while they were filling the form): keep the form exactly as it is, including what was typed since the last save
@@ -184,7 +189,7 @@ export function ApplyFlow() {
     if (sending.current) return;
     sending.current = true; setSubmitting(true); setNotice(null);
     try {
-      await submitApplication(buildApplication(d, arr));
+      await submitApplication(buildApplication({ ...d, category }, arr));
       await sync.current?.finish(); sync.current = null;
       setStage("done");
       setTimeout(() => cardTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
@@ -271,7 +276,7 @@ export function ApplyFlow() {
             {step === 0 ? <ArrangementStep d={d} set={set} problems={shown} options={options} /> : null}
             {step === 1 ? <AboutStep d={d} set={set} problems={shown} photo={{ preview, busy: busyKind === "selfie", pick: (f) => void upload("selfie", f), problem: uploadProblem?.kind === "selfie" ? uploadProblem.message : null }} /> : null}
             {step === 2 ? <KinStep d={d} set={set} problems={shown} /> : null}
-            {step === 3 ? <VehicleStep d={d} set={set} problems={shown} arr={arr} /> : null}
+            {step === 3 ? <VehicleStep d={{ ...d, category }} set={set} problems={shown} arr={arr} types={types} /> : null}
             {step === 4 ? <DocumentsStep d={d} set={set} problems={shown} arr={arr} busyKind={busyKind} uploadProblem={uploadProblem} onUpload={(k, f) => void upload(k, f)} only={updating ? documentsToFix(updating) : undefined} /> : null}
             {notice ? <Notice tone={tried ? "bad" : "info"}>{notice}</Notice> : null}
             <Buttons>

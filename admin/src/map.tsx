@@ -13,6 +13,8 @@ export interface MapDot {
   place?: boolean;
 }
 /** A path on the map, for example the way a trip has travelled. */
+/** An area drawn on the map, for example where surge applies. */
+export interface MapCircle { lat: number; lng: number; radiusM: number; color: string }
 export interface MapLine { points: [number, number][]; color: string; dashed?: boolean; weight?: number }
 
 /** Where the map looks before there is anything to show: Lagos, where 9jaRide operates. */
@@ -57,7 +59,7 @@ function dotElement(d: MapDot): HTMLElement {
  * The live map, drawn by Google Maps. It frames whatever it is given the first time dots appear (and shows Lagos, the operating area, until then), then
  * leaves the camera alone so staff can pan and zoom while the dots move. Without a key it says so, instead of showing an empty grey box.
  */
-export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null }) {
+export function LiveMap({ dots, lines = [], height = 340, focus = null, circles = [], onPick }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null; circles?: MapCircle[]; onPick?: (lat: number, lng: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(!KEY);
@@ -108,6 +110,20 @@ export function LiveMap({ dots, lines = [], height = 340, focus = null }: { dots
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- frame only reads the map this effect already depends on
   }, [map, dots, lines]);
+
+  const rings = useRef<google.maps.Circle[]>([]);
+  useEffect(() => {
+    if (!map) return;
+    rings.current.forEach((c) => c.setMap(null));
+    rings.current = circles.map((c) => new google.maps.Circle({ map, center: { lat: c.lat, lng: c.lng }, radius: c.radiusM, strokeColor: c.color, strokeWeight: 2, fillColor: c.color, fillOpacity: 0.15, clickable: false }));
+  }, [map, circles]);
+
+  // pressing the map picks that point
+  useEffect(() => {
+    if (!map || !onPick) return;
+    const listener = map.addListener('click', (e: google.maps.MapMouseEvent) => { if (e.latLng) onPick(e.latLng.lat(), e.latLng.lng()); });
+    return () => listener.remove();
+  }, [map, onPick]);
 
   // asked to look at one place (a chosen trip): frame its points, once each time the choice changes
   const focusKey = focus && focus.length ? focus.map((p) => p.join(',')).join(';') : '';

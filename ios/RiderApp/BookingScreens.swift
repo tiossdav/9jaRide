@@ -11,7 +11,7 @@ let nigeriaZoom = 5.6
 func fareRange(_ low: Kobo, _ high: Kobo) -> String { low == high ? naira(low) : "\(naira(low)) - \(naira(high))" }
 
 func categoryBlurb(_ c: String) -> String {
-    switch c { case "regular": return "Affordable everyday rides"; case "comfort": return "Newer cars, more space"; default: return "Send a parcel across town" }
+    switch c { case "regular": return "Affordable everyday rides"; case "comfort": return "Newer cars, more space"; case "package": return "Send a parcel across town"; default: return "Everyday rides" }
 }
 func categoryIcon(_ c: String) -> [String] { c == "package" ? Ic.box : Ic.car }
 
