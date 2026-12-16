@@ -46,36 +46,33 @@ What support does not have: the team page, role changes, fee or setting changes,
 
 **Changed in this release:** support can no longer download the full CSV lists of drivers, customers and trips. Those hold names, phone numbers and emails for everyone at once, and no support task needs them. Admins can still download them, and every download is written to the activity log (trip downloads were not logged before; they are now). Support still sees the same people one at a time, on screen.
 
-## Business partner (new, look only)
+## Business partner (new, view only)
 
-A partner sees one page, **Business overview**, built from four read-only server routes:
+A partner sees **everything an administrator can see, and can change nothing.** Their menu is the admin menu without Trip Recordings, and a banner says "View only". They can open the lists and summaries: dashboard, trips, drivers, customers, vehicles, support queue, safety, revenue, wallets and ledger, payouts, stakeholder payouts, settings and fees, the team list and the activity log.
 
-| What | Where it comes from |
-|---|---|
-| Customers, drivers, vehicles, trips today, people counts | dashboard totals |
-| Trip counts by status, last 7 days of fares | trips overview |
-| Fares, commission, tax by day, ride type and payment method | revenue summary |
-| Payouts paid, waiting and failed; company account totals | finance summary (company accounts only) |
+Kept hidden from partners, because they show a person's private details (the server refuses them even if someone types the address):
 
-Everything a partner sees is a total. The answers contain no names, phone numbers, emails, documents, identity numbers, bank details or other personal information, and a test checks that.
+- a person's own detail page, a driver application with its documents, a rider's identity check, and every uploaded document or photo;
+- trip recordings, and the GPS trail of a trip;
+- every download (the CSV lists of drivers, customers, trips and activity);
+- a driver's bank account number is shown only as the last four digits.
 
-How "look only" is enforced (`backend/src/auth/auth.guard.ts`):
+How "view only" is enforced (`backend/src/auth/auth.guard.ts`), in one rule:
 
-- A partner can only use a route that names `partner` in its allowed roles **and** is a GET. The list is exactly the four routes above.
-- A route that names no role (open to any signed-in person) is closed to a partner.
-- Anything that creates, edits, deletes, approves, suspends, pays out or exports is refused with 403, including any route added later by mistake. The only exceptions are the person's own sign-in actions: see who I am, choose my password, sign out.
-- A test (`backend/src/partner-access.int.spec.ts`) signs in as a partner and tries every route of the running application. It fails if a partner can reach anything beyond the four routes, or can change anything.
-- Every look by a partner, and every refused attempt, is written to the activity log.
-- A partner receives no alert feed (it carries safety details).
+- A partner gets through only to a **GET** on a route an administrator may use, minus the private routes above, or to their own sign-in routes (who am I, choose a password, sign out).
+- Anything that creates, edits, deletes, approves, pays out, suspends or exports is refused with 403, including any write route added later by mistake. A route that names no role (open to any signed-in person) is closed to them too.
+- A new read route that an administrator can open is open to partners automatically. If it shows private details, mark it `@AuditReads()` (it is then closed to partners) or `@NoPartner()`.
+- The screens keep their buttons, but a partner who presses one is told they have view-only access. The server is what actually refuses.
+- Tests (`backend/src/partner-access.int.spec.ts`) sign in as a partner and try every write route and every route open to anyone signed in, and check the private routes are refused. Every look and every refusal is written to the activity log. A partner receives no alert feed.
 
 ## Decisions that are yours to make
 
 I did not decide these. The first line of each is how it works today.
 
-1. **Do partners see only totals, or also individual ledgers and payout lists?** Today: totals only. Other stakeholders' shares (Stakeholder payouts page) are not shown, because one partner would see the other's figures. Say if both should see the ownership split.
-2. **Should a partner be able to export anything?** Today: no exports at all.
-3. **Does a partner see the whole platform, or only part of it?** Today: the whole platform. The `business` role is limited to one company; `partner` is not.
-4. **Activity history for partners.** Today: partners get trends and totals, not the staff activity log, which holds staff names, addresses and what each person did.
+1. **Stakeholder payouts.** Each partner sees the full Stakeholder payouts page, including what the other parties are owed. Revenue is not split yet (Revenue Setup has one party, Platform, at 100%). If partners should not see each other's shares, say so before you split revenue.
+2. **Exports and documents.** Partners get no downloads and no identity documents or recordings. Say so if any should be opened to them.
+3. **Does a partner see the whole platform, or only part of it?** The whole platform. The `business` role is limited to one company; `partner` is not.
+4. **The activity log.** Partners can read it, and it holds staff names, addresses and what each person did.
 5. **Support and identity documents.** Today support can open driver applications, including the documents a driver uploaded, and a rider's identity check. That is needed to review applications, but it is sensitive. Options: keep as is; limit applications to admins; or limit support to the status of a check without the document.
 6. **Support approving driver applications.** Today support can approve and reject them. Many companies keep that to admins or an onboarding team.
 7. **Support suspending accounts.** Today support can suspend and reinstate riders, drivers and vehicles, with a written reason that is recorded. Keep, or limit to admins?

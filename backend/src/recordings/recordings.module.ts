@@ -4,7 +4,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Request, Response } from 'express';
-import { CurrentUser, Principal, Roles } from '../auth/auth.types';
+import { CurrentUser, Principal, NoPartner, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { MAX_SEGMENT_BYTES, RecordingsService, storageFromEnv } from './recordings.service';
 
@@ -44,6 +44,7 @@ export class DriverRecordingsController {
 /** Super-admins only. Searching lists; listening and downloading are each written to the audit log before any audio is sent. */
 @Controller('admin/recordings')
 @Roles('admin')
+@NoPartner() // a trip's audio is the most private thing the platform holds
 export class AdminRecordingsController {
   constructor(private readonly recordings: RecordingsService) {}
 

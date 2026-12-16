@@ -68,8 +68,14 @@ const SAYS: [RegExp, string][] = [
   [/request-changes|reject/, 'Please wait while your answer is being sent...'],
 ];
 const says = (path: string) => SAYS.find(([r]) => r.test(path))?.[1] ?? 'Please wait...';
+/** A look-only account (business partner): the screens still show their buttons, but a change is stopped here with a plain message. The server refuses it anyway. */
+let viewOnly = false;
+export const setViewOnly = (on: boolean) => { viewOnly = on; };
+const VIEW_ONLY_MESSAGE = 'You have view-only access, so you cannot change anything.';
+
 async function whileWriting<T>(method: string, path: string, run: () => Promise<T>): Promise<T> {
   if (method === 'GET') return run();
+  if (viewOnly && !path.startsWith('/auth/')) throw new ApiError(403, VIEW_ONLY_MESSAGE);
   const text = says(path);
   writing = [...writing, text]; tell();
   try { return await run(); } finally { const i = writing.indexOf(text); writing = [...writing.slice(0, i), ...writing.slice(i + 1)]; tell(); }

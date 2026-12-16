@@ -13,7 +13,7 @@ export const ROLE_TEXT: Record<StaffRole, { label: string; blurb: string }> = {
   admin: { label: 'Admin', blurb: 'Everything, including the team, activity logs and money approvals.' },
   finance: { label: 'Finance', blurb: 'Wallet, payouts, adjustments and reconciliation. Approves money requests.' },
   support: { label: 'Support', blurb: 'Operations: trips, drivers, customers, safety. Can request adjustments, not approve them.' },
-  partner: { label: 'Business partner', blurb: 'Look only: business totals, revenue and payout summaries. Cannot change anything and sees no names, phone numbers or documents.' },
+  partner: { label: 'Business partner', blurb: 'View only: sees what an administrator sees, and cannot change, approve, pay out or download anything. Identity documents, trip recordings and exports stay hidden.' },
 };
 
 const stateOf = (m: Member) => (!m.active ? <Pill tone="red">Switched off</Pill> : m.pendingFirstLogin ? <Pill tone="amber">Pending</Pill> : <Pill tone="green">Active</Pill>);
@@ -166,17 +166,17 @@ export function MemberDetail() {
 // ---------------------------------------------------------------- roles (fixed in the server)
 
 const MODULES: [string, Record<StaffRole, string>][] = [
-  ['Dashboard and live operations', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
-  ['Safety Center (SOS)', { admin: 'View and act', support: 'View and act', finance: '-', partner: '-' }],
-  ['Drivers and onboarding', { admin: 'View and act', support: 'View and act', finance: '-', partner: '-' }],
-  ['Customers, vehicles and trips', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
+  ['Dashboard and live operations', { admin: 'View', support: 'View', finance: '-', partner: 'View' }],
+  ['Safety Center (SOS)', { admin: 'View and act', support: 'View and act', finance: '-', partner: 'View' }],
+  ['Drivers and onboarding', { admin: 'View and act', support: 'View and act', finance: '-', partner: 'View' }],
+  ['Customers, vehicles and trips', { admin: 'View', support: 'View', finance: '-', partner: 'View' }],
   ['Suspend and reinstate accounts', { admin: 'Yes', support: 'Yes', finance: '-', partner: '-' }],
   ['Request refunds and adjustments', { admin: 'Yes', support: 'Yes', finance: 'Yes', partner: '-' }],
   ['Approve adjustments and payouts', { admin: 'Yes', support: '-', finance: 'Yes', partner: '-' }],
-  ['Wallet, reconciliation and payment exceptions', { admin: 'View and act', support: '-', finance: 'View and act', partner: '-' }],
-  ['Trip fees', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
-  ['Team and roles', { admin: 'Yes', support: '-', finance: '-', partner: '-' }],
-  ['Activity logs', { admin: 'View', support: '-', finance: '-', partner: '-' }],
+  ['Wallet, reconciliation and payment exceptions', { admin: 'View and act', support: '-', finance: 'View and act', partner: 'View' }],
+  ['Trip fees', { admin: 'View', support: 'View', finance: '-', partner: 'View' }],
+  ['Team and roles', { admin: 'Yes', support: '-', finance: '-', partner: 'View' }],
+  ['Activity logs', { admin: 'View', support: '-', finance: '-', partner: 'View' }],
 ];
 
 export function Roles() {

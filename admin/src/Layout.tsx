@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { get, logout, signedIn } from './api';
+import { get, logout, setViewOnly, signedIn } from './api';
 import { NotificationBell, NotificationStack, SosIndicator, useNotifications } from './Notifications';
 import { useConfirm } from './bits';
 import { ChangePassword } from './ChangePassword';
@@ -9,8 +9,10 @@ import logoOnDark from './assets/logo-on-dark.png';
 import logoOnLight from './assets/logo-on-light.png';
 
 type Role = 'support' | 'finance' | 'admin' | 'business' | 'partner';
-interface Child { label: string; icon: IconName; to?: string; roles?: Role[]; badge?: 'bonus' }
-interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean; badge?: 'reviews' }
+interface Child { label: string; icon: IconName; to?: string; roles?: Role[]; badge?: 'bonus'; noPartner?: boolean }
+interface Item { label: string; icon: IconName; to?: string; children?: Child[]; roles?: Role[]; end?: boolean; badge?: 'reviews'; noPartner?: boolean }
+/** A look-only partner sees every entry an admin sees (the server refuses anything that changes data), except those marked as too private to show. */
+const shownTo = (e: { roles?: Role[]; noPartner?: boolean }, role?: string) => !e.roles || !role || (role === 'partner' ? e.roles.includes('admin') && !e.noPartner : e.roles.includes(role as Role));
 const OPS: Role[] = ['support', 'admin'];
 const MONEY: Role[] = ['finance', 'admin'];
 
@@ -35,7 +37,7 @@ const NAV: { group: string; items: Item[] }[] = [
       { label: 'Vehicles', icon: 'car', to: '/vehicles', roles: OPS },
       { label: 'Trips', icon: 'route', to: '/trips', roles: OPS },
       { label: 'Support', icon: 'help', to: '/support', roles: OPS },
-      { label: 'Trip Recordings', icon: 'shield', to: '/recordings', roles: ['admin'] },
+      { label: 'Trip Recordings', icon: 'shield', to: '/recordings', roles: ['admin'], noPartner: true },
     ],
   },
   {
@@ -102,6 +104,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
   const nav = useNavigate();
   const loc = useLocation();
   useEffect(() => { get('/me').then(setMe).catch(() => undefined); }, []);
+  useEffect(() => { setViewOnly(me?.role === 'partner'); return () => setViewOnly(false); }, [me?.role]);
   // awards waiting for approval, shown beside "Bonus Awards" in the menu (only those who can approve ask)
   const [pendingBonus, setPendingBonus] = useState(0);
   // trips that need staff (a quiet phone, a stopped car, a driver stuck at the destination, a held fare), beside Trip Reviews in the menu
@@ -123,7 +126,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
   const [, newMinute] = useState(0);
   useEffect(() => { const t = setInterval(() => newMinute((n) => n + 1), 60_000); return () => clearInterval(t); }, []); // the date in the header moves on at midnight
   // Finance staff have no dashboard: send them to the money overview.
-  useEffect(() => { if (me?.role === 'finance' && loc.pathname === '/') nav('/finances/wallet', { replace: true }); if (me?.role === 'business' && loc.pathname === '/') nav('/fleet', { replace: true }); if (me?.role === 'partner' && loc.pathname === '/') nav('/partner', { replace: true }); }, [me, loc.pathname, nav]);
+  useEffect(() => { if (me?.role === 'finance' && loc.pathname === '/') nav('/finances/wallet', { replace: true }); if (me?.role === 'business' && loc.pathname === '/') nav('/fleet', { replace: true }); }, [me, loc.pathname, nav]);
   useEffect(() => { try { localStorage.setItem('side', collapsed ? '1' : '0'); } catch { /* not saved */ } }, [collapsed]);
   const trail = loc.pathname === '/' ? [] : (CRUMBS.find(([p]) => loc.pathname.startsWith(p))?.[1] ?? []);
   const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric' });
@@ -140,7 +143,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
           <span className="role">{me?.role === 'admin' ? 'SuperAdmin' : roleLabel(me?.role)}</span>
         </div>
         <nav className="menu">
-          {NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || !me || i.roles.includes(me.role as Role)) })).filter((g) => g.items.length > 0).map((g) => (
+          {NAV.map((g) => ({ ...g, items: g.items.filter((i) => shownTo(i, me?.role)) })).filter((g) => g.items.length > 0).map((g) => (
             <Fragment key={g.group}>
               <div className="nav-group">{g.group}</div>
               {g.items.map((i) => {
@@ -155,7 +158,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
                       </button>
                       {expanded && !collapsed && (
                         <div className="sub-nav">
-                          {i.children.filter((c) => !c.roles || !me || c.roles.includes(me.role as Role)).map((c) => c.to
+                          {i.children.filter((c) => shownTo(c, me?.role)).map((c) => c.to
                             ? <NavLink key={c.label} to={c.to} className={({ isActive }) => 'nav sub' + (isActive ? ' on' : '')}><Icon name={c.icon} size={16} /><span>{c.label}</span>{c.badge === 'bonus' && pendingBonus > 0 && <span className="nav-count" aria-label={`${pendingBonus} waiting`}>{pendingBonus}</span>}</NavLink>
                             : <Soon key={c.label} icon={c.icon} label={c.label} sub />)}
                         </div>
@@ -199,7 +202,7 @@ export default function Layout({ toggleTheme }: { toggleTheme: () => void }) {
         </header>
         {/* Someone invited with a one-time password must choose their own before anything else. The server refuses every other request until they do, so the page is held
             back until then: opened behind the dialog it would load into an error that stays on screen after the password is changed. */}
-        <main className="page">{me?.mustChangePassword ? null : <Outlet context={{ me, today }} />}</main>
+        <main className="page">{me?.role === 'partner' && !me.mustChangePassword && <div className="banner">View only: you can see everything an administrator sees, but you cannot change anything.</div>}{me?.mustChangePassword ? null : <Outlet context={{ me, today }} />}</main>
         <NotificationStack api={notices} />
       </div>
       {confirm.node}

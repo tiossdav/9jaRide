@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseInterceptors } from '@nestjs/common';
 import { Request } from 'express';
 import { Type } from 'class-transformer';
-import { CurrentUser, Principal } from '../auth/auth.types';
+import { CurrentUser, NoPartner, Principal } from '../auth/auth.types';
 import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { NotificationsService } from './notifications.service';
 import { PricingAdminService } from './pricing-admin.service';
@@ -75,7 +75,7 @@ export class ConsoleController {
   @Roles('support', 'finance', 'admin') @Get('notifications')
   notifications(@CurrentUser() me: Principal, @Query() q: SinceQuery) { return this.notices.feed(me.role, q.since ?? new Date(Date.now() - 3_600_000)); }
 
-  @Roles('support', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('dashboard') dashboard() { return this.console.dashboard(); }
+  @Get('dashboard') dashboard() { return this.console.dashboard(); }
   @Get('live') live() { return this.console.live(); }
   /** Live trip GPS monitoring: every trip in progress with its driver's position, and one trip in full. */
   @Get('live-trips') async liveTrips(@CurrentUser() me: Principal, @Req() req: Request) {
@@ -92,7 +92,7 @@ export class ConsoleController {
   /** Keeps a trip's trail past the retention period (for a dispute or an investigation). */
   @Post('trips/:id/keep-trail') @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
   keepTrail(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: { reason?: string }) { return this.console.keepTrail(id, me.id, body?.reason); }
-  @Roles('support', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
+  @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
 
   @Get('trips')
   trips(@Query() q: TripsQuery) {
@@ -109,15 +109,15 @@ export class ConsoleController {
   // shows a person's identity numbers, address and next of kin: every look by a team member is written to the audit trail
   @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }
   @Get('vehicles') vehicles(@Query() q: PeopleQuery) { return this.console.vehicles({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
-  @Roles('finance', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('finance') finance(@CurrentUser() me: Principal) { return this.console.finance(me.role === 'partner'); }
+  @Roles('finance', 'admin') @Get('finance') finance() { return this.console.finance(); }
   @Roles('admin') @Get('activity') activity(@Query() q: PeopleQuery) { return this.console.activity({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
-  @Roles('finance', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('revenue') revenue(@Query() q: DaysQuery) { return this.console.revenue(q.days ?? 30); }
+  @Roles('finance', 'admin') @Get('revenue') revenue(@Query() q: DaysQuery) { return this.console.revenue(q.days ?? 30); }
   @Roles('finance', 'admin') @Get('ledger') ledger(@Query() q: LedgerQuery) { return this.console.ledger({ search: q.search, kind: q.kind, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
   @Roles('finance', 'admin') @Get('ledger/:id') ledgerEntries(@Param('id', ParseUUIDPipe) id: string) { return this.console.ledgerEntries(id); }
   @Get('ratings') ratings() { return this.console.ratings(); }
   @Roles('admin') @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('trips.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="trips.csv"')
   tripsCsv(@Query() q: TripsQuery) { return this.console.tripsCsv(q.status); }
-  @Roles('admin') @Get('activity.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="activity.csv"')
+  @NoPartner() @Roles('admin') @Get('activity.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="activity.csv"')
   activityCsv() { return this.console.activityCsv(); }
 
   // fee changes: propose, approve by a different admin, or discard
