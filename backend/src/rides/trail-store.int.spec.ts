@@ -5,7 +5,9 @@ import { LocationRetentionWorker } from './location-retention.worker';
 import { TrailStore } from './trail-store';
 
 // The GPS trail in a database of its own: pricing checks, staff screens and the evidence archive must work as they did when it was in the main one.
-const suite = process.env.INTEGRATION && process.env.DATABASE_URL ? describe : describe.skip;
+// It makes a second database of its own, which the restricted logins of the "run as the application's own login" check (TEST_OWNER_DATABASE_URL) may not do:
+// that check leaves it out, and the ordinary check runs it.
+const suite = process.env.INTEGRATION && process.env.DATABASE_URL && !process.env.TEST_OWNER_DATABASE_URL ? describe : describe.skip;
 const pickup = { lat: 6.5, lng: 3.3 };
 const dropoff = { lat: 6.5, lng: 3.4 };
 type Harness = Awaited<ReturnType<typeof bootApp>>;
@@ -17,8 +19,11 @@ suite('GPS trail kept on the server, apart from the main database', () => {
     const url = process.env.DATABASE_URL!.replace(/\/[^/?]+(\?|$)/, '/jaride_trail_test$1');
     const admin = new Client({ connectionString: process.env.DATABASE_URL });
     await admin.connect();
-    if (!(await admin.query(`SELECT 1 FROM pg_database WHERE datname = 'jaride_trail_test'`)).rowCount) await admin.query('CREATE DATABASE jaride_trail_test');
-    await admin.end();
+    try {
+      if (!(await admin.query(`SELECT 1 FROM pg_database WHERE datname = 'jaride_trail_test'`)).rowCount) await admin.query('CREATE DATABASE jaride_trail_test');
+    } finally {
+      await admin.end(); // never left open, so a failure here cannot keep the test run from finishing
+    }
     process.env.TRAIL_DATABASE_URL = url;
     h = await bootApp({ tripLimits: true });
     trail = new Pool({ connectionString: url });
