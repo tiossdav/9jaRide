@@ -4,7 +4,7 @@ import {
   ArrayMaxSize, IsDefined, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested, IsBoolean, IsNumber,
 } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
-import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditCritical, AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { IdempotencyKey } from '../common/idempotency-key';
 import { RateLimit } from '../common/rate-limit';
 import { AdjustmentsService } from './adjustments.service';
@@ -145,10 +145,10 @@ export class DriverApplicationController {
     return this.applications.mine(me.id);
   }
 
-  /** The ways to get a vehicle, shown on the sign-up screen. */
+  /** The ways to get a vehicle, and the ride types on offer, shown on the sign-up screen. */
   @Get('arrangements')
   async arrangements() {
-    return { items: await this.applications.arrangements() };
+    return { items: await this.applications.arrangements(), categories: await this.applications.categories() };
   }
 
   /** Whether a NIN, LASDRI or licence number is free, so the app can say so beside the field before the form is sent. Yes or no only. */
@@ -198,7 +198,7 @@ export class AdminDriversController {
     return this.applications.get(id);
   }
 
-  @Post('driver-applications/:id/approve') @HttpCode(204)
+  @AuditCritical() @Post('driver-applications/:id/approve') @HttpCode(204)
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ApproveDto) {
     // giving a driver a car on a payment plan commits company money, so it is an admin decision
     if ((dto.assignment || dto.fleet) && me.role !== 'admin') throw new ForbiddenException('only an admin can assign a vehicle at approval');
@@ -295,7 +295,7 @@ class ResolveDto {
 export class AdminMoneyController {
   constructor(private readonly adjustments: AdjustmentsService, private readonly exceptions: PaymentExceptionsService) {}
 
-  @Roles('support', 'finance', 'admin') @Post('adjustments') @HttpCode(200)
+  @AuditCritical() @Roles('support', 'finance', 'admin') @Post('adjustments') @HttpCode(200)
   request(@CurrentUser() me: Principal, @IdempotencyKey() key: string, @Body() dto: AdjustmentDto) {
     return this.adjustments.request({ ...dto, idempotencyKey: key, requestedBy: me.id });
   }
@@ -310,12 +310,12 @@ export class AdminMoneyController {
     return this.adjustments.get(id);
   }
 
-  @Roles('finance', 'admin') @Post('adjustments/:id/approve') @HttpCode(200)
+  @AuditCritical() @Roles('finance', 'admin') @Post('adjustments/:id/approve') @HttpCode(200)
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return { approved: await this.adjustments.approve(id, me.id, me.role) };
   }
 
-  @Roles('finance', 'admin') @Post('adjustments/:id/reject') @HttpCode(200)
+  @AuditCritical() @Roles('finance', 'admin') @Post('adjustments/:id/reject') @HttpCode(200)
   async reject(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReasonDto) {
     return { rejected: await this.adjustments.reject(id, me.id, dto.reason) };
   }
@@ -325,7 +325,7 @@ export class AdminMoneyController {
     return this.exceptions.listOpen();
   }
 
-  @Roles('finance', 'admin') @Post('payment-exceptions/resolve') @HttpCode(204)
+  @AuditCritical() @Roles('finance', 'admin') @Post('payment-exceptions/resolve') @HttpCode(204)
   async resolve(@CurrentUser() me: Principal, @Body() dto: ResolveDto) {
     await this.exceptions.resolve(me.id, dto);
   }

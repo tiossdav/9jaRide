@@ -1,7 +1,8 @@
-import { CanActivate, ExecutionContext, HttpException, HttpStatus, Inject, Injectable, Logger, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import Redis from 'ioredis';
 import { IS_PUBLIC } from '../auth/auth.types';
+import { SecurityEventsService } from '../security/security-events.service';
 import { REDIS } from './infra.module';
 
 /**
@@ -53,7 +54,7 @@ export const tooManyRequests = (retryAfterSeconds: number, message = 'too many r
 export class RateLimitGuard implements CanActivate {
   private readonly log = new Logger('RateLimit');
 
-  constructor(private readonly reflector: Reflector, @Inject(REDIS) private readonly redis: Redis) {}
+  constructor(private readonly reflector: Reflector, @Inject(REDIS) private readonly redis: Redis, @Optional() private readonly security?: SecurityEventsService) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (process.env.RATE_LIMIT === 'off') return true;
@@ -73,14 +74,22 @@ export class RateLimitGuard implements CanActivate {
     const overall = signedIn ? SIGNED_IN_OVERALL : PUBLIC_OVERALL;
     try {
       const specific = await hit(this.redis, `rl:${route}:${who}`, rule.windowSeconds);
-      if (specific.count > rule.limit) throw this.refuse(http.getResponse(), specific.retryAfter);
+      if (specific.count > rule.limit) { this.note(route, who, req.ip); throw this.refuse(http.getResponse(), specific.retryAfter); }
       const all = await hit(this.redis, `rl:all:${signedIn ? `u:${req.principal.id}` : `ip:${req.ip}`}`, overall.windowSeconds);
-      if (all.count > overall.limit) throw this.refuse(http.getResponse(), all.retryAfter);
+      if (all.count > overall.limit) { this.note('all routes', who, req.ip); throw this.refuse(http.getResponse(), all.retryAfter); }
     } catch (e) {
       if (e instanceof HttpException) throw e;
       this.log.warn(`rate limit skipped, the cache did not answer: ${e}`);
     }
     return true;
+  }
+
+  /** A caller who hits a ceiling is noted once per ten minutes (not on every refused request), so repeated probing shows up without flooding the list. */
+  private note(route: string, who: string, ip: string | undefined): void {
+    void this.security?.recordOnce(`rl:${route}:${who}`, 600, {
+      kind: 'rate_limited', severity: 'info', response: 'throttle',
+      subjectKind: who.startsWith('u:') ? 'user' : 'ip', subjectId: who.slice(who.indexOf(':') + 1), ip: ip ?? null, details: { route },
+    });
   }
 
   private refuse(res: { setHeader?: (name: string, value: string) => void }, retryAfter: number) {

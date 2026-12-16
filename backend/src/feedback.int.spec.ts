@@ -16,6 +16,8 @@ suite('feedback: sentiment, unhappy ratings and flagging a rider', () => {
        VALUES ('package', now() - interval '1 day' - (random() * 1000000 || ' microseconds')::interval, 20000, 12000, 1500, 3000, $1, $2, now())`,
       [randomUUID(), randomUUID()],
     );
+    // The test database is kept between runs and the queue shows 200 tickets at most: close what earlier runs left open.
+    await h.pool.query(`UPDATE support_tickets SET status = 'RESOLVED', resolved_at = now() WHERE status <> 'RESOLVED'`);
   }, 60_000);
   afterAll(async () => { await h.close(); });
 

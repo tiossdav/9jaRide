@@ -149,7 +149,7 @@ export function MemberDetail() {
         <div className="card" style={{ padding: 0 }}>
           {m.recent.length === 0 ? <div className="empty">No changes made yet.</div> : (
             <table><thead><tr><th>When</th><th>Request</th><th>Result</th></tr></thead><tbody>
-              {m.recent.map((l, i) => <tr key={i}><td>{dateTime(l.at)}</td><td className="note" style={{ fontFamily: 'ui-monospace, monospace' }}>{l.method} {l.path.replace(/\?.*$/, '')}</td><td>{l.status != null && l.status < 400 ? <span className="chip">Done</span> : <span className="chip red">Refused {l.status ?? ''}</span>}</td></tr>)}
+              {m.recent.map((l, i) => <tr key={i}><td>{dateTime(l.at)}</td><td className="note" style={{ fontFamily: 'ui-monospace, monospace' }}>{l.method} {l.path.replace(/\?.*$/, '')}</td><td>{l.status == null ? <span className="chip grey">Result not recorded</span> : l.status < 400 ? <span className="chip">Done</span> : <span className="chip red">Refused {l.status}</span>}</td></tr>)}
             </tbody></table>
           )}
         </div>

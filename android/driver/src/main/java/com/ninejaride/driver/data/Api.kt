@@ -116,10 +116,16 @@ class Api(context: Context) {
     /** Finishes sign-up for a number that passed the code check. */
     suspend fun register(ticket: String, fullName: String): Session = client.register(ticket, "driver", fullName)
 
-    suspend fun arrangements(): List<Arrangement> = client.call("GET", "/driver/application/arrangements", auth = true)["items"]?.jsonArray?.map {
-        val o = it.jsonObject
-        Arrangement(o.str("code") ?: "", o.str("name") ?: "", o.str("description") ?: "", o["asksForVehicle"]?.jsonPrimitive?.booleanOrNull == true, o["asksForOwner"]?.jsonPrimitive?.booleanOrNull == true, o["hasPaymentPlan"]?.jsonPrimitive?.booleanOrNull == true, o["asksForPaymentDetails"]?.jsonPrimitive?.booleanOrNull == true)
-    } ?: emptyList()
+    /** The ways to get a vehicle, and the ride types (code to name) a driver can sign up for now. The second is empty from a server that does not say. */
+    suspend fun signupOptions(): Pair<List<Arrangement>, List<Pair<String, String>>> {
+        val r = client.call("GET", "/driver/application/arrangements", auth = true)
+        val arrangements = r["items"]?.jsonArray?.map {
+            val o = it.jsonObject
+            Arrangement(o.str("code") ?: "", o.str("name") ?: "", o.str("description") ?: "", o["asksForVehicle"]?.jsonPrimitive?.booleanOrNull == true, o["asksForOwner"]?.jsonPrimitive?.booleanOrNull == true, o["hasPaymentPlan"]?.jsonPrimitive?.booleanOrNull == true, o["asksForPaymentDetails"]?.jsonPrimitive?.booleanOrNull == true)
+        } ?: emptyList()
+        val types = r["categories"]?.jsonArray?.map { val o = it.jsonObject; (o.str("code") ?: "") to (o.str("label") ?: "") } ?: emptyList()
+        return arrangements to types
+    }
 
     /** Null when the driver has not applied yet. */
     suspend fun application(): ServerApplication? {

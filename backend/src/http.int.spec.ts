@@ -9,7 +9,9 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { AuthService } from './auth/auth.service';
 import { OTP_SENDER } from './auth/auth.types';
-import { PG_POOL } from './common/infra.module';
+import type Redis from 'ioredis';
+import { PG_POOL, REDIS } from './common/infra.module';
+import { keys } from './dispatch/dispatch.types';
 import { LedgerService } from './ledger/ledger.service';
 import { PaystackClient, paystackSignature } from './payments/paystack.client';
 import { FakeProvider, TEST_KEY } from './payments/testing/fake-provider.testing';
@@ -213,6 +215,9 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
     });
 
     async function onlineDriver() {
+      // Drivers that earlier tests in this file left online at the same spot stay in matching for 20 seconds, and two drivers at one spot are a tie that
+      // either can win: on a fast machine the offer went to one of them. This test is about its own driver, so it starts with nobody else on the map.
+      await app.get<Redis>(REDIS).del(keys.geo('package'));
       const d = await login('driver', 'Driver Dee');
       driverVehiclePlate = uniquePlate();
       await pool.query(`INSERT INTO vehicles (driver_id, category, make, colour, plate) VALUES ($1, 'package', 'Toyota', 'Silver', $2)`, [d.id, driverVehiclePlate]);
@@ -362,10 +367,17 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
       expect(mine.body.find((p: { id: string }) => p.id === made.body.id).status).toBe('APPROVED');
 
       // (the person's own sign-in is in the trail too, see staff-access.int.spec.ts; this is about what they did)
-      const audit = await pool.query(`SELECT path, status_code FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%'`, [finance.id]);
-      expect(audit.rows).toEqual([{ path: '/admin/payouts/:id/approve', status_code: 200 }]);
-      const refused = await pool.query(`SELECT 1 FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%'`, [support.id]);
-      expect(refused.rowCount).toBe(0); // a 403 stops before the handler, so there is nothing to audit
+      // money moves are written twice: the attempt before the action, then how it ended
+      const audit = await pool.query(`SELECT path, status_code, outcome FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%' ORDER BY id`, [finance.id]);
+      expect(audit.rows).toEqual([
+        { path: '/admin/payouts/:id/approve', status_code: null, outcome: 'attempt' },
+        { path: '/admin/payouts/:id/approve', status_code: 200, outcome: 'ok' },
+      ]);
+      const refused = await pool.query(`SELECT status_code, outcome FROM staff_audit_log WHERE staff_id = $1 AND path NOT LIKE '/auth/%'`, [support.id]);
+      expect(refused.rows).toEqual([{ status_code: 403, outcome: 'denied' }]); // being turned away is recorded too
+      // the team page shows one line for one action, not the attempt as a second, refused one
+      const page = await http().get(`/admin/team/${finance.id}`).set(auth((await staff('admin')).token)).expect(200);
+      expect(page.body.recent.filter((l: { path: string }) => l.path === '/admin/payouts/:id/approve').map((l: { status: number }) => l.status)).toEqual([200]);
     });
 
     it('lets finance reject, which returns the money', async () => {

@@ -20,20 +20,23 @@ export class StakeholdersService {
       `SELECT value, effective_from FROM setting_versions WHERE key = 'revenue' AND approved_at IS NOT NULL ORDER BY effective_from`,
     );
     const owed = new Map<string, number>();
+    if (versions.length === 0) return owed;
+    // One query for every version (not one each): commission is credited to platform:commission by each completed trip, and the trip's booking time picks the version.
+    const { rows: sums } = await this.pool.query(
+      `WITH v AS (SELECT f, t, n FROM unnest($1::timestamptz[], $2::timestamptz[]) WITH ORDINALITY AS x(f, t, n)),
+            c AS (SELECT r.created_at, e.amount_kobo
+                    FROM ledger_entries e
+                    JOIN ledger_accounts a ON a.id = e.account_id AND a.code = 'platform:commission'
+                    JOIN ledger_transactions t ON t.id = e.transaction_id AND t.kind IN ('trip_wallet', 'trip_cash')
+                    JOIN rides r ON r.id::text = t.reference
+                   WHERE e.amount_kobo > 0)
+       SELECT v.n::int AS n, COALESCE(SUM(c.amount_kobo), 0)::bigint AS kobo
+         FROM v LEFT JOIN c ON c.created_at >= v.f AND (v.t IS NULL OR c.created_at < v.t) GROUP BY v.n`,
+      [versions.map((v) => v.effective_from), versions.map((_, i) => versions[i + 1]?.effective_from ?? null)],
+    );
+    const koboOf = new Map<number, number>(sums.map((r) => [r.n, Number(r.kobo)]));
     for (let i = 0; i < versions.length; i++) {
-      const from = versions[i].effective_from;
-      const to = versions[i + 1]?.effective_from ?? null;
-      // Commission is credited to platform:commission by each completed trip; the trip's booking time picks the version.
-      const { rows } = await this.pool.query(
-        `SELECT COALESCE(SUM(e.amount_kobo), 0)::bigint AS kobo
-           FROM ledger_entries e
-           JOIN ledger_accounts a ON a.id = e.account_id AND a.code = 'platform:commission'
-           JOIN ledger_transactions t ON t.id = e.transaction_id AND t.kind IN ('trip_wallet', 'trip_cash')
-           JOIN rides r ON r.id::text = t.reference
-          WHERE e.amount_kobo > 0 AND r.created_at >= $1 AND ($2::timestamptz IS NULL OR r.created_at < $2)`,
-        [from, to],
-      );
-      const commission = Number(rows[0].kobo);
+      const commission = koboOf.get(i + 1) ?? 0;
       const shares = (versions[i].value as RevenueRules).shares;
       let given = 0;
       shares.forEach((s, n) => {

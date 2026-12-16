@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { TrackingService } from './tracking.service';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
@@ -36,7 +37,7 @@ const ASK_AGAIN_AFTER_MS = 10 * 60_000;
 @Injectable()
 export class TripSafetyService {
   private readonly log = new Logger(TripSafetyService.name);
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis, @Optional() private readonly tracking?: TrackingService) {}
 
   /**
    * Records something about a trip, at the kind's level (or the given one): "log" kinds are saved already resolved, once per trip, and never reach staff unless they look at
@@ -80,6 +81,8 @@ export class TripSafetyService {
               (SELECT max(received_at) FROM rider_location_points p WHERE p.ride_id = r.id) AS rider_at
          FROM rides r LEFT JOIN ride_tracking t ON t.ride_id = r.id WHERE r.status = 'IN_TRANSIT' AND r.driver_id IS NOT NULL`);
     for (const r of rows) {
+      const live = await this.tracking?.buffered(r.id); // newer than the database while it waits to be saved
+      if (live) Object.assign(r, { destination_arrived_at: live.destination_arrived_at, trip_anchor: live.trip_anchor });
       const silentKey = `ride:${r.id}:silent-since`;
       if (await this.driverSilent(r.driver_id, nowMs)) {
         const since = Number((await this.redis.set(silentKey, String(nowMs), 'EX', 3600, 'NX')) ? nowMs : await this.redis.get(silentKey));

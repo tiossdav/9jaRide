@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type Redis from 'ioredis';
 import { Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import { operatingAs } from '../catalog/passenger-types';
+import { PG_POOL, REDIS } from '../common/infra.module';
 import { FilesService } from '../files/files.service';
 import { FleetService } from '../fleet/fleet.service';
 import { vehicleLines } from '../fare/vehicle-line';
@@ -14,6 +16,7 @@ import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.servic
 export class DriverProfileService {
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(REDIS) private readonly redis: Redis,
     private readonly files: FilesService,
     private readonly plans: VehiclePlansService,
     private readonly settings: SettingsService,
@@ -32,6 +35,9 @@ export class DriverProfileService {
       `SELECT v.id, v.category, v.make, v.colour, v.plate, v.arrangement, v.owner_name, v.owner_phone, t.label AS category_label
          FROM vehicles v LEFT JOIN asset_types t ON t.code = v.category WHERE v.driver_id = $1 AND v.active`, [driverId],
     )).rows[0];
+    // the type their requests come from today, which is not the one on the vehicle's record if that has been switched off
+    const type = v ? await operatingAs(this.pool, this.redis, v.category) : null;
+    const typeLabel = v && type !== v.category ? (await this.pool.query(`SELECT label FROM asset_types WHERE code = $1`, [type])).rows[0]?.label : v?.category_label;
     const r = (await this.pool.query(
       `SELECT round(avg(x.stars)::numeric, 1)::float8 AS avg, count(*)::int AS n FROM ride_ratings x JOIN rides r ON r.id = x.ride_id WHERE x.direction = 'rider_to_driver' AND r.driver_id = $1`, [driverId],
     )).rows[0];
@@ -47,7 +53,7 @@ export class DriverProfileService {
       vehiclePayment: await this.savings.summaryFor(driverId),
       application: a ? { id: a.id, status: a.status, arrangement: a.arrangement } : null,
       vehicle: v ? {
-        id: v.id, category: v.category, categoryLabel: v.category_label ?? v.category, make: v.make, colour: v.colour, plate: v.plate,
+        id: v.id, category: v.category, categoryLabel: typeLabel ?? v.category, make: v.make, colour: v.colour, plate: v.plate,
         arrangement: v.arrangement, owner: v.owner_name ? { name: v.owner_name, phone: v.owner_phone } : null,
       } : null,
       plan: plan ? { id: plan.id, status: plan.status, paidKobo: plan.paidKobo, outstandingKobo: plan.outstandingKobo, overdueKobo: plan.overdueKobo, nextDueOn: plan.nextDueOn, totalKobo: plan.terms.totalKobo } : null,

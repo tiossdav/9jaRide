@@ -19,6 +19,9 @@ async function bootstrap() {
       "trust proxy",
       Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY,
     );
+  // The address written to the audit trail and used by the rate limits is the caller's only if the proxy count is right. Say so loudly instead of recording a proxy's address.
+  if (!process.env.TRUST_PROXY && (process.env.NODE_ENV === "production" || process.env.APP_ENV === "staging"))
+    console.warn("TRUST_PROXY is not set: behind a load balancer every request will appear to come from the balancer's address (audit trail, rate limits). Set it to the number of proxies in front of the API.");
   app.disable("x-powered-by");
   // Browsers may call the API from the admin portal and from the public website (its driver sign-up form). Comma-separated lists of addresses.
   const origins = [process.env.ADMIN_ORIGIN, process.env.WEBSITE_ORIGIN]

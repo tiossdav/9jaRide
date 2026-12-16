@@ -26,10 +26,15 @@ class PhotoDto { @IsUUID() fileId!: string; }
 class VerifyOtpDto {
   @IsString() @MaxLength(20) phone!: string;
   @IsString() @Length(4, 6) code!: string;
+  /** A label the app keeps for this phone, so the account's list of phones can name it and a password can be used there later. Never proof of identity. */
+  @IsOptional() @IsString() @MaxLength(100) deviceId?: string;
+  @IsOptional() @IsString() @MaxLength(80) deviceName?: string;
 }
 
 class RegisterDto extends RegistrationDto {
   @IsString() @MaxLength(1000) registrationTicket!: string;
+  @IsOptional() @IsString() @MaxLength(100) deviceId?: string;
+  @IsOptional() @IsString() @MaxLength(80) deviceName?: string;
 }
 
 class RefreshDto {
@@ -47,6 +52,9 @@ class StaffLoginDto {
   @IsString() @MinLength(1) @MaxLength(200) password!: string;
 }
 
+/** What the audit trail records about a request besides who made it. */
+const metaOf = (req: Request) => ({ userAgent: req.headers['user-agent'] ?? null, requestId: (req as Request & { id?: string }).id ?? null });
+
 @Controller()
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
@@ -59,14 +67,14 @@ export class AuthController {
 
   @Public() @Post('auth/otp/verify') @HttpCode(200) @RateLimit({ limit: 60, windowSeconds: 600 })
   async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const r = await this.auth.verifyOtp(dto.phone, dto.code);
+    const r = await this.auth.verifyOtp(dto.phone, dto.code, { deviceId: dto.deviceId, deviceName: dto.deviceName, userAgent: req.headers['user-agent'] ?? null, ip: req.ip ?? null });
     const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
     return isWebsite(req) ? forWebsite(res, body) : body;
   }
 
   @Public() @Post('auth/register') @HttpCode(200) @RateLimit({ limit: 30, windowSeconds: 600 })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName, email: dto.email });
+    const r = await this.auth.register(dto.registrationTicket, { role: dto.role, fullName: dto.fullName, email: dto.email }, { deviceId: dto.deviceId, deviceName: dto.deviceName, userAgent: req.headers['user-agent'] ?? null, ip: req.ip ?? null });
     const body = { ...r.tokens, role: r.role, isNewUser: r.isNewUser };
     return isWebsite(req) ? forWebsite(res, body) : body;
   }
@@ -101,14 +109,14 @@ export class AuthController {
   // A ceiling per address, on top of the lock on one account after five wrong passwords: one address cannot work through many accounts.
   @Public() @Post('auth/staff/login') @HttpCode(200) @RateLimit({ limit: 15, windowSeconds: 600 })
   async staffLogin(@Body() dto: StaffLoginDto, @Req() req: Request) {
-    const r = await this.auth.staffLogin(dto.email, dto.password, req.ip ?? null);
+    const r = await this.auth.staffLogin(dto.email, dto.password, req.ip ?? null, metaOf(req));
     return { ...r.tokens, role: r.role, mustChangePassword: r.mustChangePassword };
   }
 
   // A new team member (a business included) signs in with a one-time password and must choose their own before anything else: this route stays open to them.
   @Roles('support', 'finance', 'admin', 'business') @AllowWhilePasswordChange() @Post('auth/staff/change-password') @HttpCode(204)
   async changePassword(@CurrentUser() me: Principal, @Body() dto: ChangePasswordDto, @Req() req: Request) {
-    await this.auth.changeStaffPassword(me.id, dto.currentPassword, dto.newPassword, req.ip ?? null);
+    await this.auth.changeStaffPassword(me.id, dto.currentPassword, dto.newPassword, req.ip ?? null, metaOf(req));
   }
 
   @AllowWhilePasswordChange() @Get('me')

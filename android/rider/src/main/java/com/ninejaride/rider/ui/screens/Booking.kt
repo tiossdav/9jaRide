@@ -84,7 +84,8 @@ fun fareRange(low: Long, high: Long) = if (low == high) naira(low) else "${naira
 private fun categoryBlurb(c: String) = when (c) {
     "regular" -> "Affordable everyday rides"
     "comfort" -> "Newer cars, more space"
-    else -> "Send a parcel across town"
+    "package" -> "Send a parcel across town"
+    else -> "Everyday rides"
 }
 
 private fun categoryIcon(c: String) = if (c == "package") Ic.Box else Ic.Car

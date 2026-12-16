@@ -33,7 +33,8 @@ export class MapsController {
   @Roles('rider', 'driver') @Get('places')
   async places(@CurrentUser() me: Principal, @Query() q: PlacesQuery) {
     const near = q.lat !== undefined && q.lng !== undefined ? { lat: q.lat, lng: q.lng } : null;
-    return { places: await this.maps.searchPlaces(me.id, q.q, near) };
+    const places = await this.maps.searchPlaces(me.id, q.q, near);
+    return { places, found: places.length > 0 };
   }
 
   /** Which map service is answering and whether it is set up. For the admin portal and for checking a deployment; no keys are shown. */
@@ -49,7 +50,7 @@ export class MapsController {
 
   @Roles('rider', 'driver') @Post('route') @HttpCode(200)
   route(@Body() dto: RouteDto) {
-    return this.maps.route(dto.from, dto.to, dto.steps === true);
+    return this.maps.routeChecked(dto.from, dto.to, dto.steps === true);
   }
 }
 

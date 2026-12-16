@@ -512,7 +512,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             route = r
             val results = CATEGORIES.map { c ->
                 async {
-                    try { c to api.quote(c, r.distanceM, r.durationS) } catch (e: ApiException) { c to null }
+                    try { c to api.quote(c, r.distanceM, r.durationS, a.point, b.point) } catch (e: ApiException) { c to null }
                 }
             }.awaitAll().toMap()
             quotes.value = results
@@ -542,7 +542,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                         if (e.code != "quote_invalid") throw e
                         // The quote only lasts five minutes: take a fresh one and try again once.
                         val r = route ?: Routing.routeInfo(a.point, b.point)
-                        val fresh = api.quote(selectedCategory, r.distanceM, r.durationS)
+                        val fresh = api.quote(selectedCategory, r.distanceM, r.durationS, a.point, b.point)
                         api.requestRide(RiderApi.newKey().also { rideKey = it }, fresh.id, selectedCategory, payMethod, a.point, a.address, b.point, b.address, promo?.code)
                     }
                     rideKey = null

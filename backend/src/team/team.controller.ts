@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
-import { StaffAuditInterceptor } from '../common/audit.interceptor';
+import { AuditCritical, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { TeamService, StaffRole } from './team.service';
 
 class InviteDto {
@@ -25,15 +25,15 @@ export class TeamController {
   @Get() list(@Query() q: SearchQuery) { return this.team.list(q.search); }
   @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.team.get(id); }
 
-  @Post() @HttpCode(200)
+  @AuditCritical() @Post() @HttpCode(200)
   invite(@CurrentUser() me: Principal, @Body() dto: InviteDto) { return this.team.invite(me.id, dto); }
 
-  @Post(':id/role') @HttpCode(204)
+  @AuditCritical() @Post(':id/role') @HttpCode(204)
   async role(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RoleDto) { await this.team.setRole(me.id, id, dto.role); }
 
-  @Post(':id/active') @HttpCode(204)
+  @AuditCritical() @Post(':id/active') @HttpCode(204)
   async active(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ActiveDto) { await this.team.setActive(me.id, id, dto.active); }
 
-  @Post(':id/reset-password') @HttpCode(200)
+  @AuditCritical() @Post(':id/reset-password') @HttpCode(200)
   reset(@Param('id', ParseUUIDPipe) id: string) { return this.team.resetPassword(id); }
 }

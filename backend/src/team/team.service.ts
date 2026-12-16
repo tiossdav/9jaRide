@@ -36,7 +36,11 @@ export class TeamService {
       `SELECT s.*, i.full_name AS invited_by_name FROM staff_users s LEFT JOIN staff_users i ON i.id = s.invited_by WHERE s.id = $1`, [id],
     );
     if (!rows[0]) throw new NotFoundException('team member not found');
-    const recent = await this.pool.query(`SELECT method, path, status_code, created_at FROM staff_audit_log WHERE staff_id = $1 ORDER BY id DESC LIMIT 15`, [id]);
+    const recent = await this.pool.query(// A money or role change is written as an attempt and then as a result: show the attempt only when no result followed it.
+      `SELECT method, path, status_code, created_at FROM staff_audit_log l WHERE staff_id = $1
+          AND NOT (outcome IS NOT DISTINCT FROM 'attempt' AND EXISTS (
+            SELECT 1 FROM staff_audit_log r WHERE r.staff_id = l.staff_id AND r.request_id = l.request_id AND r.id > l.id))
+        ORDER BY id DESC LIMIT 15`, [id]);
     return { ...this.present(rows[0]), recent: recent.rows.map((l) => ({ method: l.method, path: l.path, status: l.status_code, at: l.created_at })) };
   }
 

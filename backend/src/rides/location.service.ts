@@ -2,9 +2,11 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
+import { operatingAs } from '../catalog/passenger-types';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { TrackingService } from './tracking.service';
+import { TrailBufferService } from './trail-buffer.service';
 import { SettingsService } from '../settings/settings.service';
 import { insideServiceArea } from '../settings/settings.types';
 
@@ -42,6 +44,7 @@ export class LocationService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly dispatch: DispatchService,
     private readonly tracking: TrackingService,
+    private readonly trail: TrailBufferService,
     private readonly settings: SettingsService,
   ) {}
 
@@ -80,7 +83,7 @@ export class LocationService {
   async driverCategory(driverId: string): Promise<Category> {
     const cacheKey = `driver:${driverId}:category`;
     const cached = await this.redis.get(cacheKey);
-    if (cached) return cached as Category;
+    if (cached) return operatingAs(this.pool, this.redis, cached) as Promise<Category>;
     const { rows } = await this.pool.query(
       `SELECT v.category FROM vehicles v JOIN users u ON u.id = v.driver_id WHERE v.driver_id = $1 AND v.active AND v.suspended_at IS NULL AND u.status = 'active'`,
       [driverId],
@@ -90,7 +93,7 @@ export class LocationService {
     const pending = await this.pool.query(`SELECT 1 FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL AND owner_id IS NOT NULL AND agreement_accepted_at IS NULL`, [driverId]);
     if (pending.rowCount) throw new ConflictException({ code: 'agreement_pending', message: 'agree to the vehicle payment arrangement before you go online' });
     await this.redis.set(cacheKey, rows[0].category, 'EX', CATEGORY_CACHE_SECONDS);
-    return rows[0].category;
+    return operatingAs(this.pool, this.redis, rows[0].category) as Promise<Category>;
   }
 
   /**
@@ -123,20 +126,7 @@ export class LocationService {
     if (rideId) {
       // distance driven, kept apart for the way to the pickup and the trip itself
       await this.tracking.record(driverId, rideId, valid.map((p) => ({ lat: p.lat, lng: p.lng, atMs: p.recordedAt.getTime(), accuracyM: p.accuracyM })));
-      await this.pool.query(
-        `INSERT INTO driver_location_points (driver_id, recorded_at, location, accuracy_m, speed_kmh)
-         SELECT $1, t.ts, ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326)::geography, t.acc, t.spd
-           FROM unnest($2::timestamptz[], $3::float8[], $4::float8[], $5::real[], $6::real[]) AS t(ts, lat, lng, acc, spd)
-         ON CONFLICT (driver_id, recorded_at) DO NOTHING`,
-        [
-          driverId,
-          valid.map((p) => p.recordedAt),
-          valid.map((p) => p.lat),
-          valid.map((p) => p.lng),
-          valid.map((p) => p.accuracyM ?? null),
-          valid.map((p) => p.speedKmh ?? null),
-        ],
-      );
+      await this.trail.add(driverId, valid);
     }
     return { accepted: valid.length, rejected, live };
   }

@@ -1,13 +1,15 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type Redis from 'ioredis';
 import { Pool } from 'pg';
-import { PG_POOL } from '../common/infra.module';
+import { PG_POOL, REDIS } from '../common/infra.module';
+import { forgetTypes } from './passenger-types';
 
 export interface AssetType { code: string; label: string; active: boolean; sortOrder: number }
 
 /** The ride categories ("asset types"). Admins add, rename and switch them on or off; codes never change once made. */
 @Injectable()
 export class AssetTypesService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(REDIS) private readonly redis: Redis) {}
 
   /** What a rider may book now: switched on, and with approved fees already in force. */
   async offered(): Promise<{ code: string; label: string }[]> {
@@ -17,6 +19,11 @@ export class AssetTypesService {
         ORDER BY a.sort_order, a.code`,
     );
     return rows;
+  }
+
+  /** Just the names and switches, for the category pickers in the panel. */
+  async names(): Promise<{ code: string; label: string; active: boolean }[]> {
+    return (await this.pool.query(`SELECT code, label, active FROM asset_types ORDER BY sort_order, code`)).rows;
   }
 
   /** Each type with how many vehicles use it and whether it can be booked yet. */
@@ -45,6 +52,7 @@ export class AssetTypesService {
       if (e?.code === '23505') throw new ConflictException('a category with that code already exists');
       throw e;
     }
+    await forgetTypes(this.redis);
   }
 
   async update(code: string, patch: { label?: string; active?: boolean }): Promise<void> {
@@ -58,6 +66,7 @@ export class AssetTypesService {
       [code, patch.label?.trim() ?? null, patch.active ?? null],
     );
     if (!rowCount) throw new NotFoundException('category not found');
+    await forgetTypes(this.redis);
   }
 
   /** A driver's vehicle or application may only use a category that is switched on. */

@@ -45,11 +45,17 @@ public final class DriverApi: @unchecked Sendable {
     /// Finishes sign-up for a number that passed the code check.
     public func register(ticket: String, fullName: String) async throws -> Session { try await client.register(ticket: ticket, role: "driver", fullName: fullName) }
 
-    public func arrangements() async throws -> [Arrangement] {
-        try await client.call("GET", "/driver/application/arrangements", auth: true).items().compactMap { a in
+    public func arrangements() async throws -> [Arrangement] { try await signupOptions().arrangements }
+
+    /// The ways to get a vehicle, and the ride types a driver can sign up for now. The second is empty from a server that does not say.
+    public func signupOptions() async throws -> (arrangements: [Arrangement], rideTypes: [(code: String, label: String)]) {
+        let r = try await client.call("GET", "/driver/application/arrangements", auth: true)
+        let arrangements: [Arrangement] = r.items().compactMap { a in
             guard let code = a["code"]?.string else { return nil }
             return Arrangement(code: code, name: a["name"]?.string ?? "", description: a["description"]?.string ?? "", asksForVehicle: a["asksForVehicle"]?.bool == true, asksForOwner: a["asksForOwner"]?.bool == true, hasPaymentPlan: a["hasPaymentPlan"]?.bool == true, asksForPaymentDetails: a["asksForPaymentDetails"]?.bool == true)
         }
+        let types: [(code: String, label: String)] = (r["categories"]?.array ?? []).compactMap { c in c["code"]?.string.map { (code: $0, label: c["label"]?.string ?? $0) } }
+        return (arrangements, types)
     }
 
     /// Nil when the driver has not applied yet.

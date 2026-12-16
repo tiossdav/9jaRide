@@ -33,6 +33,9 @@ class QuoteDto {
   @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: Cat;
   @IsInt() @Min(1) @Max(500_000) distanceM!: number;
   @IsInt() @Min(0) @Max(86_400) durationS!: number;
+  /** Where the trip starts and ends, so a surge area can be priced into the quote. */
+  @IsOptional() @ValidateNested() @Type(() => LatLng) pickup?: LatLng;
+  @IsOptional() @ValidateNested() @Type(() => LatLng) dropoff?: LatLng;
 }
 
 class RequestRideDto {
@@ -185,7 +188,7 @@ export class RidesController {
 
   @Roles('rider') @Post('rides/quote') @HttpCode(200)
   quote(@CurrentUser() me: Principal, @Body() dto: QuoteDto) {
-    return this.rides.quote(me.id, dto.category, { distanceM: dto.distanceM, durationS: dto.durationS });
+    return this.rides.quote(me.id, dto.category, { distanceM: dto.distanceM, durationS: dto.durationS }, { pickup: dto.pickup, dropoff: dto.dropoff });
   }
 
   @Roles('rider') @Post('rides') @HttpCode(200)

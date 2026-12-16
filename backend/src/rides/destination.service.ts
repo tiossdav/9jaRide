@@ -1,3 +1,6 @@
+import { Batcher } from '../common/batcher';
+import { TrailBufferService } from './trail-buffer.service';
+import { TrailStore } from './trail-store';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Pool } from 'pg';
 import Redis from 'ioredis';
@@ -43,6 +46,8 @@ export class DestinationService {
     private readonly maps: MapsService,
     @Optional() private readonly push?: PushService,
     @Optional() @Inject(REDIS) private readonly redis?: Redis,
+    @Optional() private readonly trail?: TrailBufferService,
+    @Optional() private readonly trailStore?: TrailStore,
   ) {}
 
   private view(r: any): DestinationChangeView {
@@ -67,17 +72,28 @@ export class DestinationService {
     return { expected: Number(rows[0].e), low: Number(rows[0].l), high: Number(rows[0].h) };
   }
 
+  private readonly versions = new Batcher<string>(async (ids) => {
+    const { rows } = await this.pool.query(`SELECT DISTINCT ON (ride_id) ride_id, id FROM ride_destination_changes WHERE ride_id = ANY($1::uuid[]) ORDER BY ride_id, created_at DESC`, [ids]);
+    return new Map(rows.map((r) => [r.ride_id as string, r.id as string]));
+  });
+
   /** A token that changes whenever the drop-off changes, so a held request knows to answer. */
   async version(rideId: string): Promise<string> {
     const { rows } = await this.pool.query(`SELECT id FROM ride_destination_changes WHERE ride_id = $1 ORDER BY created_at DESC LIMIT 1`, [rideId]);
     return rows[0]?.id ?? '';
   }
 
+  /** The same, for held requests: asked for together, answered by one query. */
+  async versionShared(rideId: string): Promise<string> {
+    return (await this.versions.get(rideId.toLowerCase())) ?? '';
+  }
+
   /** The driver's latest real position (never a mock, never old), or null. */
   private async driverFix(driverId: string) {
-    const { rows } = await this.pool.query(
+    await this.trail?.flush(driverId);
+    const { rows } = await (this.trailStore ?? (this.pool as unknown as TrailStore)).query(
       `SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM driver_location_points
-        WHERE driver_id = $1 AND recorded_at > now() - make_interval(secs => $2) ORDER BY recorded_at DESC LIMIT 1`, [driverId, DRIVER_FIX_MAX_AGE_S]);
+        WHERE driver_id = $1 AND recorded_at > now() - make_interval(secs => $2) ORDER BY recorded_at DESC LIMIT 1`, [driverId, DRIVER_FIX_MAX_AGE_S]).catch(() => ({ rows: [] as { lat: number; lng: number }[] })); // no position is better than a failed change of drop-off
     return rows[0] ? { lat: Number(rows[0].lat), lng: Number(rows[0].lng) } : null;
   }
 

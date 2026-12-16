@@ -58,7 +58,8 @@ export class MapboxMapProvider implements MapProvider {
     const path = `/directions/v5/mapbox/driving-traffic/${from.lng},${from.lat};${to.lng},${to.lat}`;
     const data = await callJson(this.http, 'Mapbox', this.url(path, { geometries: 'polyline', overview: 'full', alternatives: 'false', steps: steps ? 'true' : 'false', language: 'en' }), 'GET');
     const r = data.routes?.[0];
-    if (!r || !Number.isFinite(Number(r.distance)) || !Number.isFinite(Number(r.duration))) return null;
+    if (!r) return null; // Mapbox answered and found no road route between the two places
+    if (!Number.isFinite(Number(r.distance)) || !Number.isFinite(Number(r.duration))) throw new Error('Mapbox answered with a route that has no distance or time'); // not a "no route": the answer is unusable
     const out: { distanceM: number; durationS: number; polyline: string | null; steps?: RouteStep[] } = {
       distanceM: Math.round(Number(r.distance)), durationS: Math.round(Number(r.duration)), polyline: typeof r.geometry === 'string' ? r.geometry : null,
     };

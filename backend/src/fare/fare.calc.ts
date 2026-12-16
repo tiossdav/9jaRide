@@ -12,6 +12,8 @@ export interface Rates {
   roundingStepKobo: Kobo;
   estimateLowBps: number;
   estimateHighBps: number;
+  /** What a surge area multiplies the fare by, in basis points (13000 = 1.3 times). Absent or 10000: none. */
+  surgeBps?: number;
 }
 
 /** Measured trip facts. Metres and seconds as integers: a float distance is a bug, not an input. */
@@ -57,14 +59,17 @@ export function computeFare(rates: Rates, measured: Measured): Fare {
   assertNonNegativeInt(measured.waitingS, 'waitingS');
   assertNonNegativeInt(measured.stopoverS ?? 0, 'stopoverS');
 
-  const distanceFee = Math.round((rates.perKmKobo * measured.distanceM) / 1000);
-  const timeFee = Math.round((rates.perMinuteKobo * measured.durationS) / 60);
+  // A surge area raises the booking, distance and time fees themselves: the rider sees an ordinary receipt. Waiting and tax are never raised.
+  const surged = (kobo: number) => Math.round((kobo * (rates.surgeBps ?? 10_000)) / 10_000);
+  const bookingFee = surged(rates.baseKobo);
+  const distanceFee = surged(Math.round((rates.perKmKobo * measured.distanceM) / 1000));
+  const timeFee = surged(Math.round((rates.perMinuteKobo * measured.durationS) / 60));
   const chargeableWaitS = Math.max(0, measured.waitingS - rates.freeWaitingSeconds);
   const waitingFee = Math.round((rates.waitingPerMinuteKobo * chargeableWaitS) / 60);
   const stopoverFee = Math.round(((rates.stopoverPerMinuteKobo ?? 0) * (measured.stopoverS ?? 0)) / 60);
 
   const lines: FareLine[] = [
-    { kind: 'service', label: 'Booking Fee', amountKobo: rates.baseKobo },
+    { kind: 'service', label: 'Booking Fee', amountKobo: bookingFee },
     { kind: 'distance', label: 'Distance fee', amountKobo: distanceFee },
     { kind: 'time', label: 'Time fee', amountKobo: timeFee },
     { kind: 'waiting', label: 'Waiting fee', amountKobo: waitingFee },

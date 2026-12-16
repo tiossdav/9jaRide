@@ -25,9 +25,9 @@ DECLARE
     ['payout_requests','SIU'], ['pricing_versions','SIUD'], ['promo_codes','SIU'], ['provider_events','SIU'], ['push_tokens','SIUD'],
     ['reconciliation_findings','SI'], ['reconciliation_runs','SIU'], ['ride_chat_reads','SIU'], ['ride_destination_changes','SI'],
     ['ride_fare_lines','SI'], ['ride_fares','SI'], ['ride_messages','SI'], ['ride_offers','SIU'], ['ride_ratings','SI'],
-    ['ride_schedules','SIU'], ['ride_status_history','SI'], ['rider_flags','SI'], ['ride_stopovers','SIU'], ['ride_tracking','SIU'], ['rides','SIU'], ['setting_versions','SIUD'],
-    ['sos_events','SIU'], ['sos_timeline','SI'], ['staff_audit_log','SI'], ['staff_users','SIU'], ['stakeholder_payouts','SIU'],
-    ['support_notes','SI'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_reviews','SIU'], ['trip_safety_checks','SIU'], ['rider_location_points','SID'], ['trip_trail_holds','SI'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
+    ['ride_schedules','SIU'], ['ride_status_history','SI'], ['rider_flags','SI'], ['rider_kyc','SIUD'], ['ride_stopovers','SIU'], ['ride_tracking','SIU'], ['rides','SIU'], ['setting_versions','SIUD'],
+    ['security_events','SIUD'], ['sos_events','SIU'], ['sos_timeline','SI'], ['staff_audit_log','SI'], ['staff_users','SIU'], ['stakeholder_payouts','SIU'],
+    ['support_chat_messages','SIUD'], ['support_notes','SI'], ['surge_zones','SIUD'], ['support_tickets','SIU'], ['trip_distance_checks','SIU'], ['trip_reviews','SIU'], ['trip_safety_checks','SIU'], ['rider_location_points','SID'], ['trip_trail_holds','SI'], ['trip_recordings','SIU'], ['uploaded_files','SI'],
     ['user_messages','SIU'], ['user_status_events','SI'], ['users','SIU'], ['vehicle_arrangements','S'], ['vehicle_assignments','SIU'],
     ['vehicle_deductions','SI'], ['vehicle_owners','SI'], ['vehicle_plan_payments','SI'], ['vehicle_plans','SIU'],
     ['vehicle_payment_contributions','SI'], ['vehicle_payment_events','SI'], ['vehicle_payment_plans','SIU'],
@@ -79,6 +79,9 @@ BEGIN
   -- 4. the only functions the application may call itself (everything else runs as a trigger, or is not callable by it)
   IF to_regprocedure('retire_location_points(integer)') IS NOT NULL THEN
     GRANT EXECUTE ON FUNCTION archive_trip_trail(uuid, text), retire_location_points(integer), archived_trip_trail(uuid) TO jaride_app;
+  END IF;
+  IF to_regprocedure('archive_trail_points(uuid,text,jsonb)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION archive_trail_points(uuid, text, jsonb) TO jaride_app;
   END IF;
 END $$;
 COMMIT;

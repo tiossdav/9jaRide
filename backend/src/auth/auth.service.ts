@@ -1,12 +1,14 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { Pool } from 'pg';
+import { outcomeOf, writeAudit } from '../common/audit';
 import { PG_POOL } from '../common/infra.module';
 import { MessagesService } from '../messages/messages.service';
+import { SecurityEventsService } from '../security/security-events.service';
 import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
-import { OtpChannel, Principal, Role, TokenPair } from './auth.types';
+import { OtpChannel, Principal, Role, SessionDevice, TokenPair } from './auth.types';
 import { TokensService } from './tokens.service';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -18,7 +20,7 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
-async function checkPassword(password: string, stored: string): Promise<boolean> {
+export async function checkPassword(password: string, stored: string): Promise<boolean> {
   const [alg, saltHex, hashHex] = stored.split('$');
   if (alg !== 'scrypt' || !saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, 'hex');
@@ -26,7 +28,10 @@ async function checkPassword(password: string, stored: string): Promise<boolean>
   return timingSafeEqual(expected, actual);
 }
 // A real-looking hash to compare against when the email is unknown, so timing does not reveal which emails exist.
-const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
+export const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(64)}`;
+
+/** What the sign-in routes pass along about the request, for the audit trail only. */
+export interface RequestMeta { userAgent?: string | null; requestId?: string | null }
 
 export interface Registration {
   role: 'rider' | 'driver';
@@ -43,6 +48,7 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
     private readonly messages: MessagesService,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
   private readonly signupChecks = new Map<string, number[]>();
@@ -62,7 +68,7 @@ export class AuthService {
         throw new ConflictException({ message: 'This number already has an account. Please sign in instead.', code: 'phone_registered' });
       }
     }
-    if (channel !== 'email') return { ...(await this.otp.request(phone, channel, ip)), sentTo: 'sms' as const, maskedEmail: null };
+    if (channel !== 'email') return { ...(await this.askOtp(() => this.otp.request(phone, channel, ip), normal, ip)), sentTo: 'sms' as const, maskedEmail: null };
 
     // A code by email goes ONLY to the address already saved on that number's account, never to one typed into this request: otherwise anyone could
     // "confirm" a phone number they do not own by giving their own email. So it is for signing in, and a new number has to use a text.
@@ -74,7 +80,20 @@ export class AuthService {
     const email = (await this.pool.query(`SELECT email FROM users WHERE phone = $1`, [normal])).rows[0]?.email as string | null | undefined;
     // The same answer whether the number has no account or just no email, so this does not reveal which numbers are registered.
     if (!email) throw new BadRequestException({ message: 'No email address is saved for this number. Ask for a text message instead.', code: 'email_code_unavailable' });
-    return { ...(await this.otp.request(phone, 'email', ip, email)), sentTo: 'email' as const, maskedEmail: maskEmail(email) };
+    return { ...(await this.askOtp(() => this.otp.request(phone, 'email', ip, email), normal, ip)), sentTo: 'email' as const, maskedEmail: maskEmail(email) };
+  }
+
+  /** Asks for a code. A refusal for asking too often is noted as a security signal (the number is kept only as its last four digits). */
+  private async askOtp<T>(ask: () => Promise<T>, phone: string | null, ip: string | null): Promise<T> {
+    try {
+      return await ask();
+    } catch (e) {
+      if (e instanceof HttpException && e.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+        const code = (e.getResponse() as { code?: string })?.code;
+        void this.security?.recordOnce(`otp:${ip ?? phone}`, 600, { kind: 'otp_abuse', severity: 'warn', response: 'throttle', subjectKind: ip ? 'ip' : 'phone', subjectId: ip ?? `…${(phone ?? '').slice(-4)}`, ip, details: { limit: code ?? 'too_many', phoneEnds: (phone ?? '').slice(-4) } });
+      }
+      throw e;
+    }
   }
 
   private limitSignupChecks(who: string): void {
@@ -90,7 +109,7 @@ export class AuthService {
    * Sign in with a code. A number with no account gets a 422 carrying a short-lived registration ticket: the code is
    * already spent, so the app finishes sign-up with POST /auth/register instead of asking for a second SMS.
    */
-  async verifyOtp(rawPhone: string, code: string): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
+  async verifyOtp(rawPhone: string, code: string, device: SessionDevice = {}): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
     const phone = await this.otp.verify(rawPhone, code);
     const found = await this.pool.query(`SELECT id, role, status FROM users WHERE phone = $1`, [phone]);
     if (!found.rows[0]) {
@@ -99,11 +118,11 @@ export class AuthService {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
-    return this.signIn(found.rows[0], false);
+    return this.signIn(found.rows[0], false, device);
   }
 
   /** Finish sign-up for a number that passed the code check. The role is fixed from then on. */
-  async register(ticket: string, registration: Registration): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
+  async register(ticket: string, registration: Registration, device: SessionDevice = {}): Promise<{ tokens: TokenPair; isNewUser: boolean; role: Role }> {
     const phone = this.tokens.verifyRegistrationTicket(ticket);
     let isNewUser = true;
     let user: any;
@@ -121,12 +140,14 @@ export class AuthService {
       user = (await this.pool.query(`SELECT id, role, status FROM users WHERE phone = $1`, [phone])).rows[0];
       isNewUser = false;
     }
-    return this.signIn(user, isNewUser);
+    return this.signIn(user, isNewUser, device);
   }
 
-  private async signIn(user: { id: string; role: Role; status: string }, isNewUser: boolean) {
+  /** A sign-in that started with a code: the phone it came from is remembered, so a password alone is enough there from now on. */
+  private async signIn(user: { id: string; role: Role; status: string }, isNewUser: boolean, device: SessionDevice = {}) {
     if (user.status !== 'active') throw new ForbiddenException('this account is suspended');
-    const tokens = await this.tokens.startSession({ id: user.id, kind: 'user', role: user.role });
+    const tokens = await this.tokens.startSession({ id: user.id, kind: 'user', role: user.role }, undefined, { ...device, trusted: true });
+    void this.security?.afterUserSignIn(user.id, device.ip ?? null);
     return { tokens, isNewUser, role: user.role };
   }
 
@@ -141,9 +162,8 @@ export class AuthService {
   }
 
   /** One line in the audit trail for a team member's own sign-in events. Never holds up or fails the sign-in; never records a password. */
-  private audit(staffId: string, path: string, status: number, ip: string | null): void {
-    void this.pool
-      .query(`INSERT INTO staff_audit_log (staff_id, method, path, params, status_code, ip) VALUES ($1, 'POST', $2, '{}', $3, $4)`, [staffId, path, status, ip])
+  private audit(staffId: string, path: string, status: number, ip: string | null, meta: RequestMeta = {}, role: string | null = null): void {
+    void writeAudit(this.pool, { staffId, method: 'POST', path, statusCode: status, ip, role, userAgent: meta.userAgent, requestId: meta.requestId, outcome: outcomeOf(status) })
       .catch((e) => this.log.error(`audit write failed: ${e}`));
   }
 
@@ -151,9 +171,9 @@ export class AuthService {
   async profile(p: Principal) {
     const { rows } =
       p.kind === 'user'
-        ? await this.pool.query(`SELECT full_name AS name, phone, avatar_file_id FROM users WHERE id = $1`, [p.id])
+        ? await this.pool.query(`SELECT full_name AS name, phone, avatar_file_id, password_hash IS NOT NULL AS has_password FROM users WHERE id = $1`, [p.id])
         : await this.pool.query(`SELECT full_name AS name, email, must_change_password FROM staff_users WHERE id = $1`, [p.id]);
-    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, photoFileId: rows[0]?.avatar_file_id ?? null, mustChangePassword: rows[0]?.must_change_password ?? false };
+    return { id: p.id, kind: p.kind, role: p.role, name: rows[0]?.name ?? null, phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, photoFileId: rows[0]?.avatar_file_id ?? null, mustChangePassword: rows[0]?.must_change_password ?? false, hasPassword: rows[0]?.has_password ?? null };
   }
 
   /** The rider's profile photo: a picture they already sent to POST /files. */
@@ -177,7 +197,7 @@ export class AuthService {
 
   // ------------------------------------------------------------------ staff
 
-  async staffLogin(rawEmail: string, password: string, ip: string | null = null): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
+  async staffLogin(rawEmail: string, password: string, ip: string | null = null, meta: RequestMeta = {}): Promise<{ tokens: TokenPair; role: Role; mustChangePassword: boolean }> {
     const email = rawEmail.trim().toLowerCase();
     const { rows } = await this.pool.query(
       `SELECT id, role, password_hash, active, must_change_password, locked_until > now() AS locked FROM staff_users WHERE email = $1`,
@@ -188,7 +208,7 @@ export class AuthService {
     const bad = () => new UnauthorizedException('wrong email or password');
 
     if (!staff) throw bad();
-    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
+    if (staff.locked) { this.audit(staff.id, '/auth/staff/login', 429, ip, meta, staff.role); void this.security?.recordOnce(`staff-locked:${staff.id}`, 600, { kind: 'staff_login_while_locked', severity: 'warn', response: 'throttle', subjectKind: 'staff', subjectId: staff.id, ip }); throw new HttpException('too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS); }
     if (!ok || !staff.active) {
       await this.pool.query(
         `UPDATE staff_users
@@ -198,26 +218,28 @@ export class AuthService {
           WHERE id = $1`,
         [staff.id, LOGIN_LOCK.failures, LOGIN_LOCK.minutes],
       );
-      this.audit(staff.id, '/auth/staff/login', 401, ip);
+      this.audit(staff.id, '/auth/staff/login', 401, ip, meta, staff.role);
+      void this.security?.countRepeats(`staff-fail:${staff.id}`, 900, LOGIN_LOCK.failures, { kind: 'staff_locked_out', severity: 'high', response: 'throttle', subjectKind: 'staff', subjectId: staff.id, ip });
       throw bad();
     }
+    await this.security?.staffNewIp(staff.id, ip); // before this sign-in is written down, so "not seen before" can be told
     await this.pool.query(`UPDATE staff_users SET failed_logins = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, [staff.id]);
     // a new team member's token says so, and the API then lets them do nothing but choose their own password (AuthGuard)
     const tokens = await this.tokens.startSession({ id: staff.id, kind: 'staff', role: staff.role, mustChangePassword: staff.must_change_password === true });
-    this.audit(staff.id, '/auth/staff/login', 200, ip);
+    this.audit(staff.id, '/auth/staff/login', 200, ip, meta, staff.role);
     return { tokens, role: staff.role, mustChangePassword: staff.must_change_password };
   }
 
   /** Staff change their own password. Every session is ended, so the caller signs in again with the new one. */
-  async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null): Promise<void> {
+  async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
     if (next.length < 12) throw new BadRequestException('the new password must be at least 12 characters');
     if (next === current) throw new BadRequestException('the new password must be different from the current one');
     if (!/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) throw new BadRequestException('use letters and numbers in the new password');
     const { rows } = await this.pool.query(`SELECT password_hash FROM staff_users WHERE id = $1 AND active`, [staffId]);
-    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip); throw new UnauthorizedException('the current password is wrong'); }
+    if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip, meta); throw new UnauthorizedException('the current password is wrong'); }
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
     await this.tokens.revokeAll('staff', staffId);
-    this.audit(staffId, '/auth/staff/change-password', 204, ip);
+    this.audit(staffId, '/auth/staff/change-password', 204, ip, meta);
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {

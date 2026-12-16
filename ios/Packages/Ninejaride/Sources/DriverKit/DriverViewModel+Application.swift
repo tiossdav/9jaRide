@@ -49,7 +49,12 @@ extension DriverViewModel {
         let restored = application == nil && loadDraft()
         if let a = application { prefill(a) }
         if !restored { applyStep = updateMode ? (applySteps.first ?? 0) : 0 }
-        if arrangements.isEmpty, let list = try? await api.arrangements() { arrangements = list }
+        if arrangements.isEmpty, let options = try? await api.signupOptions() {
+            arrangements = options.arrangements
+            if !options.rideTypes.isEmpty { rideTypes = options.rideTypes }
+        }
+        // a saved or earlier form may hold a type that is no longer offered
+        if !rideTypes.contains(where: { $0.code == form.vehicleCategory }) { form.vehicleCategory = rideTypes[0].code }
         if form.arrangementCode.isEmpty { form.arrangementCode = arrangements.first?.code ?? "own" }
         if !arrangements.isEmpty && !arrangements.contains(where: { $0.code == form.arrangementCode }) { form.arrangementCode = arrangements[0].code }
         reset(.apply)
@@ -57,7 +62,7 @@ extension DriverViewModel {
 
     private func prefill(_ a: ServerApplication) {
         form.arrangementCode = a.arrangement
-        form.vehicleCategory = (a.category == "regular" || a.category == "comfort") ? a.category : "regular"
+        form.vehicleCategory = a.category
         form.email = a.email; form.contactPreference = a.contactPreference; form.nin = a.nin; form.lassdri = a.lassdri; form.address = a.address
         form.dateOfBirth = a.dateOfBirth.count == 10 ? "\(a.dateOfBirth.dropFirst(8))/\(a.dateOfBirth.dropFirst(5).prefix(2))/\(a.dateOfBirth.prefix(4))" : ""
         form.kinName = a.kinName; form.kinPhone = a.kinPhone.replacingOccurrences(of: "+234", with: "0"); form.kinRelationship = a.kinRelationship; form.kinAddress = a.kinAddress

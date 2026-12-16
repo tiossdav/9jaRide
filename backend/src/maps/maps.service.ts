@@ -1,4 +1,5 @@
-import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { SecurityEventsService } from '../security/security-events.service';
 import { GoogleMapProvider } from './providers/google.provider';
 import { MapboxMapProvider } from './providers/mapbox.provider';
 import { Fetch, LatLng, MAPS_HTTP, MapProvider, PlaceResult, RouteResult } from './maps.types';
@@ -69,7 +70,7 @@ export class MapsService {
   private readonly http: Fetch;
 
   /** [http] is only given in tests, to stand in for the map service. */
-  constructor(@Optional() @Inject(MAPS_HTTP) http?: Fetch) { this.http = http ?? (fetch as unknown as Fetch); }
+  constructor(@Optional() @Inject(MAPS_HTTP) http?: Fetch, @Optional() private readonly security?: SecurityEventsService) { this.http = http ?? (fetch as unknown as Fetch); }
 
   private provider(): MapProvider | null { return selectProvider(this.http); }
   get configured(): boolean { return this.provider() !== null; }
@@ -80,7 +81,11 @@ export class MapsService {
   private allow(who: string, perMinute: number): void {
     const now = Date.now();
     const hits = (this.recent.get(who) ?? []).filter((t) => now - t < 60_000);
-    if (hits.length >= perMinute) throw new HttpException('too many searches, slow down for a moment', HttpStatus.TOO_MANY_REQUESTS);
+    if (hits.length >= perMinute) {
+      // a script, not a person typing: noted once in ten minutes for a human to look at
+      void this.security?.recordOnce(`maps:${who}`, 600, { kind: 'maps_probing', severity: 'warn', response: 'throttle', subjectKind: 'user', subjectId: who, details: { perMinute } });
+      throw new HttpException('too many searches, slow down for a moment', HttpStatus.TOO_MANY_REQUESTS);
+    }
     hits.push(now);
     this.recent.set(who, hits);
     if (this.recent.size > 5000) for (const [k, v] of this.recent) if (!v.some((t) => now - t < 60_000)) this.recent.delete(k);
@@ -89,7 +94,7 @@ export class MapsService {
   /** Search for a place by name. [near] is where the person is, when the phone knows. */
   async searchPlaces(who: string, query: string, near: LatLng | null): Promise<PlaceResult[]> {
     const provider = this.provider();
-    if (!provider) throw new ServiceUnavailableException('Place search is not set up yet.');
+    if (!provider) throw new ServiceUnavailableException({ code: 'map_not_configured', message: 'Place search is not set up yet.' });
     const text = query.trim();
     if (text.length < 2) return [];
     this.allow(who, 90);
@@ -98,7 +103,7 @@ export class MapsService {
       found = await provider.searchPlaces(text, near);
     } catch (e) {
       this.log.error(`place search failed (${provider.name}): ${e}`);
-      throw new ServiceUnavailableException('Place search is not available right now. Try again in a moment.');
+      throw new ServiceUnavailableException({ code: 'map_unavailable', message: 'Place search is not available right now. Try again in a moment.' });
     }
     return rankByProximity(found, near);
   }
@@ -133,7 +138,33 @@ export class MapsService {
     }
   }
 
+  /**
+   * The route for a rider or driver asking from the app. Unlike route(), the three things that can go wrong are told apart:
+   *  - the places are not valid locations: 400 invalid_location;
+   *  - the map service answered and there is no road route between them: 422 no_route (never turned into a straight line, which would price a trip nobody can drive);
+   *  - the map service could not be reached (asked twice): the estimate, marked source "estimate" and notice "map_unavailable", so the app can say it is only an estimate.
+   */
+  async routeChecked(from: LatLng, to: LatLng, steps = false): Promise<RouteResult> {
+    MapsService.validPoint(from);
+    MapsService.validPoint(to);
+    const provider = this.provider();
+    if (!provider) return { ...estimateRoute(from, to), notice: 'map_unavailable' };
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) { // one retry: a dropped connection is common, and the wait is bounded by the provider's own 8 second limit
+      try {
+        const r = await provider.route(from, to, steps);
+        if (!r) throw new UnprocessableEntityException({ code: 'no_route', message: 'We could not find a road route between those two places. Check the pickup and destination, or choose a nearby road.' });
+        return { ...r, source: 'road', provider: provider.name };
+      } catch (e) {
+        if (e instanceof UnprocessableEntityException) throw e;
+        lastError = e;
+      }
+    }
+    this.log.error(`route failed twice (${provider.name}), using an estimate: ${lastError}`);
+    return { ...estimateRoute(from, to), notice: 'map_unavailable' };
+  }
+
   static validPoint(p: LatLng): void {
-    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) throw new BadRequestException('that is not a valid location');
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) throw new BadRequestException({ code: 'invalid_location', message: 'that is not a valid location' });
   }
 }
