@@ -5,7 +5,7 @@ import { Segmented, SearchBox, Toast, useAction, useConfirm, go } from '../bits'
 import { Icon, Loading, Modal, Pill, Stat, dateTime, initials, title, useLoad } from '../ui';
 import { words } from '../capitalize';
 
-export type StaffRole = 'support' | 'finance' | 'admin';
+export type StaffRole = 'support' | 'finance' | 'admin' | 'partner';
 interface Member { id: string; name: string; email: string; phone: string | null; role: StaffRole; active: boolean; pendingFirstLogin: boolean; lastLoginAt: string | null; createdAt: string; invitedBy: string | null }
 interface Detail extends Member { recent: { method: string; path: string; status: number | null; at: string }[] }
 
@@ -13,6 +13,7 @@ export const ROLE_TEXT: Record<StaffRole, { label: string; blurb: string }> = {
   admin: { label: 'Admin', blurb: 'Everything, including the team, activity logs and money approvals.' },
   finance: { label: 'Finance', blurb: 'Wallet, payouts, adjustments and reconciliation. Approves money requests.' },
   support: { label: 'Support', blurb: 'Operations: trips, drivers, customers, safety. Can request adjustments, not approve them.' },
+  partner: { label: 'Business partner', blurb: 'Look only: business totals, revenue and payout summaries. Cannot change anything and sees no names, phone numbers or documents.' },
 };
 
 const stateOf = (m: Member) => (!m.active ? <Pill tone="red">Switched off</Pill> : m.pendingFirstLogin ? <Pill tone="amber">Pending</Pill> : <Pill tone="green">Active</Pill>);
@@ -83,7 +84,7 @@ export function Members() {
       </div>
       <div style={{ display: 'flex', gap: 12, margin: '14px 0', flexWrap: 'wrap', alignItems: 'center' }}>
         <SearchBox placeholder="Search members" onSearch={setSearch} />
-        <Segmented options={[['all', 'All'], ['admin', 'Admin'], ['finance', 'Finance'], ['support', 'Support']] as const} value={filter} onChange={setFilter} />
+        <Segmented options={[['all', 'All'], ['admin', 'Admin'], ['finance', 'Finance'], ['support', 'Support'], ['partner', 'Partner']] as const} value={filter} onChange={setFilter} />
       </div>
       <div className="card" style={{ padding: 0 }}>
         {rows.length === 0 ? <div className="empty">No members match.</div> : (
@@ -165,17 +166,17 @@ export function MemberDetail() {
 // ---------------------------------------------------------------- roles (fixed in the server)
 
 const MODULES: [string, Record<StaffRole, string>][] = [
-  ['Dashboard and live operations', { admin: 'View', support: 'View', finance: '-' }],
-  ['Safety Center (SOS)', { admin: 'View and act', support: 'View and act', finance: '-' }],
-  ['Drivers and onboarding', { admin: 'View and act', support: 'View and act', finance: '-' }],
-  ['Customers, vehicles and trips', { admin: 'View', support: 'View', finance: '-' }],
-  ['Suspend and reinstate accounts', { admin: 'Yes', support: 'Yes', finance: '-' }],
-  ['Request refunds and adjustments', { admin: 'Yes', support: 'Yes', finance: 'Yes' }],
-  ['Approve adjustments and payouts', { admin: 'Yes', support: '-', finance: 'Yes' }],
-  ['Wallet, reconciliation and payment exceptions', { admin: 'View and act', support: '-', finance: 'View and act' }],
-  ['Trip fees', { admin: 'View', support: 'View', finance: '-' }],
-  ['Team and roles', { admin: 'Yes', support: '-', finance: '-' }],
-  ['Activity logs', { admin: 'View', support: '-', finance: '-' }],
+  ['Dashboard and live operations', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
+  ['Safety Center (SOS)', { admin: 'View and act', support: 'View and act', finance: '-', partner: '-' }],
+  ['Drivers and onboarding', { admin: 'View and act', support: 'View and act', finance: '-', partner: '-' }],
+  ['Customers, vehicles and trips', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
+  ['Suspend and reinstate accounts', { admin: 'Yes', support: 'Yes', finance: '-', partner: '-' }],
+  ['Request refunds and adjustments', { admin: 'Yes', support: 'Yes', finance: 'Yes', partner: '-' }],
+  ['Approve adjustments and payouts', { admin: 'Yes', support: '-', finance: 'Yes', partner: '-' }],
+  ['Wallet, reconciliation and payment exceptions', { admin: 'View and act', support: '-', finance: 'View and act', partner: '-' }],
+  ['Trip fees', { admin: 'View', support: 'View', finance: '-', partner: '-' }],
+  ['Team and roles', { admin: 'Yes', support: '-', finance: '-', partner: '-' }],
+  ['Activity logs', { admin: 'View', support: '-', finance: '-', partner: '-' }],
 ];
 
 export function Roles() {
@@ -184,7 +185,7 @@ export function Roles() {
   return (
     <>
       <div className="head"><div><h1>Roles &amp; Permissions</h1><div className="sub">What each role can open on the platform</div></div></div>
-      <div className="banner">These three roles are enforced by the server, so they cannot be edited here. Custom roles would need server changes first.</div>
+      <div className="banner">These roles are enforced by the server, so they cannot be edited here. Custom roles would need server changes first.</div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
         {roles.map((r) => (
           <div className="card" key={r}><div className="cardhead"><div><h3>{ROLE_TEXT[r].label}</h3><div className="hint">{ROLE_TEXT[r].blurb}</div></div></div>

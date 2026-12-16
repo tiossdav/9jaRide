@@ -5,7 +5,7 @@ import { hashPassword } from '../auth/auth.service';
 import { TokensService } from '../auth/tokens.service';
 import { PG_POOL } from '../common/infra.module';
 
-export type StaffRole = 'support' | 'finance' | 'admin' | 'business';
+export type StaffRole = 'support' | 'finance' | 'admin' | 'business' | 'partner';
 
 /**
  * Staff accounts, managed by admins. Inviting creates the account with a one-time password that is shown once to

@@ -1,9 +1,16 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { ApiError, fetchFile } from './api';
 import { Modal, formatPlate, plateInput, useAnyLoading } from './ui';
 import { sentence } from './capitalize';
 
 /** Page n of m with Previous and Next, and the "Showing 1 to 20 of 62 results" line from the design. */
+/** Whether the signed-in person may download the full lists of people and trips (admins only; the server refuses anyone else, this only hides the button). */
+export function useCanExport(): boolean {
+  const role = useOutletContext<{ me: { role?: string } | null } | null>()?.me?.role;
+  return !role || role === 'admin';
+}
+
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (

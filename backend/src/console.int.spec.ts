@@ -188,7 +188,9 @@ suite('admin console endpoints', () => {
     expect(ratings.total).toBeGreaterThanOrEqual(1);
     expect(ratings.distribution).toHaveLength(5);
 
-    const csv = await h.http().get('/admin/console/trips.csv?status=completed').set(h.auth(support.token)).expect(200);
+    // the full list of trips holds every rider's and driver's name: an admin downloads it, support (who sees trips one at a time) does not
+    await h.http().get('/admin/console/trips.csv?status=completed').set(h.auth(support.token)).expect(403);
+    const csv = await h.http().get('/admin/console/trips.csv?status=completed').set(h.auth((await h.staff('admin')).token)).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text.split(/\r?\n/)[0]).toContain('Trip code');
     await h.http().get('/admin/console/activity.csv').set(h.auth(support.token)).expect(403);
@@ -261,13 +263,14 @@ suite('admin console endpoints', () => {
     expect(after.vehicles.find((v: { plate: string }) => v.plate === plate).active).toBe(false);
   });
   it('exports the drivers and customers the filter matches as a spreadsheet, keeps names from running as formulas, and records who exported', async () => {
+    const admin = await h.staff('admin'); // only an admin downloads the full lists of people
     const support = await h.staff('support');
     const tag = `Sheet${Date.now().toString(36)}`; // the test database keeps people between runs, so each run finds only its own
     const rider = await h.login('rider', `=${tag} Rider`);
     const driver = await h.login('driver', `${tag} Driver`);
     await h.completedRide(rider.id, driver.id, 226_000);
 
-    const drivers = await h.http().get('/admin/console/drivers.csv').query({ search: tag }).set(h.auth(support.token)).expect(200);
+    const drivers = await h.http().get('/admin/console/drivers.csv').query({ search: tag }).set(h.auth(admin.token)).expect(200);
     expect(drivers.headers['content-type']).toContain('text/csv');
     expect(drivers.headers['content-disposition']).toContain('drivers.csv');
     const rows = drivers.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
@@ -276,10 +279,10 @@ suite('admin console endpoints', () => {
     expect(rows[1]).toContain(`${tag} Driver`);
     expect(rows[1]).toContain(driver.phone); // a phone number keeps its + and is not turned into text
     expect(rows[1]).not.toContain(`'${driver.phone}`);
-    await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'suspended' }).set(h.auth(support.token)).expect(200)
+    await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'suspended' }).set(h.auth(admin.token)).expect(200)
       .then((r) => expect(r.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/)).toHaveLength(1)); // the status filter applies too
 
-    const customers = await h.http().get('/admin/console/customers.csv').query({ search: tag }).set(h.auth(support.token)).expect(200);
+    const customers = await h.http().get('/admin/console/customers.csv').query({ search: tag }).set(h.auth(admin.token)).expect(200);
     const lines = customers.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
     expect(lines[0]).toBe('Name,Phone,Email,Trips,Spent (NGN),Joined (UTC),Status');
     expect(lines).toHaveLength(2);
@@ -287,7 +290,9 @@ suite('admin console endpoints', () => {
     expect(lines[1]).toContain(',1,2260.00,');
 
     await h.http().get('/admin/console/drivers.csv').expect(401);
-    const n = (await h.pool.query(`SELECT count(*)::int AS n FROM staff_audit_log WHERE staff_id = $1 AND (path LIKE '/admin/console/drivers.csv%' OR path LIKE '/admin/console/customers.csv%')`, [support.id])).rows[0].n;
+    await h.http().get('/admin/console/drivers.csv').set(h.auth(support.token)).expect(403);
+    await h.http().get('/admin/console/customers.csv').set(h.auth(support.token)).expect(403);
+    const n = (await h.pool.query(`SELECT count(*)::int AS n FROM staff_audit_log WHERE staff_id = $1 AND (path LIKE '/admin/console/drivers.csv%' OR path LIKE '/admin/console/customers.csv%')`, [admin.id])).rows[0].n;
     expect(n).toBeGreaterThanOrEqual(2);
   });
 
@@ -312,7 +317,7 @@ suite('admin console endpoints', () => {
     expect(await names('approved')).toEqual(['Approved']);
     expect(await names('active')).toEqual(['Active']);
     expect(await names('')).toEqual(['Active', 'Approved', 'Filling', 'Waiting']);
-    const csv = await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'submitted' }).set(h.auth(support.token)).expect(200); // the export follows the filter
+    const csv = await h.http().get('/admin/console/drivers.csv').query({ search: tag, status: 'submitted' }).set(h.auth((await h.staff('admin')).token)).expect(200); // the export follows the filter
     const lines = csv.text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(`${tag} Waiting`);

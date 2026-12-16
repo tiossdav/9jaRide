@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { download } from '../api';
-import { useAction } from '../bits';
+import { useAction, useCanExport } from '../bits';
 import { Bars, Loading, Stat, initials, naira, useLoad } from '../ui';
 
 interface Customers {
@@ -14,13 +14,14 @@ export default function CustomersPage() {
   const nav = useNavigate();
   const { data: d, error, reload } = useLoad<Customers>('/admin/console/customers');
   const exp = useAction();
+  const canExport = useCanExport();
   if (!d) return <Loading error={error} retry={reload} />;
   return (
     <>
       <div className="head"><div><h1>Customers</h1><div className="sub">All rider accounts on the platform</div></div>
         <div className="grow" style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'flex-end' }}>
           {exp.error && <span className="error">{exp.error}</span>}
-          <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download('/admin/console/customers.csv', 'customers.csv'))}>{exp.busy ? 'Preparing…' : 'Export all customers (CSV)'}</button>
+          {canExport && (<button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download('/admin/console/customers.csv', 'customers.csv'))}>{exp.busy ? 'Preparing…' : 'Export all customers (CSV)'}</button>)}
         </div></div>
       <div className="stats">
         <Stat icon="users" label="Total customers" value={d.total} />

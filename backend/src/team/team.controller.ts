@@ -8,10 +8,10 @@ class InviteDto {
   @IsEmail() @MaxLength(200) email!: string;
   @IsString() @MinLength(2) @MaxLength(100) fullName!: string;
   @IsOptional() @IsString() @Matches(/^[0-9+ ()-]{7,20}$/) phone?: string;
-  @IsIn(['support', 'finance', 'admin', 'business']) role!: StaffRole;
+  @IsIn(['support', 'finance', 'admin', 'business', 'partner']) role!: StaffRole;
   @IsOptional() @IsUUID() businessId?: string;
 }
-class RoleDto { @IsIn(['support', 'finance', 'admin']) role!: StaffRole; }
+class RoleDto { @IsIn(['support', 'finance', 'admin', 'partner']) role!: StaffRole; }
 class ActiveDto { @IsBoolean() active!: boolean; }
 class SearchQuery { @IsOptional() @IsString() @MaxLength(60) search?: string; }
 

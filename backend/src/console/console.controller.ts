@@ -75,7 +75,7 @@ export class ConsoleController {
   @Roles('support', 'finance', 'admin') @Get('notifications')
   notifications(@CurrentUser() me: Principal, @Query() q: SinceQuery) { return this.notices.feed(me.role, q.since ?? new Date(Date.now() - 3_600_000)); }
 
-  @Get('dashboard') dashboard() { return this.console.dashboard(); }
+  @Roles('support', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('dashboard') dashboard() { return this.console.dashboard(); }
   @Get('live') live() { return this.console.live(); }
   /** Live trip GPS monitoring: every trip in progress with its driver's position, and one trip in full. */
   @Get('live-trips') async liveTrips(@CurrentUser() me: Principal, @Req() req: Request) {
@@ -92,7 +92,7 @@ export class ConsoleController {
   /** Keeps a trip's trail past the retention period (for a dispute or an investigation). */
   @Post('trips/:id/keep-trail') @HttpCode(200) @UseInterceptors(StaffAuditInterceptor)
   keepTrail(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: { reason?: string }) { return this.console.keepTrail(id, me.id, body?.reason); }
-  @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
+  @Roles('support', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('trips/overview') tripsOverview() { return this.console.tripsOverview(); }
 
   @Get('trips')
   trips(@Query() q: TripsQuery) {
@@ -101,21 +101,21 @@ export class ConsoleController {
 
   @Get('trips/:id') trip(@Param('id', ParseUUIDPipe) id: string) { return this.console.trip(id); }
   // the whole list the screen's search and status filter match, as a spreadsheet; it holds phone numbers and emails, so every export is written to the audit trail
-  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('drivers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="drivers.csv"')
+  @Roles('admin') @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('drivers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="drivers.csv"')
   driversCsv(@Query() q: PeopleQuery) { return this.console.driversCsv({ search: q.search, status: q.status }); }
-  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('customers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="customers.csv"')
+  @Roles('admin') @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('customers.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="customers.csv"')
   customersCsv(@Query() q: PeopleQuery) { return this.console.customersCsv({ search: q.search, status: q.status }); }
   @Get('drivers') drivers(@Query() q: PeopleQuery) { return this.console.drivers({ search: q.search, status: q.status, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
   // shows a person's identity numbers, address and next of kin: every look by a team member is written to the audit trail
   @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }
   @Get('vehicles') vehicles(@Query() q: PeopleQuery) { return this.console.vehicles({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
-  @Roles('finance', 'admin') @Get('finance') finance() { return this.console.finance(); }
+  @Roles('finance', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('finance') finance(@CurrentUser() me: Principal) { return this.console.finance(me.role === 'partner'); }
   @Roles('admin') @Get('activity') activity(@Query() q: PeopleQuery) { return this.console.activity({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
-  @Roles('finance', 'admin') @Get('revenue') revenue(@Query() q: DaysQuery) { return this.console.revenue(q.days ?? 30); }
+  @Roles('finance', 'admin', 'partner') @UseInterceptors(StaffAuditInterceptor) @Get('revenue') revenue(@Query() q: DaysQuery) { return this.console.revenue(q.days ?? 30); }
   @Roles('finance', 'admin') @Get('ledger') ledger(@Query() q: LedgerQuery) { return this.console.ledger({ search: q.search, kind: q.kind, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
   @Roles('finance', 'admin') @Get('ledger/:id') ledgerEntries(@Param('id', ParseUUIDPipe) id: string) { return this.console.ledgerEntries(id); }
   @Get('ratings') ratings() { return this.console.ratings(); }
-  @Get('trips.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="trips.csv"')
+  @Roles('admin') @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('trips.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="trips.csv"')
   tripsCsv(@Query() q: TripsQuery) { return this.console.tripsCsv(q.status); }
   @Roles('admin') @Get('activity.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="activity.csv"')
   activityCsv() { return this.console.activityCsv(); }

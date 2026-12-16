@@ -3,7 +3,7 @@ import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, MinLeng
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RateLimit } from '../common/rate-limit';
-import { AllowWhilePasswordChange, CurrentUser, Principal, Public, Roles } from './auth.types';
+import { AllowWhilePasswordChange, CurrentUser, Principal, Public, Roles, SelfService } from './auth.types';
 import { clearSessionCookie, forWebsite, isWebsite, readSessionCookie } from './web-session';
 
 class RequestOtpDto {
@@ -101,7 +101,7 @@ export class AuthController {
     if (website) clearSessionCookie(res);
   }
 
-  @Post('auth/logout-all') @HttpCode(204)
+  @SelfService() @Post('auth/logout-all') @HttpCode(204)
   async logoutAll(@CurrentUser() me: Principal) {
     await this.auth.logoutEverywhere(me);
   }
@@ -114,12 +114,12 @@ export class AuthController {
   }
 
   // A new team member (a business included) signs in with a one-time password and must choose their own before anything else: this route stays open to them.
-  @Roles('support', 'finance', 'admin', 'business') @AllowWhilePasswordChange() @Post('auth/staff/change-password') @HttpCode(204)
+  @Roles('support', 'finance', 'admin', 'business', 'partner') @AllowWhilePasswordChange() @SelfService() @Post('auth/staff/change-password') @HttpCode(204)
   async changePassword(@CurrentUser() me: Principal, @Body() dto: ChangePasswordDto, @Req() req: Request) {
     await this.auth.changeStaffPassword(me.id, dto.currentPassword, dto.newPassword, req.ip ?? null, metaOf(req));
   }
 
-  @AllowWhilePasswordChange() @Get('me')
+  @AllowWhilePasswordChange() @SelfService() @Get('me')
   me(@CurrentUser() me: Principal) {
     return this.auth.profile(me);
   }

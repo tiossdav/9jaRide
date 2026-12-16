@@ -1,0 +1,91 @@
+# Staff access: who can do what in the admin portal
+
+Written for the people who run the platform. The server enforces every rule below. The admin portal only hides what a role cannot use.
+
+## The five staff roles
+
+| Role | Who it is for | Short version |
+|---|---|---|
+| `admin` | The operations manager and other platform managers | Everything, including the team, prices, settings and money approvals |
+| `support` | Customer-support staff | Tickets, trips, safety reports and day-to-day operations. No team, prices, settings or money approvals |
+| `finance` | Finance staff | Wallets, payouts, adjustments, reconciliation. Approves money requests |
+| `business` | A fleet company | Only that company's own vehicles. Not changed by this work |
+| `partner` | An owner or business partner | Look only. Totals and summaries, no personal details, nothing can be changed |
+
+## Setting up the accounts (nobody types a password)
+
+An admin does this in the portal: **Team → Members → Invite team member**. Use each person's own work email address.
+
+1. Choose the role: `Admin` for the operations manager, `Support` for each support person, `Business partner` for each partner. One account per person; never share one.
+2. The portal shows a one-time password once. Pass it to that person privately. It cannot be looked up again.
+3. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
+4. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
+
+Changing a person's role, or switching them off, signs them out of every device at once.
+
+## Operations manager
+
+Use the existing `admin` role. It matches the need: the day-to-day running of the platform, including onboarding, safety, trips, people, vehicles, pricing proposals, team accounts, and money approvals. Two things to know:
+
+- **Two people are needed for money.** Fee changes, adjustments and payouts need a second approval from a different account. Keep at least two admin accounts (or one admin and one finance) so work is never stuck.
+- **The last active admin cannot be switched off or demoted.** The server refuses it.
+
+## Support
+
+What support has (existing, kept):
+
+- Support tickets: see the queue, take a ticket, add internal notes, resolve it (the resolution text is what the person sees in their app) and reopen it.
+- Safety (SOS): see alerts, acknowledge, assign, add notes, resolve. Review flagged trips (Trip Reviews, Trip Checks).
+- View trips, customers, drivers, vehicles, live operations and the dashboard.
+- Review driver applications (approve, ask for changes, reject).
+- Suspend and reinstate rider, driver and vehicle accounts.
+- Request a refund or adjustment. Support can raise it; only finance or an admin can approve it.
+- View settings, ride types, fees and surge areas. Support cannot change any of them.
+
+What support does not have: the team page, role changes, fee or setting changes, any payout or adjustment approval, ledger and wallets, activity logs, trip recordings.
+
+**Changed in this release:** support can no longer download the full CSV lists of drivers, customers and trips. Those hold names, phone numbers and emails for everyone at once, and no support task needs them. Admins can still download them, and every download is written to the activity log (trip downloads were not logged before; they are now). Support still sees the same people one at a time, on screen.
+
+## Business partner (new, look only)
+
+A partner sees one page, **Business overview**, built from four read-only server routes:
+
+| What | Where it comes from |
+|---|---|
+| Customers, drivers, vehicles, trips today, people counts | dashboard totals |
+| Trip counts by status, last 7 days of fares | trips overview |
+| Fares, commission, tax by day, ride type and payment method | revenue summary |
+| Payouts paid, waiting and failed; company account totals | finance summary (company accounts only) |
+
+Everything a partner sees is a total. The answers contain no names, phone numbers, emails, documents, identity numbers, bank details or other personal information, and a test checks that.
+
+How "look only" is enforced (`backend/src/auth/auth.guard.ts`):
+
+- A partner can only use a route that names `partner` in its allowed roles **and** is a GET. The list is exactly the four routes above.
+- A route that names no role (open to any signed-in person) is closed to a partner.
+- Anything that creates, edits, deletes, approves, suspends, pays out or exports is refused with 403, including any route added later by mistake. The only exceptions are the person's own sign-in actions: see who I am, choose my password, sign out.
+- A test (`backend/src/partner-access.int.spec.ts`) signs in as a partner and tries every route of the running application. It fails if a partner can reach anything beyond the four routes, or can change anything.
+- Every look by a partner, and every refused attempt, is written to the activity log.
+- A partner receives no alert feed (it carries safety details).
+
+## Decisions that are yours to make
+
+I did not decide these. The first line of each is how it works today.
+
+1. **Do partners see only totals, or also individual ledgers and payout lists?** Today: totals only. Other stakeholders' shares (Stakeholder payouts page) are not shown, because one partner would see the other's figures. Say if both should see the ownership split.
+2. **Should a partner be able to export anything?** Today: no exports at all.
+3. **Does a partner see the whole platform, or only part of it?** Today: the whole platform. The `business` role is limited to one company; `partner` is not.
+4. **Activity history for partners.** Today: partners get trends and totals, not the staff activity log, which holds staff names, addresses and what each person did.
+5. **Support and identity documents.** Today support can open driver applications, including the documents a driver uploaded, and a rider's identity check. That is needed to review applications, but it is sensitive. Options: keep as is; limit applications to admins; or limit support to the status of a check without the document.
+6. **Support approving driver applications.** Today support can approve and reject them. Many companies keep that to admins or an onboarding team.
+7. **Support suspending accounts.** Today support can suspend and reinstate riders, drivers and vehicles, with a written reason that is recorded. Keep, or limit to admins?
+8. **Support raising adjustments.** Today support can request a refund or adjustment, and finance or an admin approves it. Keep, or limit to finance?
+9. **Replying to people.** The system has no message thread on a ticket. Support's reply today is the resolution text, which the person sees in their app when the ticket is resolved. A back-and-forth conversation would be a new feature.
+10. **Money totals on the support dashboard.** Support's dashboard shows today's fares and pending payout totals. Hide them from support, or keep?
+
+## Where things are in the code
+
+- Roles and who may use each route: `@Roles(...)` on each controller or route; checked in `backend/src/auth/auth.guard.ts`.
+- The database rule on role names: migration `069_partner_role.sql`.
+- Team accounts (invite, role change, switch off, reset): `backend/src/team/`.
+- Menu by role: `admin/src/Layout.tsx`. Partner page: `admin/src/pages/PartnerOverview.tsx`. Role table shown to admins: `admin/src/pages/Team.tsx`.
