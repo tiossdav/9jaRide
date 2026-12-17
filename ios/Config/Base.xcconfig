@@ -9,3 +9,5 @@ FLEET_ENGINE = NO
 FLEET_PROVIDER_ID = jaride-mobility
 DEVELOPMENT_TEAM =
 #include? "Local.xcconfig"
+// Apple push: "development" for builds run from Xcode, "production" for TestFlight and the App Store (Release.xcconfig sets it).
+APS_ENVIRONMENT = development
