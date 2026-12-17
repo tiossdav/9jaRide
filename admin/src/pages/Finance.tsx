@@ -5,6 +5,7 @@ import { ReasonModal, Segmented, Toast, useAction, useConfirm, go } from '../bit
 import { AdjustModal } from '../adjust';
 import { Loading, Modal, Pill, Stat, dateTime, naira, title, useLoad } from '../ui';
 import { sentence } from '../capitalize';
+import { PayoutView, inRange, payoutMatches } from '../filters';
 
 // ---------------------------------------------------------------- overview (Wallet)
 
@@ -15,12 +16,12 @@ interface Fin {
   platform: { code: string; kind: string; kobo: number }[];
 }
 
-export function Wallet() {
+/** Where the platform's own money sits right now. Shown as a tab on the Wallet screen. */
+export function PlatformAccounts() {
   const { data: d, error, reload } = useLoad<Fin>('/admin/console/finance', 30_000);
   if (!d) return <Loading error={error} retry={reload} />;
   return (
     <>
-      <div className="head"><div><h1>Wallet</h1><div className="sub">Where the money sits right now</div></div></div>
       <div className="stats">
         <Stat icon="wallet" label="Held in user wallets" value={naira(d.walletsKobo)} />
         <Stat icon="trend" label="9jaRide service charge" value={naira(d.commissionKobo)} tone="green" />
@@ -59,17 +60,20 @@ const payoutWarnings = (p: Payout) => [
   p.nameMatchesDriver === false && `The name on the account does not look like the driver's name (${p.driverName ?? 'unknown'}).`,
 ].filter(Boolean).join(' ');
 
-export function Payouts() {
+export function Payouts({ view }: { view?: PayoutView } = {}) {
   const [status, setStatus] = useState<(typeof PAYOUT_STATUS)[number][0]>('PENDING_APPROVAL');
-  const { data, error, reload } = useLoad<Payout[]>(`/admin/payouts?status=${status}`);
+  const all = useLoad<Payout[]>(`/admin/payouts${view ? '' : `?status=${status}`}`);
+  const { error, reload } = all;
+  // inside the Payout screen the screen's own filters decide what is listed (approval, payment and dates); on its own page the status buttons do
+  const data = all.data && view ? all.data.filter((p) => payoutMatches(p.status, view.approval, view.payment) && inRange(p.createdAt, view.range)) : all.data;
   const [rejecting, setRejecting] = useState<Payout | null>(null);
   const confirm = useConfirm();
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   return (
     <>
-      <div className="head"><div><h1>Driver payouts</h1><div className="sub">Approve or reject withdrawal requests. You cannot approve a request you made yourself.</div></div></div>
-      <div style={{ marginBottom: 14 }}><Segmented options={PAYOUT_STATUS} value={status} onChange={setStatus} /></div>
+      {!view && <div className="head"><div><h1>Driver payouts</h1><div className="sub">Approve or reject withdrawal requests. You cannot approve a request you made yourself.</div></div></div>}
+      {!view && <div style={{ marginBottom: 14 }}><Segmented options={PAYOUT_STATUS} value={status} onChange={setStatus} /></div>}
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       {!data ? <Loading error={error} retry={reload} /> : (
         <div className="card" style={{ padding: 0 }}>
@@ -151,7 +155,8 @@ export function Adjustments() {
 
 interface Exc { sourceKind: 'intent' | 'finding' | 'payout'; sourceId: string; kind: string; reference: string | null; detail: Record<string, unknown>; firstSeenAt: string }
 
-export function Reconciliation() {
+/** Problems found when the books are checked against Paystack. Shown as a tab on the Reconciliation screen. */
+export function PaymentProblems() {
   const { data, error, reload } = useLoad<Exc[]>('/admin/payment-exceptions');
   const confirm = useConfirm();
   const [resolving, setResolving] = useState<Exc | null>(null);
@@ -159,7 +164,7 @@ export function Reconciliation() {
   const act = useAction();
   return (
     <>
-      <div className="head"><div><h1>Reconciliation</h1><div className="sub">Problems found when our books are checked against Paystack, plus failed payouts. Each needs a decision.</div></div><div className="grow" />
+      <div className="head"><div><div className="sub">Problems found when our books are checked against Paystack, plus failed payouts. Each needs a decision.</div></div><div className="grow" />
         <button className="btn ghost" disabled={act.busy} onClick={() => confirm.ask({ title: 'Run reconciliation now?', text: 'This checks our books against Paystack. It can take a minute.', confirm: 'Yes, run it' }, () => go(() => post('/admin/reconciliation/run'), () => { setToast('Reconciliation finished'); reload(); }))}>{act.busy ? 'Running…' : 'Run now'}</button></div>
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       {!data ? <Loading error={error} retry={reload} /> : (

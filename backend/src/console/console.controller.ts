@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { Type } from 'class-transformer';
 import { CurrentUser, NoPartner, Principal } from '../auth/auth.types';
 import { AuditReads, StaffAuditInterceptor } from '../common/audit.interceptor';
+import { FinanceViewsService } from './finance-views.service';
 import { NotificationsService } from './notifications.service';
 import { PricingAdminService } from './pricing-admin.service';
 import { VehiclesAdminService } from './vehicles-admin.service';
@@ -13,6 +14,9 @@ import { ConsoleService } from './console.service';
 class TripsQuery {
   @IsOptional() @IsString() @MaxLength(60) search?: string;
   @IsOptional() @IsIn(['completed', 'cancelled', 'active', 'scheduled']) status?: 'completed' | 'cancelled' | 'active' | 'scheduled';
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+  @IsOptional() @IsIn(['paid', 'failed']) charge?: 'paid' | 'failed';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }
@@ -32,6 +36,21 @@ class LedgerQuery {
 }
 
 class SinceQuery { @IsOptional() @Type(() => Date) @IsDate() since?: Date; }
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+class RangeQuery {
+  @IsOptional() @Matches(DATE) from?: string;
+  @IsOptional() @Matches(DATE) to?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+}
+class WalletQuery extends RangeQuery {
+  @IsOptional() @IsIn(['customer', 'driver']) userType?: string;
+  @IsOptional() @IsIn(['credit', 'debit']) type?: string;
+  @IsOptional() @IsUUID() userId?: string;
+}
+class KindQuery { @IsIn(['driver', 'stakeholder']) kind!: 'driver' | 'stakeholder'; }
+class YearQuery { @IsOptional() @Type(() => Number) @IsInt() @Min(2020) @Max(2100) year?: number; }
 
 class DaysQuery { @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(90) days?: number; }
 
@@ -69,7 +88,7 @@ class SafetyQuery {
 @Controller('admin/console')
 @Roles('support', 'admin')
 export class ConsoleController {
-  constructor(private readonly console: ConsoleService, private readonly pricingAdmin: PricingAdminService, private readonly vehiclesAdmin: VehiclesAdminService, private readonly notices: NotificationsService) {}
+  constructor(private readonly console: ConsoleService, private readonly pricingAdmin: PricingAdminService, private readonly vehiclesAdmin: VehiclesAdminService, private readonly notices: NotificationsService, private readonly views: FinanceViewsService) {}
 
   /** What happened since the given moment, for the pop-ups. Every team sees its own kinds of event. */
   @Roles('support', 'finance', 'admin') @Get('notifications')
@@ -96,7 +115,7 @@ export class ConsoleController {
 
   @Get('trips')
   trips(@Query() q: TripsQuery) {
-    return this.console.trips({ search: q.search, status: q.status, page: q.page ?? 1, pageSize: q.pageSize ?? 20 });
+    return this.console.trips({ search: q.search, status: q.status, from: q.from, to: q.to, charge: q.charge, page: q.page ?? 1, pageSize: q.pageSize ?? 20 });
   }
 
   @Get('trips/:id') trip(@Param('id', ParseUUIDPipe) id: string) { return this.console.trip(id); }
@@ -108,10 +127,17 @@ export class ConsoleController {
   @Get('drivers') drivers(@Query() q: PeopleQuery) { return this.console.drivers({ search: q.search, status: q.status, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
   // shows a person's identity numbers, address and next of kin: every look by a team member is written to the audit trail
   @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id') person(@Param('id', ParseUUIDPipe) id: string) { return this.console.person(id); }
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id/ratings') personRatings(@Param('id', ParseUUIDPipe) id: string) { return this.console.personRatings(id); }
+  @AuditReads() @UseInterceptors(StaffAuditInterceptor) @Get('people/:id/referrals') personReferrals(@Param('id', ParseUUIDPipe) id: string) { return this.console.personReferrals(id); }
   @Get('vehicles') vehicles(@Query() q: PeopleQuery) { return this.console.vehicles({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 20 }); }
   @Roles('finance', 'admin') @Get('finance') finance() { return this.console.finance(); }
   @Roles('admin') @Get('activity') activity(@Query() q: PeopleQuery) { return this.console.activity({ search: q.search, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
   @Roles('finance', 'admin') @Get('revenue') revenue(@Query() q: DaysQuery) { return this.console.revenue(q.days ?? 30); }
+  @Roles('finance', 'admin') @Get('revenue/summary') revenueSummary(@Query() q: YearQuery) { return this.views.revenueSummary(q.year); }
+  @Roles('finance', 'admin') @Get('revenue/days') revenueDays(@Query() q: RangeQuery) { return this.views.revenueDays({ from: q.from, to: q.to, page: q.page ?? 1, pageSize: q.pageSize ?? 10 }); }
+  @Roles('finance', 'admin') @Get('wallet/transactions') walletTransactions(@Query() q: WalletQuery) { return this.views.walletTransactions({ ...q, page: q.page ?? 1, pageSize: q.pageSize ?? 10 }); }
+  @Roles('finance', 'admin') @Get('payouts/summary') payoutsSummary(@Query() q: KindQuery) { return this.views.payoutsSummary(q.kind); }
+  @Roles('finance', 'admin') @Get('reconciliation/days') reconciliationDays(@Query() q: RangeQuery) { return this.views.reconciliationDays({ from: q.from, to: q.to, page: q.page ?? 1, pageSize: q.pageSize ?? 10 }); }
   @Roles('finance', 'admin') @Get('ledger') ledger(@Query() q: LedgerQuery) { return this.console.ledger({ search: q.search, kind: q.kind, page: q.page ?? 1, pageSize: q.pageSize ?? 25 }); }
   @Roles('finance', 'admin') @Get('ledger/:id') ledgerEntries(@Param('id', ParseUUIDPipe) id: string) { return this.console.ledgerEntries(id); }
   @Get('ratings') ratings() { return this.console.ratings(); }

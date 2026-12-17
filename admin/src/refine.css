@@ -278,3 +278,20 @@ td, th, td .note { overflow-wrap: normal; word-break: normal; }
 :root[data-theme='light'] .brand .logo img.on-dark { display: none; }
 .side.collapsed .brand .logo { width: 18px; overflow: hidden; }
 .side.collapsed .brand .logo::before { content: none; }
+
+/* Finance screens: the Filters / Filter by Date boxes, numbered paging, and the head row that carries them */
+.filtermenu { position: relative; display: inline-block; }
+.filtermenu .btn { display: inline-flex; align-items: center; gap: 8px; }
+.filtermenu .btn.on { border-color: var(--accent); color: var(--accent); }
+.filterbox { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; min-width: 240px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 6px; }
+.filterlabel { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.filteractions { display: flex; gap: 8px; margin-top: 10px; }
+.filteractions .btn { flex: 1; justify-content: center; }
+.toolrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.numpager { display: flex; align-items: center; gap: 6px; padding: 12px 16px; flex-wrap: wrap; }
+.numpager .pg { min-width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 600; cursor: pointer; font-family: inherit; }
+.numpager .pg.on { background: var(--button); border-color: var(--button); color: #fff; }
+.numpager .pg:disabled { opacity: 0.4; cursor: default; }
+.stats.five .stat { min-width: 0; }
+.tbl-group th { text-align: left; }
+.tbl-group th.span { text-align: center; border-bottom: 1px solid var(--border); }

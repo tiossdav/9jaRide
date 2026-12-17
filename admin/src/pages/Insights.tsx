@@ -1,54 +1,8 @@
 import { Fragment, useState } from 'react';
 import { Link } from '../links';
 import { get } from '../api';
-import { Pager, SearchBox, Segmented } from '../bits';
-import { LineChart, Loading, Pill, Stat, dateTime, initials, naira, title, useLoad } from '../ui';
-
-// ---------------------------------------------------------------- revenue
-
-interface Rev {
-  days: number; faresKobo: number; commissionKobo: number; taxKobo: number; trips: number;
-  byDay: { day: string; faresKobo: number; commissionKobo: number; taxKobo: number; trips: number }[];
-  byCategory: { category: string; trips: number; faresKobo: number }[];
-  byMethod: { method: string; trips: number; faresKobo: number }[];
-}
-
-export function Revenue() {
-  const [days, setDays] = useState<'7' | '30' | '90'>('30');
-  const { data: d, error, reload } = useLoad<Rev>(`/admin/console/revenue?days=${days}`);
-  return (
-    <>
-      <div className="head"><div><h1>Revenue</h1><div className="sub">Completed trips only. Fares are what riders paid; the 9jaRide service charge and tax are what the platform kept or owes.</div></div><div className="grow" />
-        <Segmented options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days']] as const} value={days} onChange={setDays} /></div>
-      {!d ? <Loading error={error} retry={reload} /> : (
-        <>
-          <div className="stats">
-            <Stat icon="pin" label="Completed trips" value={d.trips} />
-            <Stat icon="wallet" label="Fares paid" value={naira(d.faresKobo)} />
-            <Stat icon="trend" label="9jaRide service charge" value={naira(d.commissionKobo, true)} tone="green" />
-            <Stat icon="book" label="Tax collected" value={naira(d.taxKobo, true)} />
-          </div>
-          <div className="grid g2" style={{ marginTop: 14 }}>
-            <div className="card"><div className="cardhead"><div><h3>Fares by day</h3><div className="hint">Last {d.days} days</div></div><Pill>{days} days</Pill></div>
-              <LineChart letters={false} labels={d.byDay.map((r) => new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))} values={d.byDay.map((r) => r.faresKobo)} format={(n) => naira(n)} /></div>
-            <div className="card"><div className="cardhead"><div><h3>Service charge by day</h3><div className="hint">Platform share of each fare</div></div><Pill tone="green">{days} days</Pill></div>
-              <LineChart letters={false} labels={d.byDay.map((r) => new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))} values={d.byDay.map((r) => r.commissionKobo)} format={(n) => naira(n, true)} /></div>
-          </div>
-          <div className="grid g2" style={{ marginTop: 14 }}>
-            <div className="card" style={{ padding: 0 }}><div style={{ padding: '16px 18px 4px' }}><h3>By category</h3></div>
-              <table><thead><tr><th>Category</th><th className="num">Trips</th><th className="num">Fares</th></tr></thead><tbody>
-                {d.byCategory.length === 0 && <tr><td colSpan={3} className="empty">No trips in this period.</td></tr>}
-                {d.byCategory.map((c) => <tr key={c.category}><td>{title(c.category)}</td><td className="num">{c.trips}</td><td className="num">{naira(c.faresKobo)}</td></tr>)}</tbody></table></div>
-            <div className="card" style={{ padding: 0 }}><div style={{ padding: '16px 18px 4px' }}><h3>By payment method</h3></div>
-              <table><thead><tr><th>Method</th><th className="num">Trips</th><th className="num">Fares</th></tr></thead><tbody>
-                {d.byMethod.length === 0 && <tr><td colSpan={3} className="empty">No trips in this period.</td></tr>}
-                {d.byMethod.map((c) => <tr key={c.method}><td>{title(c.method)}</td><td className="num">{c.trips}</td><td className="num">{naira(c.faresKobo)}</td></tr>)}</tbody></table></div>
-          </div>
-        </>
-      )}
-    </>
-  );
-}
+import { Pager, SearchBox } from '../bits';
+import { Loading, Pill, Stat, dateTime, initials, naira, title, useLoad } from '../ui';
 
 // ---------------------------------------------------------------- ledger
 

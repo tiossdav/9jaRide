@@ -17,6 +17,10 @@ const CANCELLED = `('CANCELLED_BY_RIDER', 'CANCELLED_BY_DRIVER', 'CANCELLED_BY_S
 export interface TripQuery {
   search?: string;
   status?: 'completed' | 'cancelled' | 'active' | 'scheduled';
+  /** Lagos calendar days, inclusive (YYYY-MM-DD). */
+  from?: string; to?: string;
+  /** Completed trips whose payment was collected (paid) or not (failed). */
+  charge?: 'paid' | 'failed';
   page: number;
   pageSize: number;
 }
@@ -308,13 +312,17 @@ export class ConsoleService {
       params.push(`%${query.search.trim()}%`);
       where += ` AND (r.short_code ILIKE $1 OR rd.full_name ILIKE $1 OR rd.phone ILIKE $1 OR dr.full_name ILIKE $1)`;
     }
+    if (query.from) { params.push(query.from); where += ` AND (r.created_at AT TIME ZONE ${TZ})::date >= $${params.length}::date`; }
+    if (query.to) { params.push(query.to); where += ` AND (r.created_at AT TIME ZONE ${TZ})::date <= $${params.length}::date`; }
+    if (query.charge === 'paid') where += ` AND r.status = 'TRIP_COMPLETED' AND r.payment_status = 'PAID'`;
+    if (query.charge === 'failed') where += ` AND r.status = 'TRIP_COMPLETED' AND r.payment_status <> 'PAID'`;
     const [count] = await this.q(
       `SELECT count(*)::int AS n FROM rides r JOIN users rd ON rd.id = r.rider_id LEFT JOIN users dr ON dr.id = r.driver_id WHERE ${where}`, params,
     );
     params.push(query.pageSize, (query.page - 1) * query.pageSize);
     const rows = await this.q(
       `SELECT r.id, r.short_code, r.status, r.payment_status, r.payment_method, r.category, r.created_at, r.scheduled_for,
-              rd.full_name AS rider_name, dr.full_name AS driver_name, f.total_kobo
+              rd.full_name AS rider_name, rd.phone AS rider_phone, dr.full_name AS driver_name, dr.phone AS driver_phone, f.total_kobo
          FROM rides r JOIN users rd ON rd.id = r.rider_id LEFT JOIN users dr ON dr.id = r.driver_id
          LEFT JOIN ride_fares f ON f.ride_id = r.id
         WHERE ${where} ORDER BY r.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -324,7 +332,7 @@ export class ConsoleService {
       total: count.n, page: query.page, pageSize: query.pageSize,
       items: rows.map((r) => ({
         id: r.id, code: r.short_code, status: r.status, paymentStatus: r.payment_status, method: r.payment_method, category: r.category,
-        at: r.created_at, scheduled: r.scheduled_for != null, rider: r.rider_name, driver: r.driver_name, totalKobo: r.total_kobo == null ? null : Number(r.total_kobo),
+        at: r.created_at, scheduled: r.scheduled_for != null, rider: r.rider_name, riderPhone: r.rider_phone, driver: r.driver_name, driverPhone: r.driver_phone, totalKobo: r.total_kobo == null ? null : Number(r.total_kobo),
       })),
     };
   }
@@ -602,7 +610,7 @@ export class ConsoleService {
 
   /** A driver or a customer: who they are, how they have done, and why their account is in its current state. */
   async person(id: string) {
-    const [u] = await this.q(`SELECT id, full_name, phone, role, status, created_at FROM users WHERE id = $1`, [id]);
+    const [u] = await this.q(`SELECT id, full_name, phone, email, referral_code, role, status, created_at FROM users WHERE id = $1`, [id]);
     if (!u) throw new NotFoundException('user not found');
     const col = u.role === 'driver' ? 'driver_id' : 'rider_id';
     const [t] = await this.q(
@@ -614,6 +622,11 @@ export class ConsoleService {
       ? await this.q(`SELECT round(avg(rt.stars)::numeric, 2)::float8 AS avg, count(*)::int AS n FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'rider_to_driver' AND r.driver_id = $1`, [id])
       : [{ avg: null, n: 0 }];
     const driverRating = u.role === 'driver' ? (rt.avg ?? 5) : null; // full marks until riders say otherwise
+    // what drivers have said about a rider, and the address a rider gave (shown on their profile; this route is already written to the audit trail)
+    const [riderRt] = u.role === 'rider'
+      ? await this.q(`SELECT round(avg(rt.stars)::numeric, 1)::float8 AS avg, count(*)::int AS n FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id WHERE rt.direction = 'driver_to_rider' AND r.rider_id = $1`, [id])
+      : [{ avg: null, n: 0 }];
+    const [kyc] = u.role === 'rider' ? await this.q(`SELECT home_address FROM rider_kyc WHERE user_id = $1`, [id]) : [null];
     const vehicles = await this.q(`SELECT id, category, make, colour, plate, active, arrangement, owner_name, owner_phone FROM vehicles WHERE driver_id = $1 ORDER BY active DESC`, [id]);
     const recent = await this.q(
       `SELECT r.id, r.short_code, r.status, r.created_at, f.total_kobo FROM rides r LEFT JOIN ride_fares f ON f.ride_id = r.id WHERE r.${col} = $1 ORDER BY r.created_at DESC LIMIT 8`, [id],
@@ -628,7 +641,8 @@ export class ConsoleService {
       ? await this.q(`SELECT id, status, arrangement FROM driver_applications WHERE driver_id = $1 ORDER BY submitted_at DESC LIMIT 1`, [id])
       : [null];
     return {
-      id: u.id, name: u.full_name, phone: u.phone, role: u.role, status: u.status, joinedAt: u.created_at,
+      id: u.id, name: u.full_name, phone: u.phone, email: u.email ?? null, referralCode: u.referral_code ?? null, homeAddress: kyc?.home_address ?? null,
+      riderRating: riderRt.avg, riderRatings: riderRt.n, role: u.role, status: u.status, joinedAt: u.created_at,
       completedTrips: t.completed, cancelledTrips: t.cancelled, totalKobo: Number(t.kobo), rating: driverRating, ratings: rt.n,
       walletKobo: bal ? Number(bal.kobo) : 0, vehicles,
       application: app ? { id: app.id, status: app.status, arrangement: app.arrangement } : null,
@@ -636,6 +650,31 @@ export class ConsoleService {
       recentTrips: recent.map((r) => ({ id: r.id, code: r.short_code, status: r.status, at: r.created_at, totalKobo: r.total_kobo == null ? null : Number(r.total_kobo) })),
       statusHistory: history.map((h) => ({ status: h.status, reason: h.reason, at: h.created_at, by: h.actor })),
     };
+  }
+
+  /** Ratings a person was given (drivers rate riders, riders rate drivers) with the trip each belongs to, newest first. */
+  async personRatings(id: string) {
+    const rows = await this.q(
+      `SELECT rt.stars, rt.tags, rt.direction, rt.created_at, r.id AS ride_id, r.short_code, other.full_name AS other_name
+         FROM ride_ratings rt JOIN rides r ON r.id = rt.ride_id
+         JOIN users other ON other.id = CASE WHEN rt.direction = 'driver_to_rider' THEN r.driver_id ELSE r.rider_id END
+        WHERE (rt.direction = 'driver_to_rider' AND r.rider_id = $1) OR (rt.direction = 'rider_to_driver' AND r.driver_id = $1)
+        ORDER BY rt.created_at DESC LIMIT 100`, [id],
+    );
+    return rows.map((r) => ({ stars: r.stars, tags: r.tags, at: r.created_at, rideId: r.ride_id, code: r.short_code, from: r.other_name }));
+  }
+
+  /** People this person brought in, and the person who brought them in, if anyone did. */
+  async personReferrals(id: string) {
+    const rows = await this.q(
+      `SELECT f.id, f.created_at, f.qualified_at, rr.id AS referrer_id, rr.full_name AS referrer_name, rd.id AS referred_id, rd.full_name AS referred_name
+         FROM referrals f JOIN users rr ON rr.id = f.referrer_id JOIN users rd ON rd.id = f.referred_id
+        WHERE f.referrer_id = $1 OR f.referred_id = $1 ORDER BY f.created_at DESC LIMIT 100`, [id],
+    );
+    return rows.map((r) => ({
+      id: r.id, at: r.created_at, finishedFirstTripAt: r.qualified_at, direction: r.referrer_id === id ? 'brought_in' : 'brought_by',
+      person: r.referrer_id === id ? { id: r.referred_id, name: r.referred_name } : { id: r.referrer_id, name: r.referrer_name },
+    }));
   }
 
   async vehicles(q: { search?: string; page: number; pageSize: number }) {

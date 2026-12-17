@@ -7,9 +7,10 @@ import { AddVehicleModal } from './VehicleDetail';
 import { DocumentViewer, NinChip, ReasonModal, Toast, kv } from '../bits';
 import { arrangementLabel, AuthImage, dateTime, documentLabel, formatPlate, initials, Loading, naira, Stat, statusChip, title, useLoad } from '../ui';
 import { Plan, statusPill } from './VehiclePlans';
+import { CustomerProfile } from './CustomerProfile';
 
 interface Person {
-  id: string; name: string; phone: string; role: 'rider' | 'driver'; status: 'active' | 'suspended'; joinedAt: string;
+  id: string; name: string; phone: string; email: string | null; referralCode: string | null; homeAddress: string | null; riderRating: number | null; riderRatings: number; role: 'rider' | 'driver'; status: 'active' | 'suspended'; joinedAt: string;
   completedTrips: number; cancelledTrips: number; totalKobo: number; rating: number | null; ratings: number; walletKobo: number;
   vehicles: { id: string; category: string; make: string; colour: string; plate: string; active: boolean; arrangement: string; owner_name: string | null; owner_phone: string | null }[];
   application: { id: string; status: string; arrangement: string } | null;
@@ -33,6 +34,7 @@ export default function PersonPage() {
 
   return (
     <>
+      {!driver ? <CustomerProfile c={p} onSuspend={() => setAsk('suspend')} onReinstate={() => setAsk('reinstate')} onAdjust={() => setAdjust(true)} /> : (<>
       <div className="head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div className="avatar" style={{ width: 56, height: 56, fontSize: 18 }}>{initials(p.name)}</div>
@@ -89,6 +91,7 @@ export default function PersonPage() {
           )}
         </div>
       </div>
+      </>)}
 
       {ask === 'suspend' && <ReasonModal title={`Suspend ${p.name}?`} text={driver ? 'They are signed out and cannot go online or take trips.' : 'They are signed out and cannot book rides.'} confirm="Suspend" danger onClose={() => setAsk(null)}
         onSubmit={async (reason) => { await post(`/admin/users/${p.id}/suspend`, { reason }); setToast('Account suspended'); reload(); }} />}
