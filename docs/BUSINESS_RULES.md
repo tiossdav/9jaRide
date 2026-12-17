@@ -171,7 +171,7 @@ Only an administrator approves an application that involves a vehicle payment pl
 |---|---|---|
 | **Trip Fees** | The fare lines per ride type. | Two-person rule; starts from a chosen date. |
 | **Surge Areas** | Zones where fares are multiplied at set days and times. | Highest zone wins; never above the ceiling. |
-| **Asset Type** | The ride types riders can book. | A ride type with no fees cannot be booked. |
+| **Asset Type** | The ride types riders can book, and the switch that pauses categories. | A ride type with no fees cannot be booked. While categories are paused nobody is asked for a type: one general ride ("Ride") is booked and driven, and its fees (Trip Fees) apply to every trip. To pause, every category must be switched off first and Ride must have approved fees; resuming means choosing which categories come back. |
 | **Revenue Setup** | The service charge percentage and who shares it. | Two-person rule; shares add up to 100%. |
 | **Cancellation Policy** | Penalties for drivers who cancel too often. | Off until switched on. |
 | **Operating Area** | Where bookings can start. | All of Nigeria to start. |

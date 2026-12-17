@@ -58,6 +58,7 @@ import com.ninejaride.rider.state.Dest
 import com.ninejaride.rider.state.Dialog
 import com.ninejaride.rider.state.NIGERIA_TIME
 import com.ninejaride.rider.state.RiderViewModel
+import com.ninejaride.rider.state.CATEGORIES
 import com.ninejaride.rider.state.categoryLabel
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -182,7 +183,7 @@ fun TripDetailsScreen(vm: RiderViewModel, id: String) {
                 RouteBlock(r.pickupAddress ?: "Pickup", r.dropoffAddress ?: "Drop-off")
             }
             Card {
-                MoneyLine("Category", categoryLabel(r.category))
+                if (CATEGORIES.size > 1) MoneyLine("Category", categoryLabel(r.category))
                 MoneyLine("Paid with", if (r.paymentMethod == "wallet") "Wallet" else "Cash")
                 r.distanceM?.let { MoneyLine("Distance", "%.1f km".format(it / 1000.0)) }
                 if (r.fareKobo != null) {

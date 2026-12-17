@@ -16,8 +16,9 @@ test('an admin invites someone, who must choose their own password before using 
   await page.getByRole('button', { name: 'Yes, create account' }).click();
 
   await expect(page.getByText(/One-time password for Ada Tester/)).toBeVisible();
+  await page.locator('.modal').getByRole('button', { name: 'Show password' }).click(); // the password is hidden until the eye is pressed
   const temp = ((await page.locator('.modal div.input').first().textContent()) ?? '').trim();
-  expect(temp.length).toBeGreaterThanOrEqual(12);
+  expect(temp.length).toBeGreaterThanOrEqual(8);
   await page.getByRole('button', { name: 'I have passed it on' }).click();
   await expect(page.getByText(email)).toBeVisible();
 

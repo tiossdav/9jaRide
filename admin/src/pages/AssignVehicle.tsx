@@ -9,7 +9,7 @@ const todayPlus = (days: number) => new Date(Date.now() + days * 86_400_000).toI
 
 /** Admin only: pick the platform car for this driver and agree how they will pay for it. Approval and the plan happen together. */
 export function AssignModal({ app, onClose, onDone }: { app: { id: string; driverName: string; vehicle: { category: string } }; onClose: () => void; onDone: () => void }) {
-  const { on } = useRideTypes();
+  const { on, paused } = useRideTypes();
   const [picked, setCategory] = useState(app.vehicle.category);
   const category = usable(on, picked);
   const [make, setMake] = useState(''); const [colour, setColour] = useState(''); const [plate, setPlate] = useState('');
@@ -26,8 +26,8 @@ export function AssignModal({ app, onClose, onDone }: { app: { id: string; drive
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Assign a vehicle to {app.driverName}</h3>
       <div className="note">The driver pays for the car in instalments. You record each payment later under Finances, Vehicle plans.</div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="av-cat">Category</label><select id="av-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-          {on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
+        {!paused && <div className="field"><label htmlFor="av-cat">Category</label><select id="av-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+          {on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
         <div className="field"><label htmlFor="av-plate">Plate number</label><PlateInput id="av-plate" value={plate} onChange={setPlate} />{plateProblem(plate) && <div className="note" style={{ color: 'var(--red, #d64545)' }}>{plateProblem(plate)}</div>}</div>
         <div className="field"><label htmlFor="av-make">Make and model</label><input id="av-make" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="av-col">Colour</label><input id="av-col" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>

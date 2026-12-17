@@ -6,6 +6,7 @@ import { LicenceChips, Pager, SearchBox, Segmented, useAction, useCanExport } fr
 import type { LicenceCheck } from '../bits';
 import { RatingsTab } from './Insights';
 import { arrangementLabel, dateTime, formatPlate, initials, Loading, Pill, Stat, title, useLoad } from '../ui';
+import { useRideTypes } from '../rideTypes';
 
 interface DriverList {
   counts: { total: number; active: number; suspended: number; pendingApplications: number };
@@ -24,6 +25,7 @@ const APP_ORDER = [['oldest', 'Oldest first'], ['newest', 'Newest first']] as co
 const APP_PAGE = 200;
 
 function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchParams; setSearch: (s: string) => void; status: DriverStatus; setStatus: (s: DriverStatus) => void }) {
+  const { paused } = useRideTypes();
   const nav = useNavigate();
   const canOpen = useCanOpenPeople();
   const [page, setPage] = useState(1);
@@ -50,7 +52,7 @@ function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchP
                 <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(r.name)}</div>{r.name}</div></td>
                 <td>{r.phone}</td>
                 <td>{r.email ? <><span className="clip" title={r.email}>{r.email}</span>{!r.emailVerified && <div className="note">Not verified yet</div>}</> : <span className="note">-</span>}</td>
-                <td>{r.vehicle ? <>{formatPlate(r.vehicle.plate)}<div className="note">{r.vehicle.colour} {r.vehicle.make} · {title(r.vehicle.category)}</div></> : <span className="note">No vehicle</span>}</td>
+                <td>{r.vehicle ? <>{formatPlate(r.vehicle.plate)}<div className="note">{r.vehicle.colour} {r.vehicle.make}{!paused && <> · {title(r.vehicle.category)}</>}</div></> : <span className="note">No vehicle</span>}</td>
                 <td>{arrangementLabel(r.arrangement)}</td>
                 <td className="num">{r.trips}</td><td className="num">{r.rating ?? '-'}</td><td>{dateTime(r.joinedAt)}</td>
                 <td>{r.stage === 'suspended' || r.stage === 'rejected' ? <span className="chip red">{STAGE_LABEL[r.stage]}</span> : r.stage === 'active' ? <span className="chip">Active</span> : <span className="chip amber">{STAGE_LABEL[r.stage] ?? r.stage}</span>}</td>
@@ -65,6 +67,7 @@ function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchP
 }
 
 function Onboarding() {
+  const { paused } = useRideTypes();
   const nav = useNavigate();
   const canOpen = useCanOpenPeople();
   const [status, setStatus] = useState<string>('SUBMITTED');
@@ -83,7 +86,7 @@ function Onboarding() {
               {data.map((a) => (
                 <tr key={a.id} className={canOpen ? 'link' : undefined} onClick={canOpen ? () => nav(`/onboarding/${a.id}`) : undefined}>
                   <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(a.driverName)}</div>{a.driverName}</div></td>
-                  <td>{a.phone}</td><td>{formatPlate(a.vehicle.plate)}<div className="note">{a.vehicle.colour} {a.vehicle.make} · {title(a.vehicle.category)}</div></td>
+                  <td>{a.phone}</td><td>{formatPlate(a.vehicle.plate)}<div className="note">{a.vehicle.colour} {a.vehicle.make}{!paused && <> · {title(a.vehicle.category)}</>}</div></td>
                   <td>{a.licenceCheck ? <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}><LicenceChips c={a.licenceCheck} /></span> : <span className="note">-</span>}</td>
                   <td>{dateTime(a.submittedAt)}</td>
                   <td><Pill tone={a.status === 'APPROVED' ? 'green' : a.status === 'REJECTED' ? 'red' : 'amber'}>{title(a.status)}</Pill></td>

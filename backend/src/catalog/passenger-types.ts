@@ -1,4 +1,5 @@
 import type Redis from 'ioredis';
+import { BadRequestException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 
 /** Parcel delivery is its own kind of work: its drivers are never moved to a passenger type, and sign-up does not offer it. */
@@ -37,4 +38,15 @@ export async function operatingAs(db: Pool | PoolClient, redis: Redis, code: str
   if (!own || own.active || own.code === PACKAGE) return code;
   const on = passenger(types);
   return on.length === 1 ? on[0].code : code;
+}
+
+/**
+ * The category a booking or an application is for. With categories paused (or just one type on) nobody has to say; an older app that still sends a type
+ * that has since been switched off gets the one that is on. With several on, the caller has to choose.
+ */
+export async function resolveCategory(db: Pool | PoolClient, redis: Redis, code?: string | null): Promise<string> {
+  if (code) return operatingAs(db, redis, code);
+  const on = passenger(await allTypes(db, redis));
+  if (on.length === 1) return on[0].code;
+  throw new BadRequestException('choose a category');
 }

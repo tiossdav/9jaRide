@@ -3,6 +3,7 @@ import { call, post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, title, useLoad } from '../ui';
 import { sentence } from '../capitalize';
+import { useRideTypes } from '../rideTypes';
 
 interface Promo {
   id: string; code: string; description: string; kind: 'percent' | 'fixed'; value: number; maxDiscountKobo: number | null; minFareKobo: number;
@@ -17,6 +18,7 @@ const worth = (p: Promo) => (p.kind === 'percent' ? `${p.value / 100}% off${p.ma
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export default function Promos() {
+  const { paused } = useRideTypes();
   const { data, error, reload } = useLoad<Promo[]>('/admin/promos');
   const [editing, setEditing] = useState<Promo | 'new' | null>(null);
   const [viewing, setViewing] = useState<Promo | null>(null);
@@ -34,11 +36,11 @@ export default function Promos() {
       </div>
       <div className="card" style={{ padding: 0, marginTop: 14 }}>
         {data.length === 0 ? <div className="empty">No promo codes yet.</div> : (
-          <table><thead><tr><th>Code</th><th>Discount</th><th>Applies to</th><th>Runs</th><th className="num">Used</th><th className="num">Given</th><th>State</th><th /></tr></thead><tbody>
+          <table><thead><tr><th>Code</th><th>Discount</th>{!paused && <th>Applies to</th>}<th>Runs</th><th className="num">Used</th><th className="num">Given</th><th>State</th><th /></tr></thead><tbody>
             {data.map((p) => (
               <tr key={p.id}>
                 <td><b>{p.code}</b><div className="note">{p.description}</div></td><td>{worth(p)}{p.minFareKobo > 0 && <div className="note">fares from {naira(p.minFareKobo)}</div>}</td>
-                <td>{p.categories ? p.categories.map((c) => title(c)).join(', ') : 'Every category'}</td>
+                {!paused && <td>{p.categories ? p.categories.map((c) => title(c)).join(', ') : 'Every category'}</td>}
                 <td className="note">{dateTime(p.startsAt)}{p.endsAt ? ` to ${dateTime(p.endsAt)}` : ' onwards'}</td>
                 <td className="num">{p.uses}{p.maxUses ? ` / ${p.maxUses}` : ''}</td><td className="num">{naira(p.givenKobo)}</td>
                 <td><Pill tone={STATE[p.state][0]}>{STATE[p.state][1]}</Pill></td>
@@ -61,6 +63,7 @@ export default function Promos() {
 }
 
 function PromoForm({ promo, onClose, onDone }: { promo: Promo | null; onClose: () => void; onDone: (t: string) => void }) {
+  const { paused } = useRideTypes();
   const { data: types } = useLoad<AssetType[]>('/admin/asset-types');
   const [code, setCode] = useState(promo?.code ?? '');
   const [description, setDescription] = useState(promo?.description ?? '');
@@ -99,11 +102,11 @@ function PromoForm({ promo, onClose, onDone }: { promo: Promo | null; onClose: (
         <div className="field"><label htmlFor="pmu">Total uses (blank for unlimited)</label><input id="pmu" className="input" inputMode="numeric" value={maxUses} onChange={(e) => setMaxUses(e.target.value.replace(/[^0-9]/g, ''))} /></div>
         <div className="field"><label htmlFor="pd">Note for your team</label><input id="pd" className="input" value={description} onChange={(e) => setDescription(sentence(e.target.value))} maxLength={200} /></div>
       </div>
-      <div className="field"><label>Applies to</label>
+      {!paused && <div className="field"><label>Applies to</label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {(types ?? []).map((t) => <button key={t.code} type="button" className={'pilltab' + (cats.includes(t.code) ? ' on' : '')} onClick={() => setCats(cats.includes(t.code) ? cats.filter((c) => c !== t.code) : [...cats, t.code])}>{t.label}</button>)}
         </div>
-        <div className="note">{cats.length === 0 ? 'Every category.' : `Only ${cats.length} chosen.`}</div></div>
+        <div className="note">{cats.length === 0 ? 'Every category.' : `Only ${cats.length} chosen.`}</div></div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!ok} onClick={() => confirm.ask({ title: promo ? `Save changes to ${promo.code}?` : `Create ${code.toUpperCase()}?`, text: 'The platform pays for every discount. Riders can use it as soon as it starts.', confirm: promo ? 'Yes, save' : 'Yes, create' }, () => go(() => (promo ? call('PATCH', `/admin/promos/${promo.id}`, body()) : post('/admin/promos', body())), () => { onDone(promo ? 'Saved' : 'Created'); onClose(); }))}>{promo ? 'Save' : 'Create'}</button>

@@ -11,7 +11,7 @@ import { TokensService } from '../auth/tokens.service';
 import { EmailVerificationService } from '../auth/email-verification.service';
 import { AGREEMENT_VERSION, AgreementInput, buildAgreement } from './agreement';
 import { PG_POOL, REDIS } from '../common/infra.module';
-import { operatingAs, signupTypes } from '../catalog/passenger-types';
+import { operatingAs, resolveCategory, signupTypes } from '../catalog/passenger-types';
 import { EXPIRY_YEARS, OLDEST_BIRTH_DAY, addYears, dayOf, lagosToday, youngestBirthDay } from '../common/dates';
 import { hit, tooManyRequests } from '../common/rate-limit';
 import { matchNames, NameMatch } from '../verification/name-match';
@@ -75,7 +75,7 @@ export interface ApplicationInput {
   /** A code from vehicle_arrangements; "own" when the app does not say. */
   arrangement?: string;
   /** Make, colour and plate are only asked for when the arrangement needs them; the category is the one the driver wants. */
-  vehicle: { category: string; make?: string; colour?: string; plate?: string };
+  vehicle: { category?: string; make?: string; colour?: string; plate?: string };
   owner?: { name: string; phone: string };
   /** For someone else's car: the share of earnings that goes toward it, in basis points (2000 = 20%). */
   deductionBps?: number;
@@ -90,7 +90,7 @@ export interface ApplicationInput {
 
 /** What staff supply when approving a platform vehicle: which car the driver gets and on what terms. */
 export interface Assignment {
-  vehicle: { category: string; make: string; colour: string; plate: string };
+  vehicle: { category?: string; make: string; colour: string; plate: string };
   plan: PlanTerms;
 }
 
@@ -248,7 +248,7 @@ export class DriverApplicationsService {
     if (!arr) throw new BadRequestException('choose how you will get your vehicle');
     // an older app may still send a type that has since been switched off: with one type on offer, that is what the driver gets
     const offered = await this.categories();
-    const vehicleCategory = await operatingAs(this.pool, this.redis, input.vehicle.category);
+    const vehicleCategory = await resolveCategory(this.pool, this.redis, input.vehicle.category);
     if (!offered.some((t) => t.code === vehicleCategory)) throw new BadRequestException(`choose ${offered.map((t) => t.label).join(' or ')}`);
 
     let plate: string | null = null;

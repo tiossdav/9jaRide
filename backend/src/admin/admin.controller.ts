@@ -20,7 +20,8 @@ function Reason() {
 // ---------------------------------------------------------------- driver side
 
 class VehicleDto {
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: string;
+  /** Left out while categories are paused: the server uses the one ride type. */
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: string;
   @IsOptional() @IsString() @MaxLength(50) make?: string;
   @IsOptional() @IsString() @MaxLength(30) colour?: string;
   @IsOptional() @IsString() @MaxLength(14) plate?: string;
@@ -33,7 +34,7 @@ class OwnerDto {
 
 /** The car staff give a driver on a payment plan. All of it is required, unlike the driver's own declaration. */
 class AssignedVehicleDto {
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: string;
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: string;
   @IsString() @MinLength(2) @MaxLength(50) make!: string;
   @IsString() @MinLength(2) @MaxLength(30) colour!: string;
   @IsString() @MinLength(5) @MaxLength(14) plate!: string;

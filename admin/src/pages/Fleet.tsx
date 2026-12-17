@@ -28,7 +28,7 @@ export default function Fleet() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<(typeof STATUS)[number][0]>('all');
   const [category, setCategory] = useState('');
-  const { all } = useRideTypes();
+  const { all, paused } = useRideTypes();
   const [business, setBusiness] = useState('');
   const [onlyFree, setOnlyFree] = useState(false);
   const [page, setPage] = useState(1);
@@ -58,17 +58,17 @@ export default function Fleet() {
           <div style={{ display: 'flex', gap: 12, margin: '14px 0', flexWrap: 'wrap', alignItems: 'center' }}>
             <SearchBox placeholder="Search plate, model, colour or business" onSearch={(s) => { setSearch(s); setPage(1); }} />
             <Segmented options={STATUS} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
-            <select className="select" style={{ width: 150 }} aria-label="Category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}><option value="">Any category</option>{all.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select>
+            {!paused && <select className="select" style={{ width: 150 }} aria-label="Category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}><option value="">Any category</option>{all.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select>}
             {!isBusiness && businesses && <select className="select" style={{ width: 180 }} aria-label="Business" value={business} onChange={(e) => { setBusiness(e.target.value); setPage(1); }}><option value="">All businesses</option>{businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
             <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 }}><input type="checkbox" checked={onlyFree} onChange={(e) => { setOnlyFree(e.target.checked); setPage(1); }} /> Only vehicles that are free</label>
           </div>
           <div className="card" style={{ padding: 0 }}>
             {d.items.length === 0 ? <div className="empty">{d.counts.total === 0 ? 'No vehicles yet. Add one, or import a list from Excel or CSV.' : 'No vehicles match.'}</div> : (
-              <table><thead><tr><th /><th>Plate</th><th>Vehicle</th><th>Category</th>{!isBusiness && <th>Business</th>}<th>Driver</th><th>State</th></tr></thead><tbody>
+              <table><thead><tr><th /><th>Plate</th><th>Vehicle</th>{!paused && <th>Category</th>}{!isBusiness && <th>Business</th>}<th>Driver</th><th>State</th></tr></thead><tbody>
                 {d.items.map((v) => (
                   <tr key={v.id} className="link" onClick={() => nav(`/fleet/${v.id}`)}>
                     <td style={{ width: 56 }}><AuthImage fileId={v.photoFileId} alt={`${formatPlate(v.plate)} picture`} size={44} /></td>
-                    <td><b>{formatPlate(v.plate)}</b></td><td>{v.colour} {v.makeModel}{v.year ? <div className="note">{v.year}</div> : null}</td><td>{title(v.category)}</td>
+                    <td><b>{formatPlate(v.plate)}</b></td><td>{v.colour} {v.makeModel}{v.year ? <div className="note">{v.year}</div> : null}</td>{!paused && <td>{title(v.category)}</td>}
                     {!isBusiness && <td>{v.business?.name ?? '-'}</td>}
                     <td>{v.driver ? <>{v.driver.name}{v.deductionBps ? <div className="note">{v.deductionBps / 100}% of earnings</div> : null}</> : <span className="note">Nobody</span>}</td>
                     <td>{vehicleChip(v)}</td>
@@ -93,7 +93,7 @@ function BusinessPick({ businesses, value, onChange }: { businesses: Business[];
 
 function AddVehicle({ businesses, isBusiness, onClose, onDone }: { businesses: Business[]; isBusiness: boolean; onClose: () => void; onDone: () => void }) {
   const [biz, setBiz] = useState(''); const [plate, setPlate] = useState(''); const [model, setModel] = useState(''); const [colour, setColour] = useState('');
-  const { on } = useRideTypes();
+  const { on, paused } = useRideTypes();
   const [picked, setCategory] = useState(''); const category = usable(on, picked); const [year, setYear] = useState(''); const [notes, setNotes] = useState('');
   const confirm = useConfirm();
   const ok = !!category && (isBusiness || biz) && isValidPlate(plate) && model.trim().length >= 2 && colour.trim().length >= 2;
@@ -104,7 +104,7 @@ function AddVehicle({ businesses, isBusiness, onClose, onDone }: { businesses: B
       {!isBusiness && <BusinessPick businesses={businesses} value={biz} onChange={setBiz} />}
       <div className="grid g2">
         <div className="field"><label htmlFor="fp">Plate number</label><PlateInput id="fp" value={plate} onChange={setPlate} />{plateProblem(plate) && <div className="note" style={{ color: 'var(--red, #d64545)' }}>{plateProblem(plate)}</div>}</div>
-        <div className="field"><label htmlFor="fc">Category</label><select id="fc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
+        {!paused && <div className="field"><label htmlFor="fc">Category</label><select id="fc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
         <div className="field"><label htmlFor="fm">Make and model</label><input id="fm" className="input" placeholder="Toyota Corolla" value={model} onChange={(e) => setModel(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="fo">Colour</label><input id="fo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="fy">Year (optional)</label><input id="fy" className="input" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>

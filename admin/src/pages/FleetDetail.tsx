@@ -5,6 +5,7 @@ import { del, post, uploadFile } from '../api';
 import { ReasonModal, SearchBox, Toast, go, kv, useAction, useConfirm } from '../bits';
 import { AuthImage, Loading, Modal, Pill, dateTime, formatPlate, moneyChange, naira, title, toKobo, useLoad } from '../ui';
 import { vehicleChip } from './Fleet';
+import { useRideTypes } from '../rideTypes';
 
 interface Detail {
   id: string; plate: string; makeModel: string; colour: string; category: string; year: number | null; vin: string | null; notes: string | null; status: string; verifiedAt: string | null;
@@ -16,6 +17,7 @@ interface Detail {
 interface DriverPick { id: string; name: string; phone: string; hasVehicle: boolean; plate: string | null }
 
 export default function FleetDetail() {
+  const { paused } = useRideTypes();
   const { id } = useParams();
   const { me } = useOutletContext<{ me: { role: string } | null }>();
   const canEdit = me?.role === 'admin' || me?.role === 'business';
@@ -37,7 +39,7 @@ export default function FleetDetail() {
   return (
     <>
       <div className="head">
-        <div><Link to="/fleet" className="note">← Fleet</Link><h1>{formatPlate(v.plate)}</h1><div className="sub">{v.colour} {v.makeModel}{v.year ? ` · ${v.year}` : ''} · {title(v.category)}{v.business ? ` · ${v.business.name}` : ''}</div></div>
+        <div><Link to="/fleet" className="note">← Fleet</Link><h1>{formatPlate(v.plate)}</h1><div className="sub">{v.colour} {v.makeModel}{v.year ? ` · ${v.year}` : ''}{!paused && <> · {title(v.category)}</>}{v.business ? ` · ${v.business.name}` : ''}</div></div>
         <div className="grow" />{vehicleChip({ status: v.status, driver: live })}
         {canEdit && v.status === 'pending' && <button className="btn" onClick={() => status('verified', 'Once verified, this vehicle can be given to a driver.', 'Vehicle verified')}>Verify vehicle</button>}
         {canAssign && v.status === 'verified' && v.available && <button className="btn" onClick={() => setAssigning(true)}>Give to a driver</button>}
@@ -50,7 +52,7 @@ export default function FleetDetail() {
       <div className="grid g2">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="card"><h3>Details</h3>
-            {kv('Plate number', formatPlate(v.plate))}{kv('Make and model', v.makeModel)}{kv('Colour', v.colour)}{kv('Category', title(v.category))}{kv('Year', v.year ?? '-')}{kv('VIN', v.vin ?? '-')}
+            {kv('Plate number', formatPlate(v.plate))}{kv('Make and model', v.makeModel)}{kv('Colour', v.colour)}{!paused && kv('Category', title(v.category))}{kv('Year', v.year ?? '-')}{kv('VIN', v.vin ?? '-')}
             {kv('Verified', v.verifiedAt ? dateTime(v.verifiedAt) : 'Not yet')}{v.notes && <div className="note" style={{ marginTop: 8 }}>{v.notes}</div>}</div>
           <div className="card">
             <div className="cardhead"><div><h3>Pictures</h3></div>{canEdit && v.images.length < 8 && <>

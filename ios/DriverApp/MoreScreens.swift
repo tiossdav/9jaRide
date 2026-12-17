@@ -99,7 +99,7 @@ struct ProfileScreen: View {
             CollapsingProfile(title: "Profile", name: p.name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, header: {
                 Avatar(String(p.name.prefix(1)), size: 72, fontSize: 28, photo: vm.photo)
                 Txt(p.name, 20, 800).padding(.top, 6)
-                Txt((p.vehicle?.category).flatMap { $0.isEmpty ? nil : "\($0) driver" } ?? p.gender, 13, 500, color: C.muted)
+                Txt((p.vehicle?.category).flatMap { $0.isEmpty || $0 == "general" ? nil : "\($0) driver" } ?? p.gender, 13, 500, color: C.muted)
             }, body: {
                 HStack(spacing: 10) {
                     stat(p.ratingText, "Rating", star: true); stat(p.vehicle?.plate ?? "None", "Vehicle"); stat(p.active ? "Active" : "Inactive", "Status", color: p.active ? C.greenAccent : C.red)
@@ -207,7 +207,7 @@ struct VehicleScreen: View {
                                 Txt(v.plate, 14, 700, spacing: 0.5).padding(.horizontal, 12).padding(.vertical, 7).background(C.bg, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).stroke(C.border, lineWidth: 1.5))
                             }.padding(16).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                             LabeledBox("Plate number", v.plate); LabeledBox("Model", model); LabeledBox("Colour", v.colour)
-                            if !v.category.isEmpty { LabeledBox(label: "Category", value: v.category) { Chip("Confirmed by our team") } }
+                            if !v.category.isEmpty && v.category != "general" { LabeledBox(label: "Category", value: v.category) { Chip("Confirmed by our team") } }
                             if !v.arrangement.isEmpty { LabeledBox("How you drive", ["platform_plan": "Platform vehicle (payment plan)", "own_payment_plan": "My Car — Payment in Progress", "third_party": "Someone else's car (older arrangement)", "business_vehicle": "Business Vehicle"][v.arrangement] ?? "My Car — Fully Paid") }
                             if let s = vm.vehicleSavings { LabeledBox("Vehicle payment", "\(naira(s.savedKobo)) of \(naira(s.outstandingKobo)) set aside" + (s.status == "completed" ? " · Completed" : "")) }
                             LabeledBox("Owner", v.ownerName.isEmpty ? (vm.profile.name.isEmpty ? "You" : vm.profile.name) : "\(v.ownerName) · \(v.ownerPhone)")

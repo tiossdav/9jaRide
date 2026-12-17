@@ -16,7 +16,7 @@ BEGIN;
 DO $$
 DECLARE
   rights constant text[][] := ARRAY[
-    ['app_config','SIU'], ['application_documents','SID'], ['asset_types','SIU'], ['auth_sessions','SIU'], ['businesses','SIU'],
+    ['app_config','SIU'], ['application_documents','SID'], ['asset_types','SIU'], ['category_pause','SIU'], ['auth_sessions','SIU'], ['businesses','SIU'],
     ['bonus_awards','SIU'], ['bonus_settings','SIU'], ['bonus_rules','SIU'], ['referrals','SIU'], ['application_drafts','SIUD'], ['driver_applications','SIU'], ['driver_destination_uses','SIU'], ['driver_heading_spots','SIUD'], ['driver_identifiers','SID'], ['driver_location_points','SI'], ['driver_recording_consents','SIU'],
     ['email_verifications','SIU'], ['verified_emails','SIU'],
     ['exception_resolutions','SI'], ['fare_quotes','SI'], ['file_blobs','SI'], ['fleet_engine_sync','SIU'], ['fleet_vehicle_images','SID'], ['fleet_vehicles','SIU'],
