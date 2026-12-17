@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { Link } from '../links';
 import { Loading, Stat, dateTime, initials, useLoad } from '../ui';
 
 interface Safety {

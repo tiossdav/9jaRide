@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useCanOpenPeople } from '../links';
 import { download } from '../api';
 import { LicenceChips, Pager, SearchBox, Segmented, useAction, useCanExport } from '../bits';
 import type { LicenceCheck } from '../bits';
@@ -24,6 +25,7 @@ const APP_PAGE = 200;
 
 function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchParams; setSearch: (s: string) => void; status: DriverStatus; setStatus: (s: DriverStatus) => void }) {
   const nav = useNavigate();
+  const canOpen = useCanOpenPeople();
   const [page, setPage] = useState(1);
   const qs = new URLSearchParams({ page: String(page), ...Object.fromEntries(filter) });
   const { data: d, error, reload } = useLoad<DriverList>(`/admin/console/drivers?${qs}`);
@@ -44,7 +46,7 @@ function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchP
         {d.items.length === 0 ? <div className="empty">No drivers match.</div> : (
           <table><thead><tr><th>Driver</th><th>Phone</th><th>Email</th><th>Vehicle</th><th>Arrangement</th><th className="num">Trips</th><th className="num">Rating</th><th>Joined</th><th>Status</th></tr></thead><tbody>
             {d.items.map((r) => (
-              <tr key={r.id} className="link" onClick={() => nav(`/people/${r.id}`)}>
+              <tr key={r.id} className={canOpen ? 'link' : undefined} onClick={canOpen ? () => nav(`/people/${r.id}`) : undefined}>
                 <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(r.name)}</div>{r.name}</div></td>
                 <td>{r.phone}</td>
                 <td>{r.email ? <><span className="clip" title={r.email}>{r.email}</span>{!r.emailVerified && <div className="note">Not verified yet</div>}</> : <span className="note">-</span>}</td>
@@ -64,6 +66,7 @@ function Overview({ filter, setSearch, status, setStatus }: { filter: URLSearchP
 
 function Onboarding() {
   const nav = useNavigate();
+  const canOpen = useCanOpenPeople();
   const [status, setStatus] = useState<string>('SUBMITTED');
   const [order, setOrder] = useState<(typeof APP_ORDER)[number][0]>('oldest');
   const { data, error, reload } = useLoad<Application[]>(`/admin/driver-applications?status=${status}&order=${order}`);
@@ -78,7 +81,7 @@ function Onboarding() {
           {data.length === 0 ? <div className="empty">No applications here.</div> : (
             <table><thead><tr><th>Applicant</th><th>Phone</th><th>Vehicle</th><th>Licence check</th><th>Submitted</th><th>Status</th></tr></thead><tbody>
               {data.map((a) => (
-                <tr key={a.id} className="link" onClick={() => nav(`/onboarding/${a.id}`)}>
+                <tr key={a.id} className={canOpen ? 'link' : undefined} onClick={canOpen ? () => nav(`/onboarding/${a.id}`) : undefined}>
                   <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(a.driverName)}</div>{a.driverName}</div></td>
                   <td>{a.phone}</td><td>{formatPlate(a.vehicle.plate)}<div className="note">{a.vehicle.colour} {a.vehicle.make} · {title(a.vehicle.category)}</div></td>
                   <td>{a.licenceCheck ? <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}><LicenceChips c={a.licenceCheck} /></span> : <span className="note">-</span>}</td>

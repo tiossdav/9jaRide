@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { ReasonModal, Toast, go, useConfirm, PlateInput } from '../bits';
 import { arrangementLabel, dateTime, formatPlate, isValidPlate, plateProblem, Loading, Modal, naira, Pill, title, useLoad } from '../ui';

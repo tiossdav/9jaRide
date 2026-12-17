@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { download } from '../api';
-import { Pager, SearchBox, useAction } from '../bits';
+import { Pager, SearchBox, useAction, useCanExport } from '../bits';
 import { Loading, dateTime, initials, useLoad } from '../ui';
 
 interface Log { total: number; page: number; pageSize: number; items: { id: number; method: string; path: string; status: number | null; ip: string | null; at: string; staff: string | null; email: string | null; role: string | null }[] }
@@ -24,10 +24,11 @@ export default function Activity() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const exp = useAction();
+  const canExport = useCanExport();
   const { data: d, error, reload } = useLoad<Log>(`/admin/console/activity?page=${page}${search ? `&search=${encodeURIComponent(search)}` : ''}`);
   return (
     <>
-      <div className="head"><div><h1>Activity Logs</h1><div className="sub">Everything staff change, newest first. This record cannot be edited or deleted.</div></div><div className="grow" /><button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download('/admin/console/activity.csv', 'activity.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button></div>
+      <div className="head"><div><h1>Activity Logs</h1><div className="sub">Everything staff change, newest first. This record cannot be edited or deleted.</div></div><div className="grow" />{canExport && <button className="btn ghost" disabled={exp.busy} onClick={() => exp.run(() => download('/admin/console/activity.csv', 'activity.csv'))}>{exp.busy ? 'Preparing…' : 'Export CSV'}</button>}</div>
       {exp.error && <div className="banner error" role="alert">{exp.error}</div>}
       <div style={{ marginBottom: 14 }}><SearchBox placeholder="Search by person or action" onSearch={(s) => { setSearch(s); setPage(1); }} /></div>
       {!d ? <Loading error={error} retry={reload} /> : (

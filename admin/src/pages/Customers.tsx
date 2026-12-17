@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { useCanOpenPeople } from '../links';
 import { download } from '../api';
 import { useAction, useCanExport } from '../bits';
 import { Bars, Loading, Stat, initials, naira, useLoad } from '../ui';
@@ -12,6 +13,7 @@ interface Customers {
 
 export default function CustomersPage() {
   const nav = useNavigate();
+  const canOpen = useCanOpenPeople();
   const { data: d, error, reload } = useLoad<Customers>('/admin/console/customers');
   const exp = useAction();
   const canExport = useCanExport();
@@ -34,7 +36,7 @@ export default function CustomersPage() {
           {d.top.length === 0 ? <div className="empty">No customers yet.</div> : (
             <table><thead><tr><th>#</th><th>Customer</th><th>Email</th><th className="num">Trips</th><th className="num">Spent</th><th>Status</th></tr></thead><tbody>
               {d.top.map((c, i) => (
-                <tr key={c.id} className="link" onClick={() => nav(`/people/${c.id}`)}><td>{i + 1}</td>
+                <tr key={c.id} className={canOpen ? 'link' : undefined} onClick={canOpen ? () => nav(`/people/${c.id}`) : undefined}><td>{i + 1}</td>
                   <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="avatar">{initials(c.name)}</div><div>{c.name}<div className="note">{c.phone}</div></div></div></td>
                   <td>{c.email ? <span className="clip" title={c.email}>{c.email}</span> : <span className="note">-</span>}</td>
                   <td className="num">{c.trips}</td><td className="num">{naira(c.spentKobo)}</td>

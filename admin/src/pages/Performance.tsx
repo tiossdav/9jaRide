@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { SearchBox, Segmented } from '../bits';
 import { Loading, Pill, Stat, naira, useLoad } from '../ui';
 

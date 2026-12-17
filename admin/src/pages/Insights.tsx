@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { get } from '../api';
 import { Pager, SearchBox, Segmented } from '../bits';
 import { LineChart, Loading, Pill, Stat, dateTime, initials, naira, title, useLoad } from '../ui';

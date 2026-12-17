@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { DocumentViewer, ReasonModal, Toast, go, kv, useAction, useConfirm } from '../bits';
 import type { LicenceCheck } from '../bits';
