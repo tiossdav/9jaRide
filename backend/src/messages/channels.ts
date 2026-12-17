@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { classifyTermii, termiiConfigFromEnv, TermiiError } from '../auth/termii.sender';
 
 /** What goes into the Termii email template: its subject, the person's first name, and the message text. */
-export interface Email { to: string; subject: string; name: string; message: string; role: 'rider' | 'driver' }
+export interface Email { to: string; subject: string; name: string; message: string; role: 'rider' | 'driver' | 'staff' }
 
 /** Sends one email. Throws when it could not be handed over. `configured` is false when it is not set up (then nothing is attempted). */
 export interface EmailSender { readonly configured: boolean; send(mail: Email): Promise<void> }
@@ -17,11 +17,11 @@ export const SMS_SENDER = Symbol('SMS_SENDER');
  * use Termii's "email product notification" API, which (unlike the sign-in code email) requires a template made on the dashboard. A rider and a
  * driver can each have their own template (TERMII_EMAIL_TEMPLATE_ID_RIDER / _DRIVER); TERMII_EMAIL_TEMPLATE_ID is used for a role with none of its own.
  */
-export function termiiEmailConfig(env: NodeJS.ProcessEnv = process.env, role?: 'rider' | 'driver') {
+export function termiiEmailConfig(env: NodeJS.ProcessEnv = process.env, role?: 'rider' | 'driver' | 'staff') {
   const base = termiiConfigFromEnv(env);
   const configurationId = env.TERMII_EMAIL_CONFIG_ID?.trim();
   const shared = env.TERMII_EMAIL_TEMPLATE_ID?.trim();
-  const own = (r: 'rider' | 'driver') => (r === 'rider' ? env.TERMII_EMAIL_TEMPLATE_ID_RIDER : env.TERMII_EMAIL_TEMPLATE_ID_DRIVER)?.trim() || shared;
+  const own = (r: 'rider' | 'driver' | 'staff') => (r === 'rider' ? env.TERMII_EMAIL_TEMPLATE_ID_RIDER : r === 'staff' ? env.TERMII_EMAIL_TEMPLATE_ID_STAFF : env.TERMII_EMAIL_TEMPLATE_ID_DRIVER)?.trim() || shared;
   const templateId = role ? own(role) : (own('rider') || own('driver'));
   return base && configurationId && templateId ? { ...base, configurationId, templateId } : null;
 }

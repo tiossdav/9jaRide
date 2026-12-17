@@ -1,8 +1,9 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, UseInterceptors } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Pool } from 'pg';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
+import { AuditCritical, StaffAuditInterceptor } from '../common/audit.interceptor';
 import { PG_POOL } from '../common/infra.module';
 import { InsufficientFundsError, LedgerService } from '../ledger/ledger.service';
 import { LedgerModule } from '../ledger/ledger.module';
@@ -279,6 +280,7 @@ export class ReferralController {
 /** Staff: money, so finance and admin. Setting the rules and topping up the account is admin only. */
 @Controller('admin/bonus')
 @Roles('finance', 'admin')
+@UseInterceptors(StaffAuditInterceptor) // every change here moves or sets money: it is written to the activity log
 export class AdminBonusController {
   constructor(private readonly bonus: BonusService) {}
 
@@ -293,13 +295,13 @@ export class AdminBonusController {
 
   @Get('awards') awards(@Query() q: AwardsQuery) { return this.bonus.awards(q); }
 
-  @Post('awards/:id/approve') @HttpCode(204)
+  @AuditCritical() @Post('awards/:id/approve') @HttpCode(204)
   async approve(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { await this.bonus.approve(id, me.id); }
 
   @Post('awards/:id/reject') @HttpCode(204)
   async reject(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) { await this.bonus.reject(id, me.id, dto.note); }
 
-  @Roles('admin') @Post('fund') @HttpCode(200)
+  @AuditCritical() @Roles('admin') @Post('fund') @HttpCode(200)
   fund(@Body() dto: FundDto) { return this.bonus.fund(dto.amountKobo, dto.reference); }
 
   @Get('referrals') referrals(@Query() q: AwardsQuery) { return this.bonus.referrals(q.page); }

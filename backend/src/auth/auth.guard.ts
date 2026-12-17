@@ -5,7 +5,8 @@ import { Pool } from 'pg';
 import { writeAudit } from '../common/audit';
 import { SecurityEventsService, RULES } from '../security/security-events.service';
 import { PG_POOL, REDIS } from '../common/infra.module';
-import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, ROLES, Role, SELF_SERVICE } from './auth.types';
+import { AUDIT_READS } from '../common/audit.interceptor';
+import { ALLOW_WHILE_PASSWORD_CHANGE, IS_PUBLIC, NO_PARTNER, ROLES, Role, SELF_SERVICE } from './auth.types';
 import { TokensService, revokedKey } from './tokens.service';
 
 export const suspendedKey = (userId: string) => `suspended:${userId}`;
@@ -50,12 +51,16 @@ export class AuthGuard implements CanActivate {
     }
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
-    // A partner is a look-only account. Whatever a route's roles say, a partner gets through only to a route that NAMES 'partner' and only to read it (GET),
-    // or to the few routes about their own sign-in. A route that names no role at all (open to any signed-in person) is therefore closed to a partner, and so
-    // is any route that is later given a write method by mistake: this is the rule that keeps "look only" true as the code grows.
-    if (principal.role === 'partner' && !this.partnerMayUse(req.method, roles, targets)) {
-      await this.recordDenial(req, principal);
-      throw new ForbiddenException('you do not have access to this');
+    // A partner is a look-only account: they may READ whatever an admin may read, and nothing else. They get through only to a GET (or HEAD) on a route
+    // that an admin may use, minus the routes that show a person's private details (AuditReads) or are marked NoPartner, or to the few routes about their own
+    // sign-in. A route that names no role at all (open to any signed-in person), and every route that changes anything, is closed to them, including a write
+    // route added later by mistake: this one rule keeps "look only" true as the code grows. An ordinary read is not written to the activity log (it records what is DONE); a refused attempt is.
+    if (principal.role === 'partner') {
+      if (!this.partnerMayUse(req.method, roles, targets)) {
+        await this.recordDenial(req, principal);
+        throw new ForbiddenException('you do not have access to this');
+      }
+      return true;
     }
     if (roles && !roles.includes(principal.role)) {
       await this.recordDenial(req, principal);
@@ -66,7 +71,9 @@ export class AuthGuard implements CanActivate {
 
   private partnerMayUse(method: string, roles: Role[] | undefined, targets: any[]): boolean {
     if (this.reflector.getAllAndOverride<boolean>(SELF_SERVICE, targets)) return true;
-    return (method === 'GET' || method === 'HEAD') && !!roles?.includes('partner');
+    if (method !== 'GET' && method !== 'HEAD') return false;
+    if (!roles?.includes('admin')) return false;
+    return !this.reflector.getAllAndOverride<boolean>(AUDIT_READS, targets) && !this.reflector.getAllAndOverride<boolean>(NO_PARTNER, targets);
   }
 
   /** A team member turned away from a route their role does not allow is written to the audit trail. The refusal stands even if the note cannot be written. */

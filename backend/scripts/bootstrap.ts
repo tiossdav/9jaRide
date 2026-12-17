@@ -16,7 +16,7 @@ async function main() {
     const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
     if ((await db.query('SELECT 1 FROM staff_users LIMIT 1')).rowCount === 0) {
       if (!email || !password) console.log('No staff yet and ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD are not set: no admin created.');
-      else if (password.length < 12) throw new Error('ADMIN_BOOTSTRAP_PASSWORD must be at least 12 characters');
+      else if (password.length < 8) throw new Error('ADMIN_BOOTSTRAP_PASSWORD must be at least 8 characters');
       else {
         await db.query(`INSERT INTO staff_users (email, full_name, role, password_hash) VALUES ($1, 'Administrator', 'admin', $2)`, [email, await hashPassword(password)]);
         console.log(`Created the first admin ${email}. Change the password after signing in.`);

@@ -12,7 +12,7 @@ async function main() {
   }
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
   const password = process.env.STAFF_PASSWORD ?? randomBytes(15).toString('base64url');
-  if (password.length < 12) throw new Error('password must be at least 12 characters');
+  if (password.length < 8) throw new Error('password must be at least 8 characters');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     const { rows } = await pool.query(

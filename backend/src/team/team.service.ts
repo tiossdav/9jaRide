@@ -1,11 +1,19 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomInt } from 'crypto';
 import { Pool } from 'pg';
 import { hashPassword } from '../auth/auth.service';
 import { TokensService } from '../auth/tokens.service';
 import { PG_POOL } from '../common/infra.module';
+import { MessagesService } from '../messages/messages.service';
 
 export type StaffRole = 'support' | 'finance' | 'admin' | 'business' | 'partner';
+
+const ROLE_LABEL: Record<StaffRole, string> = { admin: 'an Admin', support: 'Support', finance: 'Finance', business: 'a Business account', partner: 'a Business partner (view only)' };
+
+/** Eight characters from letters and digits that cannot be mistaken for each other (no 0 or O, 1 or l or I), so it can be read out or typed without doubt. */
+const ONE_TIME_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+export const ONE_TIME_LENGTH = 8;
+export const oneTimePassword = (): string => Array.from({ length: ONE_TIME_LENGTH }, () => ONE_TIME_ALPHABET[randomInt(ONE_TIME_ALPHABET.length)]).join('');
 
 /**
  * Staff accounts, managed by admins. Inviting creates the account with a one-time password that is shown once to
@@ -13,7 +21,21 @@ export type StaffRole = 'support' | 'finance' | 'admin' | 'business' | 'partner'
  */
 @Injectable()
 export class TeamService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService, private readonly messages: MessagesService) {}
+
+  /** Tells the person what an administrator did to their account (never a password). Best effort: the change has already happened. */
+  private async tell(by: string, id: string, what: (adminName: string) => string, subject = 'Your 9jaRide access was changed'): Promise<void> {
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT s.email, s.full_name, (SELECT full_name FROM staff_users WHERE id = $2) AS admin_name FROM staff_users s WHERE s.id = $1`, [id, by],
+      );
+      if (!rows[0]) return;
+      await this.messages.staffNotice({
+        email: rows[0].email, fullName: rows[0].full_name, subject,
+        message: `${what(rows[0].admin_name ?? 'An administrator')} If you did not expect this, tell your administrator.`,
+      });
+    } catch { /* never undoes the change */ }
+  }
 
   private present(r: any) {
     return {
@@ -46,14 +68,16 @@ export class TeamService {
 
   async invite(by: string, input: { email: string; fullName: string; phone?: string; role: StaffRole; businessId?: string }) {
     if ((input.role === 'business') !== !!input.businessId) throw new BadRequestException('a business account needs a business, and no other role takes one');
-    const password = randomBytes(15).toString('base64url');
+    const password = oneTimePassword();
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO staff_users (email, full_name, phone, role, password_hash, must_change_password, invited_by, business_id)
          VALUES ($1, $2, $3, $4, $5, true, $6, $7) RETURNING id`,
         [input.email.trim().toLowerCase(), input.fullName.trim(), input.phone?.trim() || null, input.role, await hashPassword(password), by, input.businessId ?? null],
       );
-      return { id: rows[0].id, temporaryPassword: password };
+      const [by_] = (await this.pool.query(`SELECT full_name FROM staff_users WHERE id = $1`, [by])).rows;
+      const emailed = await this.messages.teamInvite({ email: input.email.trim().toLowerCase(), fullName: input.fullName, roleLabel: ROLE_LABEL[input.role], invitedBy: by_?.full_name ?? 'An administrator', oneTimePassword: password });
+      return { id: rows[0].id, temporaryPassword: password, emailed };
     } catch (e: any) {
       if (e?.code === '23505') throw new ConflictException('a team member with that email already exists');
       throw e;
@@ -74,6 +98,7 @@ export class TeamService {
     if (rows[0].role === 'admin' && role !== 'admin') await this.assertNotLastAdmin(id);
     await this.pool.query(`UPDATE staff_users SET role = $2 WHERE id = $1`, [id, role]);
     await this.tokens.revokeAll('staff', id); // the new role applies on the next sign-in
+    void this.tell(by, id, (admin) => `${admin} changed your access on the 9jaRide admin portal: you are now ${ROLE_LABEL[role]}. You were signed out; the new access applies when you sign in again.`);
   }
 
   async setActive(by: string, id: string, active: boolean) {
@@ -83,16 +108,18 @@ export class TeamService {
     if (!active && rows[0].role === 'admin') await this.assertNotLastAdmin(id);
     await this.pool.query(`UPDATE staff_users SET active = $2, failed_logins = 0, locked_until = NULL WHERE id = $1`, [id, active]);
     if (!active) await this.tokens.revokeAll('staff', id);
+    void this.tell(by, id, (admin) => (active ? `${admin} switched your 9jaRide admin account back on. You can sign in again.` : `${admin} switched off your 9jaRide admin account. You were signed out and cannot sign in until it is switched on again.`));
   }
 
   /** A new one-time password, for someone locked out. Shown once; they must change it at next sign-in. */
-  async resetPassword(id: string) {
-    const password = randomBytes(15).toString('base64url');
+  async resetPassword(by: string, id: string) {
+    const password = oneTimePassword();
     const { rowCount } = await this.pool.query(
       `UPDATE staff_users SET password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = NULL WHERE id = $1`, [id, await hashPassword(password)],
     );
     if (!rowCount) throw new NotFoundException('team member not found');
     await this.tokens.revokeAll('staff', id);
+    void this.tell(by, id, (admin) => `${admin} reset your 9jaRide admin password. You were signed out; your administrator will give you a new one-time password, and you will choose your own when you sign in.`, 'Your 9jaRide password was reset');
     return { temporaryPassword: password };
   }
 }

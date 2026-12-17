@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { TbRouteAltRight } from 'react-icons/tb';
+import { TbEye, TbEyeOff, TbRouteAltRight } from 'react-icons/tb';
 import { ApiError, blobUrl, get } from './api';
 
 // ---------------------------------------------------------------- formatting
@@ -271,4 +271,28 @@ export function AuthImage({ fileId, alt, size = 64 }: { fileId?: string | null; 
   if (!fileId) return <div style={box} aria-label={alt}><Icon name="car" size={Math.round(size / 3)} /></div>;
   if (bad) return <div style={box} aria-label={alt}>No picture</div>;
   return url ? <img src={url} alt={alt} style={{ ...box, objectFit: 'cover' }} /> : <div style={box} aria-busy="true" aria-label={alt} />;
+}
+
+const eyeButton = { position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 0, padding: 6, cursor: 'pointer', color: 'var(--muted, #6b7280)', display: 'flex' } as const;
+
+/** A password box with an eye on the right: press it to see what has been typed, and again to hide it. The admin portal only. */
+export function PasswordInput({ id, value, onChange, placeholder, autoComplete, required, autoFocus }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string; autoComplete?: string; required?: boolean; autoFocus?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div style={{ position: 'relative' }}>
+      <input id={id} className="input" style={{ paddingRight: 42 }} type={show ? 'text' : 'password'} autoComplete={autoComplete} placeholder={placeholder} value={value} required={required} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" style={eyeButton} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} onClick={() => setShow((v) => !v)}>{show ? <TbEyeOff size={18} aria-hidden="true" /> : <TbEye size={18} aria-hidden="true" />}</button>
+    </div>
+  );
+}
+
+/** A one-time password shown to an administrator: hidden until the eye is pressed, so it is not read off the screen by someone passing. */
+export function SecretText({ text }: { text: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="input" style={{ position: 'relative', fontFamily: 'ui-monospace, monospace', fontSize: 15, userSelect: 'all', paddingRight: 42 }} data-testid="secret">
+      {show ? text : '•'.repeat(text.length)}
+      <button type="button" style={eyeButton} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} onClick={() => setShow((v) => !v)}>{show ? <TbEyeOff size={18} aria-hidden="true" /> : <TbEye size={18} aria-hidden="true" />}</button>
+    </div>
+  );
 }

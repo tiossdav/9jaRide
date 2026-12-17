@@ -35,5 +35,5 @@ export class TeamController {
   async active(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ActiveDto) { await this.team.setActive(me.id, id, dto.active); }
 
   @AuditCritical() @Post(':id/reset-password') @HttpCode(200)
-  reset(@Param('id', ParseUUIDPipe) id: string) { return this.team.resetPassword(id); }
+  reset(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { return this.team.resetPassword(me.id, id); }
 }

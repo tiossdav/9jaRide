@@ -19,6 +19,7 @@ export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
 export const ALLOW_WHILE_PASSWORD_CHANGE = 'allowWhilePasswordChange';
 export const SELF_SERVICE = 'selfService';
+export const NO_PARTNER = 'noPartner';
 
 /** Opt a route OUT of authentication. Everything else requires a valid access token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -29,6 +30,11 @@ export const AllowWhilePasswordChange = () => SetMetadata(ALLOW_WHILE_PASSWORD_C
  * these even though they are not GET; everything else a partner touches must be a GET that names 'partner' in its @Roles.
  */
 export const SelfService = () => SetMetadata(SELF_SERVICE, true);
+/**
+ * Keeps a look-only partner out of a route they could otherwise read, because what it returns is too sensitive to show them (trip recordings, full exports).
+ * A partner is also kept out of every route marked AuditReads (the ones that show a person's identity numbers, documents or home address).
+ */
+export const NoPartner = () => SetMetadata(NO_PARTNER, true);
 /** Restrict a route (or a whole controller) to these roles. Without it, any signed-in caller may use the route. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 

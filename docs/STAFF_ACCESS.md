@@ -12,16 +12,41 @@ Written for the people who run the platform. The server enforces every rule belo
 | `business` | A fleet company | Only that company's own vehicles. Not changed by this work |
 | `partner` | An owner or business partner | Look only. Totals and summaries, no personal details, nothing can be changed |
 
-## Setting up the accounts (nobody types a password)
+## Setting up the accounts (nobody types a password for someone else)
 
 An admin does this in the portal: **Team → Members → Invite team member**. Use each person's own work email address.
 
 1. Choose the role: `Admin` for the operations manager, `Support` for each support person, `Business partner` for each partner. One account per person; never share one.
-2. The portal shows a one-time password once. Pass it to that person privately. It cannot be looked up again.
-3. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
-4. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
+2. The person gets an **email** with the sign-in link and their **8-character one-time password**, saying they were added and in which role. (If email is not set up or fails, the portal says so, and you pass the password on yourself.)
+3. The portal also shows the one-time password once, hidden behind an eye icon, in case you need to pass it on another way. It cannot be looked up again.
+4. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
+5. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
 
 Changing a person's role, or switching them off, signs them out of every device at once.
+
+**The password rules** (shown live, with a tick for each rule met, when choosing a password): at least 8 characters, letters and numbers, and different from the current one. Spaces and symbols are allowed. Well-known passwords such as `password1` are refused. The one-time password is 8 random letters and numbers, with no characters that look alike (no 0/O, 1/l/I). Eight is short, so the protections around it matter: five wrong tries lock the account for a while, and a one-time password stops working the moment the person chooses their own.
+
+**Security emails to the person.** Two kinds, sent to the team member's own address, never containing a password:
+- *"Your password was changed"*: after they choose a new password (including the forced one at first sign-in), with the time and the address it came from, and "if this was not you, tell your administrator".
+- *"Your access was changed"* / *"Your password was reset"*: when an administrator changes their role, switches them off or on, or resets their password, naming the administrator.
+
+If email is not set up or fails, the change still goes through; the email is only a warning. A reset still shows the new one-time password to the administrator only; it is not emailed.
+
+**The eye icon** (show or hide what is typed) is on the admin portal's sign-in, change-password and one-time-password screens only. The website and the mobile apps are unchanged.
+
+**The invite email** carries the password, so anyone who can read that mailbox before the person signs in could use it. That is why it is short-lived in practice: it stops working the moment the person chooses their own password, which the portal forces at first sign-in. Send invites only to the person's own work mailbox. It is sent through the same email service as the welcome emails (Termii). It uses the shared template (`TERMII_EMAIL_TEMPLATE_ID`), or a staff-only one if you set `TERMII_EMAIL_TEMPLATE_ID_STAFF`. The link in it is the admin address from `ADMIN_ORIGIN`.
+
+## The activity log: what it records
+
+The Activity Logs page is the record of **what staff did, and what they were refused**. It is for answering "who changed this, and when?".
+
+It records:
+- every change a team member makes (approve, reject, suspend, edit a setting, create an account, change a role, reset a password), with who, when, from which address, and the reason they gave;
+- every sign-in and password change;
+- every refused attempt, such as a team member trying something their role does not allow (several in a row raise a security alert);
+- a short list of **private looks**: opening a person's identity details, a driver's documents, a trip's GPS trail, or downloading a full list. These are written because they expose personal data, even though nothing is changed.
+
+It does **not** record ordinary page views: opening the dashboard, a list of trips or a revenue chart. A partner's reading is not written down either; a partner's only entries are their sign-ins and anything they were refused. (An earlier version of this change did write every partner read, which would have filled the log with page views. That was removed.)
 
 ## Operations manager
 
@@ -46,36 +71,33 @@ What support does not have: the team page, role changes, fee or setting changes,
 
 **Changed in this release:** support can no longer download the full CSV lists of drivers, customers and trips. Those hold names, phone numbers and emails for everyone at once, and no support task needs them. Admins can still download them, and every download is written to the activity log (trip downloads were not logged before; they are now). Support still sees the same people one at a time, on screen.
 
-## Business partner (new, look only)
+## Business partner (new, view only)
 
-A partner sees one page, **Business overview**, built from four read-only server routes:
+A partner sees **everything an administrator can see, and can change nothing.** Their menu is the admin menu without Trip Recordings, and a banner says "View only". They can open the lists and summaries: dashboard, trips, drivers, customers, vehicles, support queue, safety, revenue, wallets and ledger, payouts, stakeholder payouts, settings and fees, the team list and the activity log.
 
-| What | Where it comes from |
-|---|---|
-| Customers, drivers, vehicles, trips today, people counts | dashboard totals |
-| Trip counts by status, last 7 days of fares | trips overview |
-| Fares, commission, tax by day, ride type and payment method | revenue summary |
-| Payouts paid, waiting and failed; company account totals | finance summary (company accounts only) |
+Kept hidden from partners, because they show a person's private details (the server refuses them even if someone types the address):
 
-Everything a partner sees is a total. The answers contain no names, phone numbers, emails, documents, identity numbers, bank details or other personal information, and a test checks that.
+- a person's own detail page, a driver application with its documents, a rider's identity check, and every uploaded document or photo;
+- trip recordings, and the GPS trail of a trip;
+- every download (the CSV lists of drivers, customers, trips and activity);
+- a driver's bank account number is shown only as the last four digits.
 
-How "look only" is enforced (`backend/src/auth/auth.guard.ts`):
+How "view only" is enforced (`backend/src/auth/auth.guard.ts`), in one rule:
 
-- A partner can only use a route that names `partner` in its allowed roles **and** is a GET. The list is exactly the four routes above.
-- A route that names no role (open to any signed-in person) is closed to a partner.
-- Anything that creates, edits, deletes, approves, suspends, pays out or exports is refused with 403, including any route added later by mistake. The only exceptions are the person's own sign-in actions: see who I am, choose my password, sign out.
-- A test (`backend/src/partner-access.int.spec.ts`) signs in as a partner and tries every route of the running application. It fails if a partner can reach anything beyond the four routes, or can change anything.
-- Every look by a partner, and every refused attempt, is written to the activity log.
-- A partner receives no alert feed (it carries safety details).
+- A partner gets through only to a **GET** on a route an administrator may use, minus the private routes above, or to their own sign-in routes (who am I, choose a password, sign out).
+- Anything that creates, edits, deletes, approves, pays out, suspends or exports is refused with 403, including any write route added later by mistake. A route that names no role (open to any signed-in person) is closed to them too.
+- A new read route that an administrator can open is open to partners automatically. If it shows private details, mark it `@AuditReads()` (it is then closed to partners) or `@NoPartner()`.
+- The screens keep their buttons, but a partner who presses one is told they have view-only access. The server is what actually refuses.
+- Tests (`backend/src/partner-access.int.spec.ts`) sign in as a partner and try every write route and every route open to anyone signed in, and check the private routes are refused. A partner's refused attempts (not their reads) are written to the activity log, and a partner receives no alert feed.
 
 ## Decisions that are yours to make
 
 I did not decide these. The first line of each is how it works today.
 
-1. **Do partners see only totals, or also individual ledgers and payout lists?** Today: totals only. Other stakeholders' shares (Stakeholder payouts page) are not shown, because one partner would see the other's figures. Say if both should see the ownership split.
-2. **Should a partner be able to export anything?** Today: no exports at all.
-3. **Does a partner see the whole platform, or only part of it?** Today: the whole platform. The `business` role is limited to one company; `partner` is not.
-4. **Activity history for partners.** Today: partners get trends and totals, not the staff activity log, which holds staff names, addresses and what each person did.
+1. **Stakeholder payouts.** Each partner sees the full Stakeholder payouts page, including what the other parties are owed. Revenue is not split yet (Revenue Setup has one party, Platform, at 100%). If partners should not see each other's shares, say so before you split revenue.
+2. **Exports and documents.** Partners get no downloads and no identity documents or recordings. Say so if any should be opened to them.
+3. **Does a partner see the whole platform, or only part of it?** The whole platform. The `business` role is limited to one company; `partner` is not.
+4. **The activity log.** Partners can read it, and it holds staff names, addresses and what each person did.
 5. **Support and identity documents.** Today support can open driver applications, including the documents a driver uploaded, and a rider's identity check. That is needed to review applications, but it is sensitive. Options: keep as is; limit applications to admins; or limit support to the status of a check without the document.
 6. **Support approving driver applications.** Today support can approve and reject them. Many companies keep that to admins or an onboarding team.
 7. **Support suspending accounts.** Today support can suspend and reinstate riders, drivers and vehicles, with a written reason that is recorded. Keep, or limit to admins?

@@ -167,8 +167,10 @@ export class AdminPaymentsController {
   ) {}
 
   @Get('payouts')
-  list(@Query() q: StatusQuery) {
-    return this.payouts.listByStatus(q.status);
+  async list(@CurrentUser() me: Principal, @Query() q: StatusQuery) {
+    const rows = await this.payouts.listByStatus(q.status);
+    // a look-only partner sees each payout, but only the last four digits of the driver's bank account
+    return me.role === 'partner' ? rows.map((r: any) => ({ ...r, accountNumber: r.accountNumber ? `******${String(r.accountNumber).slice(-4)}` : r.accountNumber })) : rows;
   }
 
   @AuditCritical() @Post('payouts/:id/approve') @HttpCode(200)

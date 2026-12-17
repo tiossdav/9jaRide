@@ -35,6 +35,42 @@ export class MessagesService {
   ) {}
 
   /**
+   * A short security email to a team member about their own account (a password change, a change of access). Never carries a password. Returns whether it was
+   * handed over; never throws, because the action it reports must go ahead even when the email cannot be sent.
+   */
+  async staffNotice(input: { email: string; fullName: string; subject: string; message: string }): Promise<boolean> {
+    if (!this.email.configured) return false;
+    const first = input.fullName.trim().split(/\s+/)[0] || 'there';
+    try {
+      await this.email.send({ to: input.email, subject: input.subject, name: first, message: input.message, role: 'staff' });
+      return true;
+    } catch (e) {
+      this.log.warn(`staff notice email not sent: ${e instanceof Error ? e.message : 'error'}`);
+      return false;
+    }
+  }
+
+  /**
+   * Invites a new team member by email: that they were added, in which role, where to sign in, and their one-time password (which only works until they
+   * choose their own, at their first sign-in). Returns whether the email was handed over; never throws, because an invite whose email could not be sent
+   * must still create the account (the administrator then passes the password on themselves).
+   */
+  async teamInvite(input: { email: string; fullName: string; roleLabel: string; invitedBy: string; oneTimePassword: string }): Promise<boolean> {
+    if (!this.email.configured) return false;
+    const first = input.fullName.trim().split(/\s+/)[0] || 'there';
+    const site = process.env.ADMIN_ORIGIN?.trim();
+    const message = `${input.invitedBy} has added you to the 9jaRide team as ${input.roleLabel}. ${site ? `Sign in at ${site}` : 'Sign in to the admin portal'} with this email address and your one-time password: ${input.oneTimePassword}`
+      + '. You will be asked to choose your own password straight away, and the one-time password stops working after that. If you were not expecting this, ignore this email.';
+    try {
+      await this.email.send({ to: input.email, subject: 'You have been invited to join the 9jaRide team', name: first, message, role: 'staff' });
+      return true;
+    } catch (e) {
+      this.log.warn(`team invite email not sent: ${e instanceof Error ? e.message : 'error'}`);
+      return false;
+    }
+  }
+
+  /**
    * The welcome message, once per person for ever. The row's unique key makes a second call (a retried sign-up, a double tap, a later
    * sign-in) do nothing, and the notification goes out only when the row was really created. Never throws: a welcome that cannot be sent
    * must not stop someone from signing up.

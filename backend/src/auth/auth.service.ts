@@ -10,6 +10,7 @@ import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
 import { OtpChannel, Principal, Role, SessionDevice, TokenPair } from './auth.types';
 import { TokensService } from './tokens.service';
+import { STAFF_PASSWORD_MIN, staffPasswordProblem } from './staff-password';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const LOGIN_LOCK = { failures: 5, minutes: 15 };
@@ -232,18 +233,32 @@ export class AuthService {
 
   /** Staff change their own password. Every session is ended, so the caller signs in again with the new one. */
   async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
-    if (next.length < 12) throw new BadRequestException('the new password must be at least 12 characters');
-    if (next === current) throw new BadRequestException('the new password must be different from the current one');
-    if (!/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) throw new BadRequestException('use letters and numbers in the new password');
+    const problem = staffPasswordProblem(next, current);
+    if (problem) throw new BadRequestException(problem);
     const { rows } = await this.pool.query(`SELECT password_hash FROM staff_users WHERE id = $1 AND active`, [staffId]);
     if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip, meta); throw new UnauthorizedException('the current password is wrong'); }
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
     await this.tokens.revokeAll('staff', staffId);
     this.audit(staffId, '/auth/staff/change-password', 204, ip, meta);
+    void this.notifyPasswordChanged(staffId, ip);
+  }
+
+  /** Tells the person their password was changed, when and from where, so they can tell at once if it was not them. Best effort; the change has already happened. */
+  private async notifyPasswordChanged(staffId: string, ip: string | null): Promise<void> {
+    try {
+      const { rows } = await this.pool.query(`SELECT email, full_name FROM staff_users WHERE id = $1`, [staffId]);
+      if (!rows[0]) return;
+      const when = new Date().toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      await this.messages.staffNotice({
+        email: rows[0].email, fullName: rows[0].full_name, subject: 'Your 9jaRide password was changed',
+        message: `The password for your 9jaRide admin account was changed on ${when} (Lagos time)${ip ? ` from the address ${ip}` : ''}. If this was you, nothing more is needed. `
+          + 'If it was not you, tell your administrator straight away.',
+      });
+    } catch { /* a notice that cannot be sent never undoes a password change */ }
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {
-    if (password.length < 12) throw new RangeError('staff password must be at least 12 characters');
+    if (password.length < STAFF_PASSWORD_MIN) throw new RangeError(`staff password must be at least ${STAFF_PASSWORD_MIN} characters`);
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO staff_users (email, full_name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING id`,
