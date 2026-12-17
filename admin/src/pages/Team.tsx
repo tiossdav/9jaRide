@@ -26,8 +26,8 @@ function PasswordModal({ who, password, emailed, onClose }: { who: string; passw
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>One-time password for {who}</h3>
       <div className="sub">Send it to them privately. It is shown only now and cannot be looked up again. They must choose their own password at first sign-in.</div>
       <SecretText text={password} />
-      {emailed === true && <div className="note">We emailed {who} to say they have been added and where to sign in. The email does not contain this password.</div>}
-      {emailed === false && <div className="note">The email telling {who} they were added could not be sent, so tell them yourself where to sign in.</div>}
+      {emailed === true && <div className="note">We emailed {who} the sign-in link and this one-time password. You do not need to pass it on.</div>}
+      {emailed === false && <div className="note">The invite email to {who} could not be sent, so pass on this password and the sign-in address yourself.</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(password); setCopied(true); } catch { /* select and copy by hand */ } }}>{copied ? 'Copied' : 'Copy'}</button>
         <button className="btn" onClick={onClose}>I have passed it on</button>

@@ -74,7 +74,7 @@ suite('team management', () => {
     await login(email, 'abcd1234').expect(200);
   });
 
-  it('emails a new team member that they have been added, with where to sign in, but never the one-time password', async () => {
+  it('emails a new team member that they have been added, with where to sign in and their one-time password', async () => {
     const admin = await h.staff('admin');
     process.env.ADMIN_ORIGIN = 'https://admin.example.test';
     const email = `mail-${Date.now()}@example.test`;
@@ -85,7 +85,8 @@ suite('team management', () => {
     expect(mail).toMatchObject({ subject: expect.stringMatching(/invited/i), name: 'Ada', role: 'staff' });
     expect(mail.message).toContain('https://admin.example.test');
     expect(mail.message).toMatch(/view only/i);
-    expect(mail.message).not.toContain(inv.temporaryPassword);
+    expect(mail.message).toContain(inv.temporaryPassword);   // the link and the one-time password arrive together
+    expect(mail.message).toMatch(/choose your own password/i);
   });
 
   it('still creates the account, and says the email did not go, when email is not set up or fails', async () => {

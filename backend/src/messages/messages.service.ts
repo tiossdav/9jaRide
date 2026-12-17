@@ -35,15 +35,16 @@ export class MessagesService {
   ) {}
 
   /**
-   * Tells a new team member by email that they have been added and where to sign in. The email NEVER carries the one-time password: the administrator passes
-   * that on privately. Returns whether the email was handed over; never throws, because an invite whose email could not be sent must still create the account.
+   * Invites a new team member by email: that they were added, in which role, where to sign in, and their one-time password (which only works until they
+   * choose their own, at their first sign-in). Returns whether the email was handed over; never throws, because an invite whose email could not be sent
+   * must still create the account (the administrator then passes the password on themselves).
    */
-  async teamInvite(input: { email: string; fullName: string; roleLabel: string; invitedBy: string }): Promise<boolean> {
+  async teamInvite(input: { email: string; fullName: string; roleLabel: string; invitedBy: string; oneTimePassword: string }): Promise<boolean> {
     if (!this.email.configured) return false;
     const first = input.fullName.trim().split(/\s+/)[0] || 'there';
     const site = process.env.ADMIN_ORIGIN?.trim();
-    const message = `${input.invitedBy} has added you to the 9jaRide team as ${input.roleLabel}. ${site ? `Sign in at ${site} with this email address. ` : 'Sign in to the admin portal with this email address. '}`
-      + 'Your administrator will give you your one-time password separately, and you will be asked to choose your own password when you first sign in. If you were not expecting this, ignore this email.';
+    const message = `${input.invitedBy} has added you to the 9jaRide team as ${input.roleLabel}. ${site ? `Sign in at ${site}` : 'Sign in to the admin portal'} with this email address and your one-time password: ${input.oneTimePassword}`
+      + '. You will be asked to choose your own password straight away, and the one-time password stops working after that. If you were not expecting this, ignore this email.';
     try {
       await this.email.send({ to: input.email, subject: 'You have been invited to join the 9jaRide team', name: first, message, role: 'staff' });
       return true;

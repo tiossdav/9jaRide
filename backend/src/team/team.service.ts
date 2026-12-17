@@ -62,7 +62,7 @@ export class TeamService {
         [input.email.trim().toLowerCase(), input.fullName.trim(), input.phone?.trim() || null, input.role, await hashPassword(password), by, input.businessId ?? null],
       );
       const [by_] = (await this.pool.query(`SELECT full_name FROM staff_users WHERE id = $1`, [by])).rows;
-      const emailed = await this.messages.teamInvite({ email: input.email.trim().toLowerCase(), fullName: input.fullName, roleLabel: ROLE_LABEL[input.role], invitedBy: by_?.full_name ?? 'An administrator' });
+      const emailed = await this.messages.teamInvite({ email: input.email.trim().toLowerCase(), fullName: input.fullName, roleLabel: ROLE_LABEL[input.role], invitedBy: by_?.full_name ?? 'An administrator', oneTimePassword: password });
       return { id: rows[0].id, temporaryPassword: password, emailed };
     } catch (e: any) {
       if (e?.code === '23505') throw new ConflictException('a team member with that email already exists');

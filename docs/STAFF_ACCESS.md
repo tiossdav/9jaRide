@@ -17,8 +17,8 @@ Written for the people who run the platform. The server enforces every rule belo
 An admin does this in the portal: **Team → Members → Invite team member**. Use each person's own work email address.
 
 1. Choose the role: `Admin` for the operations manager, `Support` for each support person, `Business partner` for each partner. One account per person; never share one.
-2. The person gets an **email** saying they were added, in which role, and where to sign in. The email never contains the password. (If email is not set up or fails, the portal says so and you tell them yourself.)
-3. The portal shows an **8-character one-time password** once, hidden behind an eye icon. Press the eye to read it, copy it, and pass it on privately (for example by phone). It cannot be looked up again.
+2. The person gets an **email** with the sign-in link and their **8-character one-time password**, saying they were added and in which role. (If email is not set up or fails, the portal says so, and you pass the password on yourself.)
+3. The portal also shows the one-time password once, hidden behind an eye icon, in case you need to pass it on another way. It cannot be looked up again.
 4. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
 5. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
 
@@ -28,7 +28,7 @@ Changing a person's role, or switching them off, signs them out of every device 
 
 **The eye icon** (show or hide what is typed) is on the admin portal's sign-in, change-password and one-time-password screens only. The website and the mobile apps are unchanged.
 
-**The invite email** is sent through the same email service as the welcome emails (Termii). It uses the shared template (`TERMII_EMAIL_TEMPLATE_ID`), or a staff-only one if you set `TERMII_EMAIL_TEMPLATE_ID_STAFF`. The link in it is the admin address from `ADMIN_ORIGIN`.
+**The invite email** carries the password, so anyone who can read that mailbox before the person signs in could use it. That is why it is short-lived in practice: it stops working the moment the person chooses their own password, which the portal forces at first sign-in. Send invites only to the person's own work mailbox. It is sent through the same email service as the welcome emails (Termii). It uses the shared template (`TERMII_EMAIL_TEMPLATE_ID`), or a staff-only one if you set `TERMII_EMAIL_TEMPLATE_ID_STAFF`. The link in it is the admin address from `ADMIN_ORIGIN`.
 
 ## The activity log: what it records
 

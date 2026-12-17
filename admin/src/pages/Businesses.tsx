@@ -89,8 +89,8 @@ function Logins({ business, onClose }: { business: Business; onClose: () => void
         <div className="banner" role="status">
           Account made for <b>{made.email}</b>. Pass on this one-time password; they change it at their first sign-in.
           <div style={{ marginTop: 8 }}><SecretText text={made.password} /></div>
-          {made.emailed === true && <div className="note" style={{ marginTop: 6 }}>We emailed them to say they have been added and where to sign in. The email does not contain this password.</div>}
-          {made.emailed === false && <div className="note" style={{ marginTop: 6 }}>The email telling them they were added could not be sent, so tell them yourself where to sign in.</div>}
+          {made.emailed === true && <div className="note" style={{ marginTop: 6 }}>We emailed them the sign-in link and this one-time password. You do not need to pass it on.</div>}
+          {made.emailed === false && <div className="note" style={{ marginTop: 6 }}>The invite email could not be sent, so pass on this password and the sign-in address yourself.</div>}
           <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setMade(null)}>I have passed it on</button>
         </div>
       ) : (
