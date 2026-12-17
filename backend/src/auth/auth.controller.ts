@@ -48,6 +48,12 @@ class ChangePasswordDto {
   @IsString() @MinLength(STAFF_PASSWORD_MIN, { message: `use at least ${STAFF_PASSWORD_MIN} characters` }) @MaxLength(200) newPassword!: string;
 }
 
+class ForgotPasswordDto { @IsString() @MaxLength(200) email!: string; }
+class ResetPasswordDto {
+  @IsString() @MinLength(20) @MaxLength(200) token!: string;
+  @IsString() @MaxLength(200) @MinLength(STAFF_PASSWORD_MIN, { message: `use at least ${STAFF_PASSWORD_MIN} characters` }) newPassword!: string;
+}
+
 class StaffLoginDto {
   @IsString() @MaxLength(200) email!: string;
   @IsString() @MinLength(1) @MaxLength(200) password!: string;
@@ -112,6 +118,17 @@ export class AuthController {
   async staffLogin(@Body() dto: StaffLoginDto, @Req() req: Request) {
     const r = await this.auth.staffLogin(dto.email, dto.password, req.ip ?? null, metaOf(req));
     return { ...r.tokens, role: r.role, mustChangePassword: r.mustChangePassword };
+  }
+
+  // The same answer whoever asks, and a ceiling per address so it cannot be used to fill someone's inbox.
+  @Public() @Post('auth/staff/forgot-password') @HttpCode(204) @RateLimit({ limit: 5, windowSeconds: 600 })
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    await this.auth.requestStaffReset(dto.email, req.ip ?? null, metaOf(req)).catch(() => undefined);
+  }
+
+  @Public() @Post('auth/staff/reset-password') @HttpCode(204) @RateLimit({ limit: 10, windowSeconds: 600 })
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
+    await this.auth.resetStaffPassword(dto.token, dto.newPassword, req.ip ?? null, metaOf(req));
   }
 
   // A new team member (a business included) signs in with a one-time password and must choose their own before anything else: this route stays open to them.

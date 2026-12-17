@@ -180,6 +180,20 @@ export async function login(email: string, password: string): Promise<string> {
   return j.role as string;
 }
 
+/** "I forgot my password": the server emails a link if the address belongs to an active team member, and answers the same either way. */
+export async function forgotPassword(email: string): Promise<void> {
+  const res = await raw('POST', '/auth/staff/forgot-password', { email: email.trim() });
+  if (res.status === 429) throw new ApiError(429, 'Too many requests. Try again in a few minutes.');
+  if (!res.ok) await fail(res);
+}
+
+/** Chooses the new password with the link from the email. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  const res = await raw('POST', '/auth/staff/reset-password', { token, newPassword });
+  if (res.status === 429) throw new ApiError(429, 'Too many attempts. Try again in a few minutes.');
+  if (!res.ok) await fail(res);
+}
+
 export async function logout(): Promise<void> {
   const t = read();
   write(null);

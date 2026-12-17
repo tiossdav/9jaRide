@@ -48,6 +48,12 @@ It records:
 
 It does **not** record ordinary page views: opening the dashboard, a list of trips or a revenue chart. A partner's reading is not written down either; a partner's only entries are their sign-ins and anything they were refused. (An earlier version of this change did write every partner read, which would have filled the log with page views. That was removed.)
 
+## Forgot password, and checking a password
+
+- **Forgot password (everyone on the team, admins included):** on the sign-in page, "Forgot your password?" asks for the work email. If it belongs to an active team member, a one-time link is emailed. The link works once, expires in 30 minutes, and a newer request cancels an older link. The page gives the same answer for any address, so it cannot be used to find out who is on the team. Choosing the new password signs the person out everywhere, lifts any lock from wrong attempts, and sends the usual "your password was changed" email. It needs email to be set up (see the Termii settings); if email is down, another administrator can use Team, then Reset password.
+- **Nobody can read a password, you included.** Only a one-way scrambled form (scrypt) is stored, so the database cannot show what a password is. To check whether someone's password works, sign in as them. To fix a password you do not know, reset it: the person uses the forgot-password link, or an administrator resets it from Team and the person gets a new one-time password.
+- **Locked-out last administrator:** if no administrator can sign in and email does not work, run `create-staff` on the server (backend/scripts/create-staff.ts) to add a new administrator.
+
 ## Operations manager
 
 Use the existing `admin` role. It matches the need: the day-to-day running of the platform, including onboarding, safety, trips, people, vehicles, pricing proposals, team accounts, and money approvals. Two things to know:

@@ -32,6 +32,7 @@ import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
 import Live from './pages/Live';
 import Login from './pages/Login';
+import { ForgotPassword, ResetPassword } from './pages/ForgotPassword';
 import Pricing from './pages/Pricing';
 import SurgeAreas from './pages/SurgeAreas';
 import Safety from './pages/Safety';
@@ -51,6 +52,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={signedIn() ? <Layout toggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} /> : <Navigate to="/login" replace />}>
         <Route index element={<Dashboard />} />
         <Route path="partner" element={<PartnerOverview />} />
