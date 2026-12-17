@@ -26,6 +26,12 @@ Changing a person's role, or switching them off, signs them out of every device 
 
 **The password rules** (shown live, with a tick for each rule met, when choosing a password): at least 8 characters, letters and numbers, and different from the current one. Spaces and symbols are allowed. Well-known passwords such as `password1` are refused. The one-time password is 8 random letters and numbers, with no characters that look alike (no 0/O, 1/l/I). Eight is short, so the protections around it matter: five wrong tries lock the account for a while, and a one-time password stops working the moment the person chooses their own.
 
+**Security emails to the person.** Two kinds, sent to the team member's own address, never containing a password:
+- *"Your password was changed"*: after they choose a new password (including the forced one at first sign-in), with the time and the address it came from, and "if this was not you, tell your administrator".
+- *"Your access was changed"* / *"Your password was reset"*: when an administrator changes their role, switches them off or on, or resets their password, naming the administrator.
+
+If email is not set up or fails, the change still goes through; the email is only a warning. A reset still shows the new one-time password to the administrator only; it is not emailed.
+
 **The eye icon** (show or hide what is typed) is on the admin portal's sign-in, change-password and one-time-password screens only. The website and the mobile apps are unchanged.
 
 **The invite email** carries the password, so anyone who can read that mailbox before the person signs in could use it. That is why it is short-lived in practice: it stops working the moment the person chooses their own password, which the portal forces at first sign-in. Send invites only to the person's own work mailbox. It is sent through the same email service as the welcome emails (Termii). It uses the shared template (`TERMII_EMAIL_TEMPLATE_ID`), or a staff-only one if you set `TERMII_EMAIL_TEMPLATE_ID_STAFF`. The link in it is the admin address from `ADMIN_ORIGIN`.

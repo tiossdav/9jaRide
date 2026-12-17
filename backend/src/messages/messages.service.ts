@@ -35,6 +35,22 @@ export class MessagesService {
   ) {}
 
   /**
+   * A short security email to a team member about their own account (a password change, a change of access). Never carries a password. Returns whether it was
+   * handed over; never throws, because the action it reports must go ahead even when the email cannot be sent.
+   */
+  async staffNotice(input: { email: string; fullName: string; subject: string; message: string }): Promise<boolean> {
+    if (!this.email.configured) return false;
+    const first = input.fullName.trim().split(/\s+/)[0] || 'there';
+    try {
+      await this.email.send({ to: input.email, subject: input.subject, name: first, message: input.message, role: 'staff' });
+      return true;
+    } catch (e) {
+      this.log.warn(`staff notice email not sent: ${e instanceof Error ? e.message : 'error'}`);
+      return false;
+    }
+  }
+
+  /**
    * Invites a new team member by email: that they were added, in which role, where to sign in, and their one-time password (which only works until they
    * choose their own, at their first sign-in). Returns whether the email was handed over; never throws, because an invite whose email could not be sent
    * must still create the account (the administrator then passes the password on themselves).

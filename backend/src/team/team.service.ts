@@ -23,6 +23,20 @@ export const oneTimePassword = (): string => Array.from({ length: ONE_TIME_LENGT
 export class TeamService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService, private readonly messages: MessagesService) {}
 
+  /** Tells the person what an administrator did to their account (never a password). Best effort: the change has already happened. */
+  private async tell(by: string, id: string, what: (adminName: string) => string, subject = 'Your 9jaRide access was changed'): Promise<void> {
+    try {
+      const { rows } = await this.pool.query(
+        `SELECT s.email, s.full_name, (SELECT full_name FROM staff_users WHERE id = $2) AS admin_name FROM staff_users s WHERE s.id = $1`, [id, by],
+      );
+      if (!rows[0]) return;
+      await this.messages.staffNotice({
+        email: rows[0].email, fullName: rows[0].full_name, subject,
+        message: `${what(rows[0].admin_name ?? 'An administrator')} If you did not expect this, tell your administrator.`,
+      });
+    } catch { /* never undoes the change */ }
+  }
+
   private present(r: any) {
     return {
       id: r.id, name: r.full_name, email: r.email, phone: r.phone, role: r.role as StaffRole, active: r.active,
@@ -84,6 +98,7 @@ export class TeamService {
     if (rows[0].role === 'admin' && role !== 'admin') await this.assertNotLastAdmin(id);
     await this.pool.query(`UPDATE staff_users SET role = $2 WHERE id = $1`, [id, role]);
     await this.tokens.revokeAll('staff', id); // the new role applies on the next sign-in
+    void this.tell(by, id, (admin) => `${admin} changed your access on the 9jaRide admin portal: you are now ${ROLE_LABEL[role]}. You were signed out; the new access applies when you sign in again.`);
   }
 
   async setActive(by: string, id: string, active: boolean) {
@@ -93,16 +108,18 @@ export class TeamService {
     if (!active && rows[0].role === 'admin') await this.assertNotLastAdmin(id);
     await this.pool.query(`UPDATE staff_users SET active = $2, failed_logins = 0, locked_until = NULL WHERE id = $1`, [id, active]);
     if (!active) await this.tokens.revokeAll('staff', id);
+    void this.tell(by, id, (admin) => (active ? `${admin} switched your 9jaRide admin account back on. You can sign in again.` : `${admin} switched off your 9jaRide admin account. You were signed out and cannot sign in until it is switched on again.`));
   }
 
   /** A new one-time password, for someone locked out. Shown once; they must change it at next sign-in. */
-  async resetPassword(id: string) {
+  async resetPassword(by: string, id: string) {
     const password = oneTimePassword();
     const { rowCount } = await this.pool.query(
       `UPDATE staff_users SET password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = NULL WHERE id = $1`, [id, await hashPassword(password)],
     );
     if (!rowCount) throw new NotFoundException('team member not found');
     await this.tokens.revokeAll('staff', id);
+    void this.tell(by, id, (admin) => `${admin} reset your 9jaRide admin password. You were signed out; your administrator will give you a new one-time password, and you will choose your own when you sign in.`, 'Your 9jaRide password was reset');
     return { temporaryPassword: password };
   }
 }

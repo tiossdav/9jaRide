@@ -101,4 +101,63 @@ suite('team management', () => {
       expect(b.temporaryPassword).toHaveLength(8);
     } finally { h.channels.email = true; h.channels.failEmail = false; }
   });
+
+  /** The notices go out after the answer (best effort), so wait a moment for one to land. */
+  async function noticeTo(email: string, subject: RegExp) {
+    for (let i = 0; i < 60; i++) {
+      const m = h.emails.find((e) => e.to === email && subject.test(e.subject));
+      if (m) return m;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return undefined;
+  }
+
+  it('tells a team member when their password was changed, never with a password in it', async () => {
+    const admin = await h.staff('admin');
+    const email = `notice-${Date.now()}@example.test`;
+    const inv = (await h.http().post('/admin/team').set(h.auth(admin.token)).send({ email, fullName: 'Notice Person', role: 'support' }).expect(200)).body;
+    const first = (await login(email, inv.temporaryPassword).expect(200)).body;
+    expect(h.emails.some((e) => e.to === email && /password was changed/i.test(e.subject))).toBe(false); // signing in is not a change
+    await h.http().post('/auth/staff/change-password').set(h.auth(first.accessToken)).send({ currentPassword: inv.temporaryPassword, newPassword: 'my-own-choice-5' }).expect(204);
+    const mail = await noticeTo(email, /password was changed/i);
+    expect(mail).toBeTruthy();
+    expect(mail!.message).toMatch(/If it was not you, tell your administrator/);
+    expect(mail!.message).not.toContain('my-own-choice-5');
+    expect(mail!.message).not.toContain(inv.temporaryPassword);
+  });
+
+  it('tells a team member when an administrator changes their role, switches them off or on, or resets their password', async () => {
+    const admin = await h.staff('admin');
+    const email = `access-${Date.now()}@example.test`;
+    const inv = (await h.http().post('/admin/team').set(h.auth(admin.token)).send({ email, fullName: 'Access Person', role: 'support' }).expect(200)).body;
+
+    await h.http().post(`/admin/team/${inv.id}/role`).set(h.auth(admin.token)).send({ role: 'finance' }).expect(204);
+    const role = await noticeTo(email, /access was changed/i);
+    expect(role!.message).toMatch(/you are now Finance/);
+    expect(role!.message).toContain('Staff Person'); // who did it
+
+    await h.http().post(`/admin/team/${inv.id}/active`).set(h.auth(admin.token)).send({ active: false }).expect(204);
+    await h.http().post(`/admin/team/${inv.id}/active`).set(h.auth(admin.token)).send({ active: true }).expect(204);
+    for (let i = 0; i < 60 && h.emails.filter((e) => e.to === email && /access was changed/i.test(e.subject)).length < 3; i++) await new Promise((r) => setTimeout(r, 50));
+    const texts = h.emails.filter((e) => e.to === email && /access was changed/i.test(e.subject)).map((e) => e.message).join('\n');
+    expect(texts).toMatch(/switched off your 9jaRide admin account/);
+    expect(texts).toMatch(/switched your 9jaRide admin account back on/);
+
+    const reset = (await h.http().post(`/admin/team/${inv.id}/reset-password`).set(h.auth(admin.token)).expect(200)).body;
+    const mail = await noticeTo(email, /password was reset/i);
+    expect(mail!.message).toMatch(/reset your 9jaRide admin password/);
+    expect(mail!.message).not.toContain(reset.temporaryPassword); // a reset never emails the new password
+  });
+
+  it('still changes the password and the access when email is not set up', async () => {
+    const admin = await h.staff('admin');
+    h.channels.email = false;
+    try {
+      const email = `noemail2-${Date.now()}@example.test`;
+      const inv = (await h.http().post('/admin/team').set(h.auth(admin.token)).send({ email, fullName: 'Quiet Person', role: 'support' }).expect(200)).body;
+      const first = (await login(email, inv.temporaryPassword).expect(200)).body;
+      await h.http().post('/auth/staff/change-password').set(h.auth(first.accessToken)).send({ currentPassword: inv.temporaryPassword, newPassword: 'quiet-choice-6' }).expect(204);
+      await h.http().post(`/admin/team/${inv.id}/role`).set(h.auth(admin.token)).send({ role: 'finance' }).expect(204);
+    } finally { h.channels.email = true; }
+  });
 });

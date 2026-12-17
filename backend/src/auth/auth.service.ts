@@ -240,6 +240,21 @@ export class AuthService {
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
     await this.tokens.revokeAll('staff', staffId);
     this.audit(staffId, '/auth/staff/change-password', 204, ip, meta);
+    void this.notifyPasswordChanged(staffId, ip);
+  }
+
+  /** Tells the person their password was changed, when and from where, so they can tell at once if it was not them. Best effort; the change has already happened. */
+  private async notifyPasswordChanged(staffId: string, ip: string | null): Promise<void> {
+    try {
+      const { rows } = await this.pool.query(`SELECT email, full_name FROM staff_users WHERE id = $1`, [staffId]);
+      if (!rows[0]) return;
+      const when = new Date().toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      await this.messages.staffNotice({
+        email: rows[0].email, fullName: rows[0].full_name, subject: 'Your 9jaRide password was changed',
+        message: `The password for your 9jaRide admin account was changed on ${when} (Lagos time)${ip ? ` from the address ${ip}` : ''}. If this was you, nothing more is needed. `
+          + 'If it was not you, tell your administrator straight away.',
+      });
+    } catch { /* a notice that cannot be sent never undoes a password change */ }
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {
