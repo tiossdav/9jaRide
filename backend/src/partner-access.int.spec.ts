@@ -132,20 +132,19 @@ suite('partner access: read-only business partner', () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
-  it('has every look written to the audit trail, and every refusal too', async () => {
+  it('does not fill the activity log with reads, but does record a refused attempt to change something', async () => {
     const p = await partner();
     await h.http().get('/admin/console/revenue').set(h.auth(p.token)).expect(200);
     await h.http().get('/admin/console/drivers').set(h.auth(p.token)).expect(200);
     await h.http().post('/admin/team').set(h.auth(p.token)).send({}).expect(403);
     let rows: any[] = [];
     for (let i = 0; i < 40; i++) {
-      rows = (await h.pool.query(`SELECT method, path, outcome, role FROM staff_audit_log WHERE staff_id = $1 ORDER BY id`, [p.id])).rows;
-      if (rows.some((r) => r.path.includes('revenue')) && rows.some((r) => r.path.endsWith('/drivers')) && rows.some((r) => r.outcome === 'denied')) break;
+      rows = (await h.pool.query(`SELECT method, path, outcome FROM staff_audit_log WHERE staff_id = $1 ORDER BY id`, [p.id])).rows;
+      if (rows.some((r) => r.outcome === 'denied')) break;
       await new Promise((r) => setTimeout(r, 50));
     }
-    expect(rows.find((r) => r.path.includes('revenue'))).toMatchObject({ role: 'partner', method: 'GET', outcome: 'ok' });
-    expect(rows.find((r) => r.path.endsWith('/drivers'))).toBeTruthy();
-    expect(rows.find((r) => r.outcome === 'denied')).toMatchObject({ method: 'POST' });
+    expect(rows.filter((r) => r.method === 'GET' && r.outcome === 'ok')).toEqual([]);   // looking at a page is not an event
+    expect(rows.find((r) => r.outcome === 'denied')).toMatchObject({ method: 'POST' });  // trying to change something is
   });
 
   it('is signed out at once when switched off or given another role, and a switched-off partner cannot sign in', async () => {

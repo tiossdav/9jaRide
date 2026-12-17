@@ -35,6 +35,25 @@ export class MessagesService {
   ) {}
 
   /**
+   * Tells a new team member by email that they have been added and where to sign in. The email NEVER carries the one-time password: the administrator passes
+   * that on privately. Returns whether the email was handed over; never throws, because an invite whose email could not be sent must still create the account.
+   */
+  async teamInvite(input: { email: string; fullName: string; roleLabel: string; invitedBy: string }): Promise<boolean> {
+    if (!this.email.configured) return false;
+    const first = input.fullName.trim().split(/\s+/)[0] || 'there';
+    const site = process.env.ADMIN_ORIGIN?.trim();
+    const message = `${input.invitedBy} has added you to the 9jaRide team as ${input.roleLabel}. ${site ? `Sign in at ${site} with this email address. ` : 'Sign in to the admin portal with this email address. '}`
+      + 'Your administrator will give you your one-time password separately, and you will be asked to choose your own password when you first sign in. If you were not expecting this, ignore this email.';
+    try {
+      await this.email.send({ to: input.email, subject: 'You have been invited to join the 9jaRide team', name: first, message, role: 'staff' });
+      return true;
+    } catch (e) {
+      this.log.warn(`team invite email not sent: ${e instanceof Error ? e.message : 'error'}`);
+      return false;
+    }
+  }
+
+  /**
    * The welcome message, once per person for ever. The row's unique key makes a second call (a retried sign-up, a double tap, a later
    * sign-in) do nothing, and the notification goes out only when the row was really created. Never throws: a welcome that cannot be sent
    * must not stop someone from signing up.

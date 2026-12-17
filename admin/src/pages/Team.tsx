@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post } from '../api';
 import { Segmented, SearchBox, Toast, useAction, useConfirm, go } from '../bits';
-import { Icon, Loading, Modal, Pill, Stat, dateTime, initials, title, useLoad } from '../ui';
+import { Icon, Loading, Modal, Pill, SecretText, Stat, dateTime, initials, title, useLoad } from '../ui';
 import { words } from '../capitalize';
 
 export type StaffRole = 'support' | 'finance' | 'admin' | 'partner';
@@ -19,13 +19,15 @@ export const ROLE_TEXT: Record<StaffRole, { label: string; blurb: string }> = {
 const stateOf = (m: Member) => (!m.active ? <Pill tone="red">Switched off</Pill> : m.pendingFirstLogin ? <Pill tone="amber">Pending</Pill> : <Pill tone="green">Active</Pill>);
 
 /** Shows a one-time password exactly once, with a copy button. */
-function PasswordModal({ who, password, onClose }: { who: string; password: string; onClose: () => void }) {
+function PasswordModal({ who, password, emailed, onClose }: { who: string; password: string; emailed?: boolean; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>One-time password for {who}</h3>
       <div className="sub">Send it to them privately. It is shown only now and cannot be looked up again. They must choose their own password at first sign-in.</div>
-      <div className="input" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 15, userSelect: 'all' }}>{password}</div>
+      <SecretText text={password} />
+      {emailed === true && <div className="note">We emailed {who} to say they have been added and where to sign in. The email does not contain this password.</div>}
+      {emailed === false && <div className="note">The email telling {who} they were added could not be sent, so tell them yourself where to sign in.</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(password); setCopied(true); } catch { /* select and copy by hand */ } }}>{copied ? 'Copied' : 'Copy'}</button>
         <button className="btn" onClick={onClose}>I have passed it on</button>
@@ -34,7 +36,7 @@ function PasswordModal({ who, password, onClose }: { who: string; password: stri
   );
 }
 
-function InviteModal({ onClose, onDone }: { onClose: () => void; onDone: (who: string, pw: string) => void }) {
+function InviteModal({ onClose, onDone }: { onClose: () => void; onDone: (who: string, pw: string, emailed: boolean) => void }) {
   const [first, setFirst] = useState(''); const [last, setLast] = useState('');
   const [email, setEmail] = useState(''); const [phone, setPhone] = useState('');
   const [role, setRole] = useState<StaffRole>('support');
@@ -56,8 +58,8 @@ function InviteModal({ onClose, onDone }: { onClose: () => void; onDone: (who: s
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" disabled={!valid} onClick={() => confirm.ask({ title: `Create an account for ${first.trim()} ${last.trim()}?`, text: `They get ${ROLE_TEXT[role].label} access. ${ROLE_TEXT[role].blurb}`, confirm: 'Yes, create account' }, () => go(async () => {
-          const r = await post<{ temporaryPassword: string }>('/admin/team', { email: email.trim(), fullName: `${first.trim()} ${last.trim()}`, role, ...(phone.trim() ? { phone: phone.trim() } : {}) });
-          onDone(`${first.trim()} ${last.trim()}`, r.temporaryPassword);
+          const r = await post<{ temporaryPassword: string; emailed?: boolean }>('/admin/team', { email: email.trim(), fullName: `${first.trim()} ${last.trim()}`, role, ...(phone.trim() ? { phone: phone.trim() } : {}) });
+          onDone(`${first.trim()} ${last.trim()}`, r.temporaryPassword, r.emailed === true);
         }))}>Create account</button>
       </div>
       {confirm.node}
@@ -71,7 +73,7 @@ export function Members() {
   const [filter, setFilter] = useState<'all' | StaffRole>('all');
   const { data, error, reload } = useLoad<Member[]>(`/admin/team${search ? `?search=${encodeURIComponent(search)}` : ''}`);
   const [inviting, setInviting] = useState(false);
-  const [shown, setShown] = useState<{ who: string; pw: string } | null>(null);
+  const [shown, setShown] = useState<{ who: string; pw: string; emailed?: boolean } | null>(null);
   if (!data) return <Loading error={error} retry={reload} />;
   const rows = data.filter((m) => filter === 'all' || m.role === filter);
   return (
@@ -98,8 +100,8 @@ export function Members() {
           </tbody></table>
         )}
       </div>
-      {inviting && <InviteModal onClose={() => setInviting(false)} onDone={(who, pw) => { setInviting(false); setShown({ who, pw }); reload(); }} />}
-      {shown && <PasswordModal who={shown.who} password={shown.pw} onClose={() => setShown(null)} />}
+      {inviting && <InviteModal onClose={() => setInviting(false)} onDone={(who, pw, emailed) => { setInviting(false); setShown({ who, pw, emailed }); reload(); }} />}
+      {shown && <PasswordModal who={shown.who} password={shown.pw} emailed={shown.emailed} onClose={() => setShown(null)} />}
     </>
   );
 }

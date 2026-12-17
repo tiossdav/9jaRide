@@ -54,13 +54,12 @@ export class AuthGuard implements CanActivate {
     // A partner is a look-only account: they may READ whatever an admin may read, and nothing else. They get through only to a GET (or HEAD) on a route
     // that an admin may use, minus the routes that show a person's private details (AuditReads) or are marked NoPartner, or to the few routes about their own
     // sign-in. A route that names no role at all (open to any signed-in person), and every route that changes anything, is closed to them, including a write
-    // route added later by mistake: this one rule keeps "look only" true as the code grows. Each look is written to the audit trail.
+    // route added later by mistake: this one rule keeps "look only" true as the code grows. An ordinary read is not written to the activity log (it records what is DONE); a refused attempt is.
     if (principal.role === 'partner') {
       if (!this.partnerMayUse(req.method, roles, targets)) {
         await this.recordDenial(req, principal);
         throw new ForbiddenException('you do not have access to this');
       }
-      await this.recordLook(req, principal);
       return true;
     }
     if (roles && !roles.includes(principal.role)) {
@@ -75,15 +74,6 @@ export class AuthGuard implements CanActivate {
     if (method !== 'GET' && method !== 'HEAD') return false;
     if (!roles?.includes('admin')) return false;
     return !this.reflector.getAllAndOverride<boolean>(AUDIT_READS, targets) && !this.reflector.getAllAndOverride<boolean>(NO_PARTNER, targets);
-  }
-
-  /** What a partner looked at, written before the answer goes back. A note that cannot be written is logged, and does not stop a read. */
-  private async recordLook(req: any, principal: { id: string; role: string }): Promise<void> {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return; // their own sign-in routes (choose a password, sign out) are not looks
-    await writeAudit(this.pool, {
-      staffId: principal.id, method: req.method, path: req.route?.path ?? req.path, params: { params: req.params }, statusCode: null, ip: req.ip ?? null,
-      role: principal.role, userAgent: req.headers?.['user-agent'] ?? null, requestId: req.id ?? null, target: typeof req.params?.id === 'string' ? req.params.id : null, outcome: 'ok',
-    }).catch((e) => this.log.error(`audit write failed for a partner's look: ${e}`));
   }
 
   /** A team member turned away from a route their role does not allow is written to the audit trail. The refusal stands even if the note cannot be written. */

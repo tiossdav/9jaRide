@@ -10,6 +10,7 @@ import { OtpService } from './otp.service';
 import { normalisePhone } from './phone';
 import { OtpChannel, Principal, Role, SessionDevice, TokenPair } from './auth.types';
 import { TokensService } from './tokens.service';
+import { STAFF_PASSWORD_MIN, staffPasswordProblem } from './staff-password';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const LOGIN_LOCK = { failures: 5, minutes: 15 };
@@ -232,9 +233,8 @@ export class AuthService {
 
   /** Staff change their own password. Every session is ended, so the caller signs in again with the new one. */
   async changeStaffPassword(staffId: string, current: string, next: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
-    if (next.length < 12) throw new BadRequestException('the new password must be at least 12 characters');
-    if (next === current) throw new BadRequestException('the new password must be different from the current one');
-    if (!/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) throw new BadRequestException('use letters and numbers in the new password');
+    const problem = staffPasswordProblem(next, current);
+    if (problem) throw new BadRequestException(problem);
     const { rows } = await this.pool.query(`SELECT password_hash FROM staff_users WHERE id = $1 AND active`, [staffId]);
     if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) { this.audit(staffId, '/auth/staff/change-password', 401, ip, meta); throw new UnauthorizedException('the current password is wrong'); }
     await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false WHERE id = $1`, [staffId, await hashPassword(next)]);
@@ -243,7 +243,7 @@ export class AuthService {
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {
-    if (password.length < 12) throw new RangeError('staff password must be at least 12 characters');
+    if (password.length < STAFF_PASSWORD_MIN) throw new RangeError(`staff password must be at least ${STAFF_PASSWORD_MIN} characters`);
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO staff_users (email, full_name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING id`,

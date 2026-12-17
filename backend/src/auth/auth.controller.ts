@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RateLimit } from '../common/rate-limit';
 import { AllowWhilePasswordChange, CurrentUser, Principal, Public, Roles, SelfService } from './auth.types';
+import { STAFF_PASSWORD_MIN } from './staff-password';
 import { clearSessionCookie, forWebsite, isWebsite, readSessionCookie } from './web-session';
 
 class RequestOtpDto {
@@ -44,7 +45,7 @@ class RefreshDto {
 
 class ChangePasswordDto {
   @IsString() @MinLength(1) @MaxLength(200) currentPassword!: string;
-  @IsString() @MinLength(12) @MaxLength(200) newPassword!: string;
+  @IsString() @MinLength(STAFF_PASSWORD_MIN, { message: `use at least ${STAFF_PASSWORD_MIN} characters` }) @MaxLength(200) newPassword!: string;
 }
 
 class StaffLoginDto {

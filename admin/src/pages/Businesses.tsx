@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { post } from '../api';
 import { Toast, go, useConfirm } from '../bits';
-import { Loading, Modal, Pill, Stat, dateTime, naira, useLoad } from '../ui';
+import { Loading, Modal, Pill, SecretText, Stat, dateTime, naira, useLoad } from '../ui';
 import { Business } from './Fleet';
 import { words } from '../capitalize';
 
@@ -79,7 +79,7 @@ function AddBusiness({ onClose, onDone }: { onClose: () => void; onDone: () => v
 function Logins({ business, onClose }: { business: Business; onClose: () => void }) {
   const { data, reload } = useLoad<Login[]>(`/fleet/businesses/${business.id}/users`);
   const [name, setName] = useState(''); const [email, setEmail] = useState('');
-  const [made, setMade] = useState<{ email: string; password: string } | null>(null);
+  const [made, setMade] = useState<{ email: string; password: string; emailed?: boolean } | null>(null);
   const confirm = useConfirm();
   return (
     <Modal onClose={onClose}>
@@ -88,7 +88,9 @@ function Logins({ business, onClose }: { business: Business; onClose: () => void
       {made ? (
         <div className="banner" role="status">
           Account made for <b>{made.email}</b>. Pass on this one-time password; they change it at their first sign-in.
-          <div className="input" style={{ marginTop: 8, fontFamily: 'monospace' }}>{made.password}</div>
+          <div style={{ marginTop: 8 }}><SecretText text={made.password} /></div>
+          {made.emailed === true && <div className="note" style={{ marginTop: 6 }}>We emailed them to say they have been added and where to sign in. The email does not contain this password.</div>}
+          {made.emailed === false && <div className="note" style={{ marginTop: 6 }}>The email telling them they were added could not be sent, so tell them yourself where to sign in.</div>}
           <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setMade(null)}>I have passed it on</button>
         </div>
       ) : (
@@ -109,7 +111,7 @@ function Logins({ business, onClose }: { business: Business; onClose: () => void
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <button className="btn ghost" onClick={onClose}>Close</button>
             <button className="btn" disabled={name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email)} onClick={() => confirm.ask({ title: `Create a login for ${name.trim()}?`, text: `They will manage ${business.name}'s vehicles only.`, confirm: 'Yes, create' },
-              () => go(async () => { const r = await post<{ temporaryPassword: string }>('/admin/team', { email: email.trim(), fullName: name.trim(), role: 'business', businessId: business.id }); setMade({ email: email.trim(), password: r.temporaryPassword }); setName(''); setEmail(''); reload(); }))}>Create login</button>
+              () => go(async () => { const r = await post<{ temporaryPassword: string; emailed?: boolean }>('/admin/team', { email: email.trim(), fullName: name.trim(), role: 'business', businessId: business.id }); setMade({ email: email.trim(), password: r.temporaryPassword, emailed: r.emailed }); setName(''); setEmail(''); reload(); }))}>Create login</button>
           </div>
         </>
       )}

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login, wakeServer } from '../api';
+import { PasswordInput } from '../ui';
 
 export default function Login() {
   const nav = useNavigate();
@@ -30,7 +31,7 @@ export default function Login() {
           <div className="field"><label htmlFor="email">Email address</label>
             <input id="email" className="input" type="email" autoComplete="username" placeholder="you@9jaridepro.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
           <div className="field"><label htmlFor="pw">Password</label>
-            <input id="pw" className="input" type="password" autoComplete="current-password" placeholder="••••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+            <PasswordInput id="pw" autoComplete="current-password" placeholder="••••••••••" value={password} onChange={setPassword} required /></div>
           {error && <div className="error" role="alert">{error}</div>}
           <div className="note" style={{ marginTop: 10 }}>
             {wake ?? 'Slow or no connection? The server may be asleep. '}

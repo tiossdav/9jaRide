@@ -1,11 +1,19 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomInt } from 'crypto';
 import { Pool } from 'pg';
 import { hashPassword } from '../auth/auth.service';
 import { TokensService } from '../auth/tokens.service';
 import { PG_POOL } from '../common/infra.module';
+import { MessagesService } from '../messages/messages.service';
 
 export type StaffRole = 'support' | 'finance' | 'admin' | 'business' | 'partner';
+
+const ROLE_LABEL: Record<StaffRole, string> = { admin: 'an Admin', support: 'Support', finance: 'Finance', business: 'a Business account', partner: 'a Business partner (view only)' };
+
+/** Eight characters from letters and digits that cannot be mistaken for each other (no 0 or O, 1 or l or I), so it can be read out or typed without doubt. */
+const ONE_TIME_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+export const ONE_TIME_LENGTH = 8;
+export const oneTimePassword = (): string => Array.from({ length: ONE_TIME_LENGTH }, () => ONE_TIME_ALPHABET[randomInt(ONE_TIME_ALPHABET.length)]).join('');
 
 /**
  * Staff accounts, managed by admins. Inviting creates the account with a one-time password that is shown once to
@@ -13,7 +21,7 @@ export type StaffRole = 'support' | 'finance' | 'admin' | 'business' | 'partner'
  */
 @Injectable()
 export class TeamService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly tokens: TokensService, private readonly messages: MessagesService) {}
 
   private present(r: any) {
     return {
@@ -46,14 +54,16 @@ export class TeamService {
 
   async invite(by: string, input: { email: string; fullName: string; phone?: string; role: StaffRole; businessId?: string }) {
     if ((input.role === 'business') !== !!input.businessId) throw new BadRequestException('a business account needs a business, and no other role takes one');
-    const password = randomBytes(15).toString('base64url');
+    const password = oneTimePassword();
     try {
       const { rows } = await this.pool.query(
         `INSERT INTO staff_users (email, full_name, phone, role, password_hash, must_change_password, invited_by, business_id)
          VALUES ($1, $2, $3, $4, $5, true, $6, $7) RETURNING id`,
         [input.email.trim().toLowerCase(), input.fullName.trim(), input.phone?.trim() || null, input.role, await hashPassword(password), by, input.businessId ?? null],
       );
-      return { id: rows[0].id, temporaryPassword: password };
+      const [by_] = (await this.pool.query(`SELECT full_name FROM staff_users WHERE id = $1`, [by])).rows;
+      const emailed = await this.messages.teamInvite({ email: input.email.trim().toLowerCase(), fullName: input.fullName, roleLabel: ROLE_LABEL[input.role], invitedBy: by_?.full_name ?? 'An administrator' });
+      return { id: rows[0].id, temporaryPassword: password, emailed };
     } catch (e: any) {
       if (e?.code === '23505') throw new ConflictException('a team member with that email already exists');
       throw e;
@@ -87,7 +97,7 @@ export class TeamService {
 
   /** A new one-time password, for someone locked out. Shown once; they must change it at next sign-in. */
   async resetPassword(id: string) {
-    const password = randomBytes(15).toString('base64url');
+    const password = oneTimePassword();
     const { rowCount } = await this.pool.query(
       `UPDATE staff_users SET password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = NULL WHERE id = $1`, [id, await hashPassword(password)],
     );

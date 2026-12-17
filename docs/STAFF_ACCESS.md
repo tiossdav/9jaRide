@@ -12,16 +12,35 @@ Written for the people who run the platform. The server enforces every rule belo
 | `business` | A fleet company | Only that company's own vehicles. Not changed by this work |
 | `partner` | An owner or business partner | Look only. Totals and summaries, no personal details, nothing can be changed |
 
-## Setting up the accounts (nobody types a password)
+## Setting up the accounts (nobody types a password for someone else)
 
 An admin does this in the portal: **Team → Members → Invite team member**. Use each person's own work email address.
 
 1. Choose the role: `Admin` for the operations manager, `Support` for each support person, `Business partner` for each partner. One account per person; never share one.
-2. The portal shows a one-time password once. Pass it to that person privately. It cannot be looked up again.
-3. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
-4. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
+2. The person gets an **email** saying they were added, in which role, and where to sign in. The email never contains the password. (If email is not set up or fails, the portal says so and you tell them yourself.)
+3. The portal shows an **8-character one-time password** once, hidden behind an eye icon. Press the eye to read it, copy it, and pass it on privately (for example by phone). It cannot be looked up again.
+4. At first sign-in the person can do only two things: see who they are and choose their own password. Everything else is refused until they have.
+5. If someone is locked out, an admin uses **Reset password** on their row. That gives a new one-time password and signs them out everywhere.
 
 Changing a person's role, or switching them off, signs them out of every device at once.
+
+**The password rules** (shown live, with a tick for each rule met, when choosing a password): at least 8 characters, letters and numbers, and different from the current one. Spaces and symbols are allowed. Well-known passwords such as `password1` are refused. The one-time password is 8 random letters and numbers, with no characters that look alike (no 0/O, 1/l/I). Eight is short, so the protections around it matter: five wrong tries lock the account for a while, and a one-time password stops working the moment the person chooses their own.
+
+**The eye icon** (show or hide what is typed) is on the admin portal's sign-in, change-password and one-time-password screens only. The website and the mobile apps are unchanged.
+
+**The invite email** is sent through the same email service as the welcome emails (Termii). It uses the shared template (`TERMII_EMAIL_TEMPLATE_ID`), or a staff-only one if you set `TERMII_EMAIL_TEMPLATE_ID_STAFF`. The link in it is the admin address from `ADMIN_ORIGIN`.
+
+## The activity log: what it records
+
+The Activity Logs page is the record of **what staff did, and what they were refused**. It is for answering "who changed this, and when?".
+
+It records:
+- every change a team member makes (approve, reject, suspend, edit a setting, create an account, change a role, reset a password), with who, when, from which address, and the reason they gave;
+- every sign-in and password change;
+- every refused attempt, such as a team member trying something their role does not allow (several in a row raise a security alert);
+- a short list of **private looks**: opening a person's identity details, a driver's documents, a trip's GPS trail, or downloading a full list. These are written because they expose personal data, even though nothing is changed.
+
+It does **not** record ordinary page views: opening the dashboard, a list of trips or a revenue chart. A partner's reading is not written down either; a partner's only entries are their sign-ins and anything they were refused. (An earlier version of this change did write every partner read, which would have filled the log with page views. That was removed.)
 
 ## Operations manager
 
@@ -63,7 +82,7 @@ How "view only" is enforced (`backend/src/auth/auth.guard.ts`), in one rule:
 - Anything that creates, edits, deletes, approves, pays out, suspends or exports is refused with 403, including any write route added later by mistake. A route that names no role (open to any signed-in person) is closed to them too.
 - A new read route that an administrator can open is open to partners automatically. If it shows private details, mark it `@AuditReads()` (it is then closed to partners) or `@NoPartner()`.
 - The screens keep their buttons, but a partner who presses one is told they have view-only access. The server is what actually refuses.
-- Tests (`backend/src/partner-access.int.spec.ts`) sign in as a partner and try every write route and every route open to anyone signed in, and check the private routes are refused. Every look and every refusal is written to the activity log. A partner receives no alert feed.
+- Tests (`backend/src/partner-access.int.spec.ts`) sign in as a partner and try every write route and every route open to anyone signed in, and check the private routes are refused. A partner's refused attempts (not their reads) are written to the activity log, and a partner receives no alert feed.
 
 ## Decisions that are yours to make
 
