@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { go, useConfirm } from '../bits';
 import { LiveMap, Loading, initials, timeOnly, title, useLoad } from '../ui';

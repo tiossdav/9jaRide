@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { Pager, ReasonModal, SearchBox, Segmented, Toast, go, kv, useConfirm } from '../bits';
 import { dateTime, formatPlate, initials, Loading, Modal, moneyChange, naira, Pill, Stat, title, toKobo, useLoad } from '../ui';

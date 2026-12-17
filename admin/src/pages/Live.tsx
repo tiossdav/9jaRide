@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { LiveMap, Loading, MapDot, Pill, Stat, duration, useLoad } from '../ui';
 
 interface Live {

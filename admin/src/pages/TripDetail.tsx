@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Link, useCanOpenPeople } from '../links';
 import { AdjustModal } from '../adjust';
 import { call } from '../api';
 import { Toast } from '../bits';
@@ -84,6 +85,7 @@ function TrailCard({ tripId, pickup, dropoff }: { tripId: string; pickup: { addr
 
 export default function TripDetail() {
   const { id } = useParams();
+  const canSeeTrail = useCanOpenPeople(); // the GPS trail follows a person's movements: a look-only partner is not shown it
   const { data: t, error, reload } = useLoad<Trip>(`/admin/console/trips/${id}`);
   const [adjust, setAdjust] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export default function TripDetail() {
             {t.tracking && <><div className="line"><span className="note">Driver to pickup (GPS)</span><span>{(t.tracking.pickupLegM / 1000).toFixed(1)} km</span></div><div className="line"><span className="note">Trip distance (GPS){t.tracking.final ? '' : ', so far'}</span><span>{(t.tracking.tripM / 1000).toFixed(1)} km</span></div><div className="line"><span className="note">GPS readings used / ignored</span><span>{t.tracking.acceptedPoints} / {t.tracking.ignoredPoints}</span></div>
               {t.tracking.ignoredPoints > 0 && <div className="line"><span className="note">Why readings were ignored</span><span style={{ textAlign: 'right' }}>{ignoredWhy(t.tracking)}</span></div>}</>}
             {t.check?.endedFarM != null && <div className="line"><span className="note">Trip ended from the drop-off</span><span>{t.check.endedFarM >= 1000 ? `${(t.check.endedFarM / 1000).toFixed(1)} km` : `${t.check.endedFarM} m`} away{t.check.flagged && t.check.endedFarM > 1500 ? <> <span className="chip amber" title="The driver ended the trip well short of where the rider was going">Ended short</span></> : null}</span></div>}</div>
-          {t.driver && <TrailCard tripId={t.id} pickup={t.pickup} dropoff={t.dropoff} />}
+          {t.driver && canSeeTrail && <TrailCard tripId={t.id} pickup={t.pickup} dropoff={t.dropoff} />}
           <div className="card"><h3>People</h3>
             <div className="line"><span className="note">Rider</span><span><Link to={`/people/${t.rider.id}`} style={{ color: 'var(--accent)' }}>{t.rider.name}</Link> · {t.rider.phone}</span></div>
             <div className="line"><span className="note">Driver</span><span>{t.driver ? <><Link to={`/people/${t.driver.id}`} style={{ color: 'var(--accent)' }}>{t.driver.name}</Link> · {t.driver.phone}</> : 'Not assigned'}</span></div>

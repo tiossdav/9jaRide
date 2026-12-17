@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { Segmented, Toast, useAction } from '../bits';
 import { Loading, Modal, Pill, dateTime, useLoad } from '../ui';

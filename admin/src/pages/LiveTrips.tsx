@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { kv } from '../bits';
 import { LiveMap, Loading, MapDot, MapLine, Stat, dateTime, statusChip, timeOnly, title, useLoad } from '../ui';
 

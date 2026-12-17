@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
+import { Link } from '../links';
 import { del, post, uploadFile } from '../api';
 import { ReasonModal, SearchBox, Toast, go, kv, useAction, useConfirm } from '../bits';
 import { AuthImage, Loading, Modal, Pill, dateTime, formatPlate, moneyChange, naira, title, toKobo, useLoad } from '../ui';

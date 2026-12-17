@@ -1,6 +1,6 @@
 # Staff access: who can do what in the admin portal
 
-Written for the people who run the platform. The server enforces every rule below. The admin portal only hides what a role cannot use.
+Written for the people who run the platform. For a tour of every tab, see ADMIN_TABS.md. The server enforces every rule below. The admin portal only hides what a role cannot use.
 
 ## The five staff roles
 

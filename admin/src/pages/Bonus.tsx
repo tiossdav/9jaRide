@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { sentence } from '../capitalize';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { call, get, post } from '../api';
 import { Pager, Segmented, Toast, useAction, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, moneyChange, naira, title, toKobo, useLoad } from '../ui';

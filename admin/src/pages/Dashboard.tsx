@@ -1,4 +1,5 @@
-import { Link, useOutletContext } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
+import { Link } from '../links';
 import type { Me } from '../Layout';
 import { MONTHS, TrendChart, nairaAxis } from '../charts';
 import { Icon, Loading, Stat, naira, useLoad } from '../ui';

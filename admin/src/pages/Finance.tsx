@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { post } from '../api';
 import { ReasonModal, Segmented, Toast, useAction, useConfirm, go } from '../bits';
 import { AdjustModal } from '../adjust';

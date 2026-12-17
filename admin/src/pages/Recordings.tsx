@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../links';
 import { blobUrl, download, post } from '../api';
 import { SearchBox, Toast, useAction } from '../bits';
 import { Loading, Modal, Pill, dateTime, useLoad } from '../ui';

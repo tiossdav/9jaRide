@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
@@ -178,4 +180,27 @@ suite('partner access: read-only business partner', () => {
     await h.http().post(`/admin/payouts/${randomUUID()}/approve`).set(h.auth(support.token)).expect(403);
     await h.http().post(`/admin/adjustments/${randomUUID()}/approve`).set(h.auth(support.token)).expect(403);
   });
+
+  it('every address the admin pages ask for loads for a partner, except the few the screens hide from them', async () => {
+    const p = await partner();
+    // addresses a partner is refused on purpose; the portal does not offer them (links to a person or application are plain text, exports and the GPS trail are hidden)
+    const HIDDEN = ['/admin/console/activity.csv', '/admin/console/customers.csv', '/admin/console/drivers.csv', '/admin/console/trips.csv', '/admin/console/people/:id',
+      '/admin/driver-applications/:id', '/admin/console/trips/:id/trail', '/admin/recordings', '/admin/recordings/:id/audio', '/admin/riders/:id/kyc'];
+    const dir = path.resolve(__dirname, '../../admin/src/pages');
+    const refused: string[] = [];
+    let asked = 0;
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.tsx') && !x.includes('.test.'))) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      const found = new Set<string>();
+      for (const m of src.matchAll(/[`'"](\/(?:admin|fleet|maps|me)[^`'"\s]*)[`'"]/g)) found.add(m[1].replace(/\$\{[^}]*\}/g, randomUUID()).split('?')[0]);
+      for (const address of found) {
+        const res = await h.http().get(address).set(h.auth(p.token));
+        asked++;
+        const name = address.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id');
+        if (res.status === 403 && !HIDDEN.includes(name)) refused.push(`${f}: ${name}`);
+      }
+    }
+    expect(asked).toBeGreaterThan(100);
+    expect(refused).toEqual([]);
+  }, 120_000);
 });
