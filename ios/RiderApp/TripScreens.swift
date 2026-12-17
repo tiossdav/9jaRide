@@ -129,7 +129,7 @@ struct TripDetailsScreen: View {
                             }
                             CardBox {
                                 VStack(spacing: 10) {
-                                    MoneyLine("Category", vm.categoryLabel(r.category))
+                                    if vm.categories.count > 1 { MoneyLine("Category", vm.categoryLabel(r.category)) }
                                     MoneyLine("Paid with", r.paymentMethod == "wallet" ? "Wallet" : "Cash")
                                     if let d = r.distanceM { MoneyLine("Distance", String(format: "%.1f km", Double(d) / 1000)) }
                                     if let fare = r.fareKobo {

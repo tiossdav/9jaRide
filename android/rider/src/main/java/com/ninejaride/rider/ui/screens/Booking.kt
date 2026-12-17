@@ -322,7 +322,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
         Column(Modifier.weight(0.58f).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface).navigationBarsPadding().padding(20.dp)) {
             Column(Modifier.weight(1f).softScroll().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt("Choose a ride", 18f, 800, modifier = Modifier.weight(1f))
+                    Txt(if (CATEGORIES.size > 1) "Choose a ride" else "Your ride", 18f, 800, modifier = Modifier.weight(1f))
                     vm.route?.let { Txt("${"%.1f".format(it.distanceM / 1000.0)} km  -  ${(it.durationS / 60).coerceAtLeast(1)} min", 12.5f, 600, C.Muted) }
                 }
                 if (vm.quotesLoading) Txt("Getting fares...", 14f, 500, C.Muted, Modifier.padding(vertical = 14.dp))
@@ -337,7 +337,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             RoundIconTile(categoryIcon(c), C.GreenAccent, C.Surface, 44.dp, iconSize = 24.dp)
-                            Column(Modifier.weight(1f)) { Txt(categoryLabel(c), 15f, 800); Txt(categoryBlurb(c), 12f, 500, C.Muted) }
+                            Column(Modifier.weight(1f)) { if (CATEGORIES.size > 1) { Txt(categoryLabel(c), 15f, 800); Txt(categoryBlurb(c), 12f, 500, C.Muted) } else { Txt("Estimated fare", 15f, 800); Txt("Worked out from your trip, the time and demand", 12f, 500, C.Muted) } }
                             Column(horizontalAlignment = Alignment.End) { Txt(naira(q.expectedKobo), 15.5f, 800); Txt(fareRange(q.lowKobo, q.highKobo), 11f, 500, C.Muted) }
                         }
                     }
@@ -353,7 +353,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
             }
             Gap(10.dp)
             val q = vm.quotes.value[vm.selectedCategory]
-            Btn(if (vm.requesting) "Requesting..." else "Request ${categoryLabel(vm.selectedCategory)}", vm::requestRide, Modifier.fillMaxWidth(), enabled = q != null && !vm.requesting)
+            Btn(if (vm.requesting) "Requesting..." else if (CATEGORIES.size > 1) "Request ${categoryLabel(vm.selectedCategory)}" else "Request ride", vm::requestRide, Modifier.fillMaxWidth(), enabled = q != null && !vm.requesting)
         }
     }
     if (vm.dialog == Dialog.Notice) com.ninejaride.rider.ui.screens.NoticeSheet(vm)
@@ -531,6 +531,7 @@ fun ScheduleConfirmScreen(vm: RiderViewModel) {
                 if (vm.schedWeekly) com.ninejaride.core.ui.components.MoneyLine("Length", "${vm.scheduleWeeks} weeks")
                 com.ninejaride.core.ui.components.MoneyLine("Estimated fare", q?.let { fareRange(it.lowKobo, it.highKobo) } ?: if (vm.quotesLoading) "..." else "Not available")
             }
+            if (CATEGORIES.size > 1) {
             Txt("CATEGORY", 11f, 500, C.Muted, letterSpacing = 1f)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CATEGORIES.forEach { c ->
@@ -540,6 +541,7 @@ fun ScheduleConfirmScreen(vm: RiderViewModel) {
                     }
                 }
             }
+            } // one ride on offer: nothing to choose
             Txt("PAY WITH", 11f, 500, C.Muted, letterSpacing = 1f)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PayChoice("Cash", Ic.Bank, vm.payMethod == "cash", Modifier.weight(1f)) { vm.payMethod = "cash" }

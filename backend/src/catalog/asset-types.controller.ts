@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseInterceptors } from '@nestjs/common';
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { Roles } from '../auth/auth.types';
+import { IsArray, IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { AssetTypesService } from './asset-types.service';
 
@@ -13,6 +13,12 @@ class UpdateDto {
   @IsOptional() @IsBoolean() active?: boolean;
 }
 
+class PauseDto {
+  @IsBoolean() paused!: boolean;
+  /** When resuming: the categories to switch back on. */
+  @IsOptional() @IsArray() @IsString({ each: true }) switchOn?: string[];
+}
+
 @Controller('admin/asset-types')
 @UseInterceptors(StaffAuditInterceptor)
 export class AssetTypesController {
@@ -20,6 +26,8 @@ export class AssetTypesController {
 
   @Roles('support', 'finance', 'admin') @Get() list() { return this.types.list(); }
   @Roles('support', 'finance', 'admin', 'business') @Get('names') names() { return this.types.names(); }
+  @Roles('support', 'finance', 'admin', 'business') @Get('pause') pause() { return this.types.pauseState(); }
+  @Roles('admin') @Post('pause') @HttpCode(204) async setPause(@CurrentUser() me: Principal, @Body() dto: PauseDto) { await this.types.setPaused(dto.paused, me.id, dto.switchOn); }
   @Roles('admin') @Post() @HttpCode(204) async create(@Body() dto: CreateDto) { await this.types.create(dto); }
   @Roles('admin') @Patch(':code') @HttpCode(204) async update(@Param('code') code: string, @Body() dto: UpdateDto) { await this.types.update(code, dto); }
 }

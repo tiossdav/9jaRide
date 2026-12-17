@@ -16,6 +16,7 @@ interface Vehicle {
 }
 
 export default function VehicleDetail() {
+  const { paused } = useRideTypes();
   const { id } = useParams();
   const { data: v, error, reload } = useLoad<Vehicle>(`/admin/console/vehicles/${id}`);
   const [ask, setAsk] = useState<'suspend' | 'reinstate' | null>(null);
@@ -25,7 +26,7 @@ export default function VehicleDetail() {
   return (
     <>
       <div className="head">
-        <div><Link to="/vehicles" className="note">← Vehicles</Link><h1>{formatPlate(v.plate)}</h1><div className="sub">{v.colour} {v.make} · {title(v.category === 'package' ? 'send package' : v.category)}</div></div>
+        <div><Link to="/vehicles" className="note">← Vehicles</Link><h1>{formatPlate(v.plate)}</h1><div className="sub">{v.colour} {v.make}{!paused && <> · {title(v.category === 'package' ? 'send package' : v.category)}</>}</div></div>
         <div className="grow" />
         {suspended ? <span className="chip red">Suspended</span> : v.inUse ? <span className="chip">In use</span> : <span className="chip grey">Retired</span>}
         {v.inUse && (suspended
@@ -36,7 +37,7 @@ export default function VehicleDetail() {
       <div className="grid g2">
         <div className="card"><h3>Vehicle</h3>
           <div className="line"><span className="note">Plate</span><span>{formatPlate(v.plate)}</span></div><div className="line"><span className="note">Make</span><span>{v.make}</span></div>
-          <div className="line"><span className="note">Colour</span><span>{v.colour}</span></div><div className="line"><span className="note">Category</span><span>{title(v.category)}</span></div>
+          <div className="line"><span className="note">Colour</span><span>{v.colour}</span></div>{!paused && <div className="line"><span className="note">Category</span><span>{title(v.category)}</span></div>}
           <div className="line"><span className="note">Arrangement</span><span>{arrangementLabel(v.arrangement)}</span></div>
           {v.owner && <div className="line"><span className="note">Owner</span><span>{v.owner.name} · {v.owner.phone}</span></div>}</div>
         <div className="card"><h3>Driver</h3>
@@ -71,7 +72,7 @@ export function AddVehicleModal({ driverId, driverName, onClose, onDone }: { dri
 
 
 function AddVehicleForm({ driverId, driverName, onClose, onDone }: { driverId: string; driverName: string; onClose: () => void; onDone: () => void }) {
-  const { on } = useRideTypes();
+  const { on, paused } = useRideTypes();
   const [picked, setCategory] = useState('');
   const category = usable(on, picked);
   const [make, setMake] = useState(''); const [colour, setColour] = useState(''); const [plate, setPlate] = useState('');
@@ -81,8 +82,8 @@ function AddVehicleForm({ driverId, driverName, onClose, onDone }: { driverId: s
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Add a vehicle for {driverName}</h3>
       <div className="note">Their current vehicle is retired, because a driver drives one vehicle at a time.</div>
-      <div className="field"><label htmlFor="vc">Category</label><select id="vc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-        {on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
+      {!paused && <div className="field"><label htmlFor="vc">Category</label><select id="vc" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+        {on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
       <div className="grid g2">
         <div className="field"><label htmlFor="vm">Make and model</label><input id="vm" className="input" placeholder="Toyota Corolla" value={make} onChange={(e) => setMake(words(e.target.value))} /></div>
         <div className="field"><label htmlFor="vo">Colour</label><input id="vo" className="input" placeholder="Silver" value={colour} onChange={(e) => setColour(words(e.target.value))} /></div>

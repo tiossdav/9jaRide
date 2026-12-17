@@ -256,7 +256,7 @@ struct SelectRideScreen: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Txt("Choose a ride", 18, 800); Spacer()
+                                Txt(vm.categories.count > 1 ? "Choose a ride" : "Your ride", 18, 800); Spacer()
                                 if let r = vm.route { Txt(String(format: "%.1f km  -  %d min", Double(r.distanceM) / 1000, max(1, r.durationS / 60)), 12.5, 600, color: C.muted) }
                             }
                             if vm.quotesLoading { Txt("Getting fares...", 14, 500, color: C.muted).padding(.vertical, 14) }
@@ -267,7 +267,10 @@ struct SelectRideScreen: View {
                                     Button { vm.chooseCategory(c) } label: {
                                         HStack(spacing: 12) {
                                             RoundIconTile(categoryIcon(c), tint: C.greenAccent, bg: C.surface, size: 44)
-                                            VStack(alignment: .leading, spacing: 1) { Txt(vm.categoryLabel(c), 15, 800); Txt(categoryBlurb(c), 12, 500, color: C.muted) }
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                if vm.categories.count > 1 { Txt(vm.categoryLabel(c), 15, 800); Txt(categoryBlurb(c), 12, 500, color: C.muted) }
+                                                else { Txt("Estimated fare", 15, 800); Txt("Worked out from your trip, the time and demand", 12, 500, color: C.muted) }
+                                            }
                                             Spacer()
                                             VStack(alignment: .trailing, spacing: 1) { Txt(naira(q.expectedKobo), 15.5, 800); Txt(fareRange(q.lowKobo, q.highKobo), 11, 500, color: C.muted) }
                                         }
@@ -285,7 +288,7 @@ struct SelectRideScreen: View {
                             }
                         }.padding(.bottom, 24)
                     }
-                    Btn(vm.requesting ? "Requesting..." : "Request \(vm.categoryLabel(vm.selectedCategory))", enabled: vm.quotes[vm.selectedCategory] != nil && !vm.requesting) {
+                    Btn(vm.requesting ? "Requesting..." : (vm.categories.count > 1 ? "Request \(vm.categoryLabel(vm.selectedCategory))" : "Request ride"), enabled: vm.quotes[vm.selectedCategory] != nil && !vm.requesting) {
                         vm.requestRide()
                     }
                 }
@@ -489,12 +492,14 @@ struct ScheduleConfirmScreen: View {
                                 MoneyLine("Estimated fare", q.map { fareRange($0.lowKobo, $0.highKobo) } ?? (vm.quotesLoading ? "..." : "Not available"))
                             }
                         }
+                        if vm.categories.count > 1 { // one ride on offer: nothing to choose
                         Txt("CATEGORY", 11, 500, color: C.muted, spacing: 1)
                         HStack(spacing: 8) {
                             ForEach(vm.categories, id: \.self) { c in
                                 let on = vm.selectedCategory == c
                                 Button { vm.selectedCategory = c } label: { Txt(vm.categoryLabel(c), 12.5, 700, align: .center, maxLines: 1).frame(maxWidth: .infinity).padding(.vertical, 12).background(on ? C.greenTint : C.raised, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? C.greenAccent : C.border, lineWidth: 1.5)) }.buttonStyle(.plain)
                             }
+                        }
                         }
                         Txt("PAY WITH", 11, 500, color: C.muted, spacing: 1)
                         HStack(spacing: 10) {

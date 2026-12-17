@@ -119,9 +119,11 @@ struct ApplyScreen: View {
     // 3
     @ViewBuilder private var vehicleStep: some View {
         let a = vm.chosen
+        if vm.rideTypes.count > 1 { // with one kind of ride (categories paused) there is nothing to choose
         Txt("CATEGORY", 11, 500, color: C.muted, spacing: 1)
         HStack(spacing: 8) { ForEach(vm.rideTypes, id: \.code) { c in PillChoice(c.label, selected: vm.form.vehicleCategory == c.code) { vm.form.vehicleCategory = c.code; vm.saveDraft() } } }
         Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5, 500, color: C.muted)
+        }
         if a?.asksForVehicle == true {
             PlateField(text: Binding(get: { vm.form.plate }, set: { vm.form.plate = $0; vm.fieldErrors["plate"] = nil; vm.applyError = nil; vm.saveDraft() }), error: vm.fieldErrors["plate"])
             Txt("Three letters, three digits, two letters", 12, 500, color: C.muted)

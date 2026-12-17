@@ -30,7 +30,8 @@ class PreferredRouteDto {
 }
 
 class QuoteDto {
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: Cat;
+  /** Left out while categories are paused (or only one is on): the server picks it. */
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: Cat;
   @IsInt() @Min(1) @Max(500_000) distanceM!: number;
   @IsInt() @Min(0) @Max(86_400) durationS!: number;
   /** Where the trip starts and ends, so a surge area can be priced into the quote. */
@@ -43,7 +44,8 @@ class RequestRideDto {
   @IsOptional() @IsString() @MaxLength(200) dropoffAddress?: string;
   @IsUUID() quoteId!: string;
   @IsOptional() @IsString() @MaxLength(20) promoCode?: string;
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: Cat;
+  /** Left out while categories are paused (or only one is on): the server picks it. */
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: Cat;
   @IsIn(['cash', 'wallet']) paymentMethod!: 'cash' | 'wallet';
   @ValidateNested() @Type(() => LatLng) pickup!: LatLng;
   @ValidateNested() @Type(() => LatLng) dropoff!: LatLng;
@@ -51,7 +53,8 @@ class RequestRideDto {
 
 class PromoCheckDto {
   @IsString() @MinLength(3) @MaxLength(20) code!: string;
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: Cat;
+  /** Left out while categories are paused (or only one is on): the server picks it. */
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: Cat;
   @IsInt() @Min(1) @Max(500_000) distanceM!: number;
   @IsInt() @Min(0) @Max(86_400) durationS!: number;
 }
@@ -108,7 +111,8 @@ class CancelDto {
 class ScheduleDto {
   @IsOptional() @IsString() @MaxLength(200) pickupAddress?: string;
   @IsOptional() @IsString() @MaxLength(200) dropoffAddress?: string;
-  @Matches(/^[a-z][a-z0-9_]{1,29}$/) category!: Cat;
+  /** Left out while categories are paused (or only one is on): the server picks it. */
+  @IsOptional() @Matches(/^[a-z][a-z0-9_]{1,29}$/) category?: Cat;
   @IsIn(['cash', 'wallet']) paymentMethod!: 'cash' | 'wallet';
   @ValidateNested() @Type(() => LatLng) pickup!: LatLng;
   @ValidateNested() @Type(() => LatLng) dropoff!: LatLng;
@@ -183,17 +187,17 @@ export class RidesController {
   /** Would this code work, and what would it take off? Nothing is used up by asking. */
   @Roles('rider') @Post('rides/promo/check') @HttpCode(200)
   async checkPromo(@CurrentUser() me: Principal, @Body() dto: PromoCheckDto) {
-    return this.rides.checkPromo(me.id, dto.code, dto.category, { distanceM: dto.distanceM, durationS: dto.durationS });
+    return this.rides.checkPromo(me.id, dto.code, await this.assetTypes.resolve(dto.category), { distanceM: dto.distanceM, durationS: dto.durationS });
   }
 
   @Roles('rider') @Post('rides/quote') @HttpCode(200)
-  quote(@CurrentUser() me: Principal, @Body() dto: QuoteDto) {
-    return this.rides.quote(me.id, dto.category, { distanceM: dto.distanceM, durationS: dto.durationS }, { pickup: dto.pickup, dropoff: dto.dropoff });
+  async quote(@CurrentUser() me: Principal, @Body() dto: QuoteDto) {
+    return this.rides.quote(me.id, await this.assetTypes.resolve(dto.category), { distanceM: dto.distanceM, durationS: dto.durationS }, { pickup: dto.pickup, dropoff: dto.dropoff });
   }
 
   @Roles('rider') @Post('rides') @HttpCode(200)
   async request(@CurrentUser() me: Principal, @IdempotencyKey() key: string, @Body() dto: RequestRideDto) {
-    const r = await this.rides.request(me.id, key, dto);
+    const r = await this.rides.request(me.id, key, { ...dto, category: await this.assetTypes.resolve(dto.category) });
     return { rideId: r.rideId, duplicate: !r.created };
   }
 
@@ -205,8 +209,8 @@ export class RidesController {
   // ------------------------------------------------------------------ rider: scheduled and weekly rides
 
   @Roles('rider') @Post('ride-schedules') @HttpCode(200)
-  schedule(@CurrentUser() me: Principal, @IdempotencyKey() key: string, @Body() dto: ScheduleDto) {
-    return this.scheduled.create(me.id, key, dto);
+  async schedule(@CurrentUser() me: Principal, @IdempotencyKey() key: string, @Body() dto: ScheduleDto) {
+    return this.scheduled.create(me.id, key, { ...dto, category: await this.assetTypes.resolve(dto.category) });
   }
 
   @Roles('rider') @Get('ride-schedules')

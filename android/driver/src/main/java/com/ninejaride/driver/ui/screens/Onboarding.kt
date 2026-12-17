@@ -126,11 +126,13 @@ fun ApplyScreen(vm: DriverViewModel) {
                     InputField("Address", vm.kinAddress, edit { vm.kinAddress = it }, "Next of kin's address")
                 }
                 3 -> {
+                    if (vm.rideTypes.size > 1) { // with one kind of ride (categories paused) there is nothing to choose
                     Txt("CATEGORY", 11f, 500, C.Muted, letterSpacing = 1f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         vm.rideTypes.forEach { (code, label) -> PillChoice(label, vm.vehicleCategory == code, { vm.vehicleCategory = code }, Modifier.weight(1f)) }
                     }
                     Txt("Our team will inspect the vehicle and confirm the category before you are approved.", 12.5f, 500, C.Muted)
+                    }
                     if (a?.asksForVehicle == true) {
                         InputField("Plate number", vm.plate, edit { vm.plate = it; vm.fieldErrors.remove("plate") }, "ABC-123XY", plate = true, helper = "Three letters, three digits, two letters", error = vm.fieldErrors["plate"])
                         InputField("Model", vm.make, edit { vm.make = it }, "Toyota Corolla")

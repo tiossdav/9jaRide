@@ -178,7 +178,7 @@ fun ProfileScreen(vm: DriverViewModel) {
                 Avatar(p.name.take(1), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
                 Txt(p.name, 20f, 800)
-                Txt(p.vehicle?.category?.takeIf { it.isNotBlank() }?.let { "$it driver" } ?: p.gender, 13f, 500, C.Muted)
+                Txt(p.vehicle?.category?.takeIf { it.isNotBlank() && it != "general" }?.let { "$it driver" } ?: p.gender, 13f, 500, C.Muted)
             },
             body = {
                 Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -320,7 +320,7 @@ fun VehicleScreen(vm: DriverViewModel) {
                 LabeledBox("Plate number", v.plate)
                 LabeledBox("Model", (listOf(v.make, v.model).filter { it.isNotBlank() }.joinToString(" ")))
                 LabeledBox("Colour", v.colour)
-                if (v.category.isNotBlank()) LabeledBox("Category", v.category) { Chip("Confirmed by our team") }
+                if (v.category.isNotBlank() && v.category != "general") LabeledBox("Category", v.category) { Chip("Confirmed by our team") }
                 if (v.arrangement.isNotBlank()) LabeledBox("How you drive", when (v.arrangement) { "platform_plan" -> "Platform vehicle (payment plan)"; "own_payment_plan" -> "My Car — Payment in Progress"; "third_party" -> "Someone else's car (older arrangement)"; "business_vehicle" -> "Business Vehicle"; else -> "My Car — Fully Paid" })
                 vm.vehicleSavings?.let { LabeledBox("Vehicle payment", "${naira(it.savedKobo)} of ${naira(it.outstandingKobo)} set aside" + (if (it.status == "completed") " · Completed" else "")) }
                 LabeledBox("Owner", if (v.ownerName.isNotBlank()) "${v.ownerName} · ${v.ownerPhone}" else vm.profile.name.ifBlank { "You" })

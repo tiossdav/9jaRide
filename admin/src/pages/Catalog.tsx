@@ -9,8 +9,13 @@ import { PayoutView, inRange, payoutMatches } from '../filters';
 
 interface AssetType { code: string; label: string; active: boolean; vehicles: number; vehiclesInUse: number; hasFees: boolean; bookable: boolean; createdAt: string }
 
+interface PauseState { paused: boolean; changedAt: string | null; rideFeesReady: boolean }
+
 export function AssetTypes() {
   const { data, error, reload } = useLoad<AssetType[]>('/admin/asset-types');
+  const pause = useLoad<PauseState>('/admin/asset-types/pause');
+  const [resuming, setResuming] = useState(false);
+  const paused = pause.data?.paused === true;
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<AssetType | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -21,6 +26,26 @@ export function AssetTypes() {
     <>
       <div className="head"><div><h1>Asset Types</h1><div className="sub">The kinds of ride riders can book</div></div><div className="grow" /><button className="btn" onClick={() => setAdding(true)}>+ Add Asset Type</button></div>
       <div className="stats"><Stat icon="layers" label="Types" value={data.length} /><Stat icon="check" label="Bookable now" value={data.filter((t) => t.bookable).length} tone="green" /><Stat icon="warn" label="Need fees" value={data.filter((t) => t.active && !t.hasFees).length} tone={data.some((t) => t.active && !t.hasFees) ? 'amber' : undefined} /></div>
+      {pause.data && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ flex: 1 }}>
+              <h3>{paused ? 'Categories are paused' : 'Categories are on'}</h3>
+              <div className="sub">
+                {paused
+                  ? 'Riders just book a ride and drivers just sign up: nobody is asked for a category. Fares come from one set of fees (Ride), then surge and where the trip goes.'
+                  : 'Riders choose a ride type and drivers sign up for one. Pause categories to run one general ride priced by the trip, surge and place.'}
+              </div>
+              {!paused && !pause.data.rideFeesReady && <div className="note" style={{ marginTop: 6 }}>Before you can pause: switch off every category below and set the fees for Ride in Trip Fees (a second admin approves them).</div>}
+            </div>
+            {paused
+              ? <button className="btn" onClick={() => setResuming(true)}>Resume categories</button>
+              : <button className="btn" onClick={() => confirm.ask(
+                  { title: 'Pause categories?', text: 'Every category must already be switched off. Riders and drivers stop seeing categories, and the Ride fees are used for every trip.', confirm: 'Yes, pause' },
+                  () => go(() => post('/admin/asset-types/pause', { paused: true }), () => { setToast('Categories paused'); reload(); pause.reload(); }))}>Pause categories</button>}
+          </div>
+        </div>
+      )}
       <div className="card" style={{ padding: 0, marginTop: 14 }}>
         <table><thead><tr><th>Name</th><th>Code</th><th className="num">Vehicles</th><th className="num">In use</th><th>Fees</th><th>State</th><th /></tr></thead><tbody>
           {data.map((t) => (
@@ -30,7 +55,7 @@ export function AssetTypes() {
               <td>{!t.active ? <Pill tone="red">Switched off</Pill> : t.bookable ? <Pill tone="green">Bookable</Pill> : <Pill tone="amber">Not bookable yet</Pill>}</td>
               <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <button className="btn ghost" style={{ height: 30 }} onClick={() => setRenaming(t)}>Rename</button>{' '}
-                <button className={'btn ' + (t.active ? 'outline-red' : '')} style={{ height: 30 }} onClick={() => confirm.ask(
+                <button className={'btn ' + (t.active ? 'outline-red' : '')} style={{ height: 30 }} disabled={paused && !t.active} title={paused && !t.active ? 'Resume categories to switch this on' : undefined} onClick={() => confirm.ask(
                   t.active ? { title: `Switch off ${t.label}?`, text: 'Riders can no longer book it and new vehicles cannot be added to it. Trips already booked carry on.', confirm: 'Yes, switch off', danger: true } : { title: `Switch on ${t.label}?`, text: t.hasFees ? 'Riders can book it again.' : 'It still needs fees before riders can book it.', confirm: 'Yes, switch on' },
                   () => go(() => call('PATCH', `/admin/asset-types/${t.code}`, { active: !t.active }), () => { setToast(t.active ? 'Switched off' : 'Switched on'); reload(); }))}>{t.active ? 'Switch off' : 'Switch on'}</button>
               </td>
@@ -39,11 +64,35 @@ export function AssetTypes() {
         </tbody></table>
       </div>
       <div className="note" style={{ marginTop: 10 }}>A new type is bookable once it is switched on and has fees in force (Setup → Trip Fees). Codes cannot be changed after they are made.</div>
+      {resuming && <ResumeModal types={data} onClose={() => setResuming(false)} onDone={() => { setToast('Categories resumed'); reload(); pause.reload(); }} />}
       {adding && <AddType slug={slug} onClose={() => setAdding(false)} onDone={() => { setToast('Added. Now set its fees.'); reload(); }} />}
       {renaming && <Rename t={renaming} onClose={() => setRenaming(null)} onDone={() => { setToast('Renamed'); reload(); }} />}
       {confirm.node}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
+  );
+}
+
+function ResumeModal({ types, onClose, onDone }: { types: AssetType[]; onClose: () => void; onDone: () => void }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const confirm = useConfirm();
+  const flip = (code: string) => setPicked((p) => (p.includes(code) ? p.filter((c) => c !== code) : [...p, code]));
+  return (
+    <Modal onClose={onClose}>
+      <h3 style={{ fontSize: 16, fontWeight: 700 }}>Resume categories</h3>
+      <div className="sub">Choose the categories to switch back on. Riders and drivers will be asked to pick one of them again.</div>
+      {types.map((t) => (
+        <label key={t.code} className="line" style={{ cursor: t.hasFees ? 'pointer' : 'not-allowed' }}>
+          <span><input type="checkbox" disabled={!t.hasFees} checked={picked.includes(t.code)} onChange={() => flip(t.code)} /> {t.label}</span>
+          {!t.hasFees && <span className="note">needs fees first</span>}
+        </label>
+      ))}
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={picked.length === 0} onClick={() => confirm.ask({ title: 'Resume categories?', text: 'The general Ride is switched off and the categories you chose come back.', confirm: 'Yes, resume' }, () => go(() => post('/admin/asset-types/pause', { paused: false, switchOn: picked }), () => { onDone(); onClose(); }))}>Resume</button>
+      </div>
+      {confirm.node}
+    </Modal>
   );
 }
 

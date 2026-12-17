@@ -51,7 +51,7 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 
 | Tab | What it is for | Who sees it |
 |---|---|---|
-| **Setup → Asset Type** | The kinds of ride riders can book. Add a type and switch types on or off. | Support, Finance, Admin, Partner |
+| **Setup → Asset Type** | The kinds of ride riders can book. Add a type and switch types on or off. **Pause categories** turns categories off for everyone: riders just book a ride, drivers just sign up, and one set of fees (Ride) is used. | Support, Finance, Admin, Partner |
 | **Setup → Trip Fees** | The items that make up a trip fare. A change is proposed and a second admin approves it. | Support, Admin, Partner |
 | **Setup → Surge Areas** | Where and when a trip costs more. Riders see one price with it already in. | Support, Finance, Admin, Partner |
 | **Setup → Revenue Setup** | How much the platform keeps from each trip, and who the commission is shared with. A change is proposed and approved by a second person. | Support, Finance, Admin, Partner |
@@ -81,6 +81,7 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 | Approve or raise a refund | Finances → Adjustments |
 | Change fares | Setup → Trip Fees (a second admin approves) |
 | Add, switch on or switch off a ride type | Setup → Asset Type |
+| Run one general ride with no categories (and bring categories back later) | Setup → Asset Type → Pause categories / Resume categories |
 | Split the commission between parties | Setup → Revenue Setup |
 | Invite someone, change a role, switch someone off, reset a password | Team → Members |
 | Find out who did something | Activity Logs |

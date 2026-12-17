@@ -18,7 +18,8 @@ const toKobo = (n: string) => Math.round(Number(n) * 100);
 
 function ProposeModal({ base, category, onClose, onDone }: { base?: Version; category: string; onClose: () => void; onDone: () => void }) {
   const naira2 = (k?: number) => (k == null ? '' : String(k / 100));
-  const { all, label } = useRideTypes();
+  const { all: shown, every, paused, label } = useRideTypes();
+  const all = paused ? shown : every;
   const [cat, setCat] = useState(category);
   const [asap, setAsap] = useState(true);
   const [when, setWhen] = useState(localInput(new Date(Date.now() + 3600_000)));
@@ -36,7 +37,7 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Propose new fees</h3>
       <div className="note">Nothing changes until a different admin approves this and the start time arrives. Trips already in progress keep their old fees.</div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="pc">Category</label><select id="pc" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>{all.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>
+        {!paused && <div className="field"><label htmlFor="pc">Category</label><select id="pc" className="select" value={cat} onChange={(e) => setCat(e.target.value)}>{all.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
         <div className="field"><label htmlFor="pm">Starts</label><select id="pm" className="select" value={asap ? 'now' : 'later'} onChange={(e) => setAsap(e.target.value === 'now')}><option value="now">As soon as it is approved</option><option value="later">On a date and time I choose</option></select></div>
         {!asap && <div className="field"><label htmlFor="pw">Start date and time</label><input id="pw" className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>}
         {money.map(([k, l]) => <div className="field" key={k}><label htmlFor={`f-${k}`}>{l}</label><input id={`f-${k}`} className="input" inputMode="decimal" value={f[k]} onChange={set(k)} /></div>)}
@@ -63,7 +64,8 @@ export default function Pricing() {
   const [toast, setToast] = useState<string | null>(null);
   const act = useAction();
   const confirm = useConfirm();
-  const { all, label } = useRideTypes();
+  const { all: shown, every, paused, label } = useRideTypes();
+  const all = paused ? shown : every; // not paused: Ride is listed too, so it can be given its first fees
   if (!data) return <Loading error={error} retry={reload} />;
   const cats = [...new Set(data.map((v) => v.category))];
   const cat = category || cats[0] || all[0]?.code || '';
@@ -76,7 +78,7 @@ export default function Pricing() {
     <>
       <div className="head"><div><h1>Trip Fees</h1><div className="sub">The items that make up trip fares</div></div><div className="grow" /><button className="btn" onClick={() => setProposing(true)}>Propose new fees</button></div>
       <div className="banner">Every change is saved as a new version with a start time, and a different admin must approve it. Trips in progress keep the version they started with.</div>
-      <div className="seg">{tabs.map((t) => <button key={t.code} className={cat === t.code ? 'on' : ''} onClick={() => setCategory(t.code)}>{t.label}</button>)}</div>
+      {!paused && <div className="seg">{tabs.map((t) => <button key={t.code} className={cat === t.code ? 'on' : ''} onClick={() => setCategory(t.code)}>{t.label}</button>)}</div>}
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       {pending.length > 0 && (
         <div className="card" style={{ marginBottom: 14, borderColor: 'var(--gold)' }}>

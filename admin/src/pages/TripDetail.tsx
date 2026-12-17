@@ -6,6 +6,7 @@ import { call } from '../api';
 import { Toast } from '../bits';
 import { LiveMap, Loading, dateTime, duration, naira, paymentChip, statusChip, timeOnly, title, useLoad } from '../ui';
 import type { MapDot, MapLine } from '../ui';
+import { useRideTypes } from '../rideTypes';
 
 interface Trip {
   id: string; code: string; status: string; paymentStatus: string; method: string; category: string; createdAt: string; scheduledFor: string | null;
@@ -84,6 +85,7 @@ function TrailCard({ tripId, pickup, dropoff }: { tripId: string; pickup: { addr
 }
 
 export default function TripDetail() {
+  const { paused } = useRideTypes();
   const { id } = useParams();
   const canSeeTrail = useCanOpenPeople(); // the GPS trail follows a person's movements: a look-only partner is not shown it
   const { data: t, error, reload } = useLoad<Trip>(`/admin/console/trips/${id}`);
@@ -93,7 +95,7 @@ export default function TripDetail() {
   return (
     <>
       <div className="head">
-        <div><Link to="/trips" className="note">← Trips</Link><h1>Trip {t.code}</h1><div className="sub">{dateTime(t.createdAt)} · {title(t.category)} · {title(t.method)}</div></div>
+        <div><Link to="/trips" className="note">← Trips</Link><h1>Trip {t.code}</h1><div className="sub">{dateTime(t.createdAt)}{!paused && <> · {title(t.category)}</>} · {title(t.method)}</div></div>
         <div className="grow" />{statusChip(t.status)}{paymentChip(t.paymentStatus)}
         {t.status === 'TRIP_COMPLETED' && <button className="btn ghost" onClick={() => setAdjust(true)}>Refund or adjust</button>}
       </div>
@@ -121,7 +123,7 @@ export default function TripDetail() {
           <h3>Fare snapshot</h3>
           {t.fare ? (
             <>
-              {t.fare.rates && <div className="hint">Rates used: {title(t.fare.rates.category)} · effective {dateTime(t.fare.rates.effectiveFrom)}</div>}
+              {t.fare.rates && <div className="hint">Rates used: {!paused && <>{title(t.fare.rates.category)} · </>}effective {dateTime(t.fare.rates.effectiveFrom)}</div>}
               <div style={{ marginTop: 8 }}>
                 {t.fare.lines.map((l) => <div className="line" key={l.kind}><span>{l.label}</span><span>{naira(l.amountKobo, true)}</span></div>)}
                 <div className="line total"><span>Total</span><span>{naira(t.fare.totalKobo)}</span></div>
