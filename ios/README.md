@@ -39,7 +39,7 @@ The pieces that need an iPhone are small and live in one place each: `Shared/Dev
    the apps still run; they just get no push (the same "no Firebase" behaviour as Android).
 4. `xcodegen generate && open NinejaRide.xcodeproj`, pick the `RiderApp` or `DriverApp` scheme and run on a **real iPhone** (location in the background, the
    microphone, push and the camera do not work in the Simulator).
-5. For TestFlight / App Store: set the signing team, change `aps-environment` in the two `.entitlements` files to `production`, archive.
+5. For TestFlight / App Store: set the signing team and archive. The push setting follows the build type by itself (`APS_ENVIRONMENT` in `Config/`: development when run from Xcode, production for a Release/archive build). See `docs/STORE_RELEASE.md`.
 
 To test against a backend on your own network instead of production, uncomment `API_BASE` in `Local.xcconfig` (plain http to a local address is allowed).
 
