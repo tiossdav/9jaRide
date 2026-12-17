@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { Pool } from 'pg';
 import { outcomeOf, writeAudit } from '../common/audit';
@@ -255,6 +255,53 @@ export class AuthService {
           + 'If it was not you, tell your administrator straight away.',
       });
     } catch { /* a notice that cannot be sent never undoes a password change */ }
+  }
+
+  /**
+   * "I forgot my password": emails an active team member a one-time link (30 minutes, works once). The answer never tells whether the address belongs to
+   * anyone, and a second request within a minute sends nothing, so this cannot be used to list the team or to flood someone's inbox.
+   */
+  async requestStaffReset(rawEmail: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
+    const email = rawEmail.trim().toLowerCase();
+    const { rows } = await this.pool.query(`SELECT id, full_name, role FROM staff_users WHERE email = $1 AND active`, [email]);
+    const staff = rows[0];
+    if (!staff) return;
+    const recent = await this.pool.query(`SELECT 1 FROM staff_password_resets WHERE staff_id = $1 AND created_at > now() - interval '1 minute'`, [staff.id]);
+    if (recent.rowCount) return;
+    const secret = randomBytes(32).toString('hex');
+    await this.pool.query(`UPDATE staff_password_resets SET used_at = now() WHERE staff_id = $1 AND used_at IS NULL`, [staff.id]); // an older link stops working
+    await this.pool.query(
+      `INSERT INTO staff_password_resets (staff_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 minutes')`,
+      [staff.id, createHash('sha256').update(secret).digest('hex')],
+    );
+    this.audit(staff.id, '/auth/staff/forgot-password', 204, ip, meta, staff.role);
+    const site = process.env.ADMIN_ORIGIN?.trim().replace(/\/+$/, '');
+    const link = `${site ?? ''}/reset-password?token=${secret}`;
+    await this.messages.staffNotice({
+      email, fullName: staff.full_name, subject: 'Reset your 9jaRide password',
+      message: `We received a request to reset the password for your 9jaRide admin account. Open this link to choose a new one: ${link} . It works once and expires in 30 minutes. `
+        + 'If you did not ask for this, ignore this email; your password has not changed.',
+    });
+  }
+
+  /** Chooses a new password with the emailed link. Ends every session, lifts any lock, and tells the person by email. */
+  async resetStaffPassword(secret: string, next: string, ip: string | null = null, meta: RequestMeta = {}): Promise<void> {
+    const problem = staffPasswordProblem(next);
+    if (problem) throw new BadRequestException(problem);
+    const hash = createHash('sha256').update(secret).digest('hex');
+    const { rows } = await this.pool.query(
+      `UPDATE staff_password_resets SET used_at = now()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+          AND staff_id IN (SELECT id FROM staff_users WHERE active)
+        RETURNING staff_id`,
+      [hash],
+    );
+    if (!rows[0]) throw new BadRequestException('this reset link is not valid any more. Ask for a new one.');
+    const staffId = rows[0].staff_id as string;
+    await this.pool.query(`UPDATE staff_users SET password_hash = $2, must_change_password = false, failed_logins = 0, locked_until = NULL WHERE id = $1`, [staffId, await hashPassword(next)]);
+    await this.tokens.revokeAll('staff', staffId);
+    this.audit(staffId, '/auth/staff/reset-password', 204, ip, meta);
+    void this.notifyPasswordChanged(staffId, ip);
   }
 
   async createStaff(email: string, fullName: string, role: 'support' | 'finance' | 'admin', password: string): Promise<string> {

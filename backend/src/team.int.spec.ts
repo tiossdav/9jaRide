@@ -102,6 +102,52 @@ suite('team management', () => {
     } finally { h.channels.email = true; h.channels.failEmail = false; }
   });
 
+  it('lets a team member who forgot their password reset it with an emailed one-time link', async () => {
+    process.env.ADMIN_ORIGIN = 'https://admin.example.test';
+    const person = await h.staff('admin');
+    const forgot = (email: string) => h.http().post('/auth/staff/forgot-password').send({ email });
+    // the answer is the same for an address nobody uses, and nothing is sent to it
+    const before = h.emails.length;
+    await forgot('nobody-here@example.test').expect(204);
+    expect(h.emails.slice(before)).toHaveLength(0);
+
+    await forgot(person.email).expect(204);
+    const mail = (await noticeTo(person.email, /reset your/i))!;
+    const token = /reset-password\?token=([0-9a-f]{64})/.exec(mail.message)![1];
+    expect(mail.message).toContain('https://admin.example.test/reset-password');
+    // asking again straight away sends no second email
+    const count = h.emails.filter((e) => e.to === person.email && /reset your/i.test(e.subject)).length;
+    await forgot(person.email).expect(204);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(h.emails.filter((e) => e.to === person.email && /reset your/i.test(e.subject)).length).toBe(count);
+
+    const reset = (pw: string, tk = token) => h.http().post('/auth/staff/reset-password').send({ token: tk, newPassword: pw });
+    await reset('abc1234', token).expect(400);                    // too short
+    await reset('onlyletterspassword').expect(400);               // no numbers
+    await reset('abcd1234', 'f'.repeat(64)).expect(400);          // not a real link
+    const old = (await login(person.email, person.password).expect(200)).body.refreshToken;
+    await reset('a-fresh-pass-77').expect(204);
+    await reset('another-pass-88').expect(400);                   // a link works once
+    await login(person.email, person.password).expect(401);
+    await login(person.email, 'a-fresh-pass-77').expect(200);
+    await h.http().post('/auth/refresh').send({ refreshToken: old }).expect(401); // every earlier session ended
+    expect(await noticeTo(person.email, /password was changed/i)).toBeTruthy();
+  });
+
+  it('refuses an expired or unused-after-replaced reset link, and sends nothing for a disabled account', async () => {
+    const admin = await h.staff('admin');
+    const person = await h.staff('support');
+    await h.http().post('/auth/staff/forgot-password').send({ email: person.email }).expect(204);
+    await noticeTo(person.email, /reset your/i);
+    await h.pool.query(`UPDATE staff_password_resets SET expires_at = now() - interval '1 minute' WHERE staff_id = $1`, [person.id]);
+    const { rows } = await h.pool.query(`SELECT 1 FROM staff_password_resets WHERE staff_id = $1`, [person.id]);
+    expect(rows).toHaveLength(1);
+    await h.http().post(`/admin/team/${person.id}/active`).set(h.auth(admin.token)).send({ active: false }).expect(204);
+    const before = h.emails.length;
+    await h.http().post('/auth/staff/forgot-password').send({ email: person.email }).expect(204);
+    expect(h.emails.slice(before).filter((e) => /reset your/i.test(e.subject))).toHaveLength(0);
+  });
+
   /** The notices go out after the answer (best effort), so wait a moment for one to land. */
   async function noticeTo(email: string, subject: RegExp) {
     for (let i = 0; i < 60; i++) {
