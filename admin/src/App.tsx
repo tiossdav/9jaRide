@@ -8,16 +8,17 @@ import Dashboard from './pages/Dashboard';
 import PartnerOverview from './pages/PartnerOverview';
 import Drivers from './pages/Drivers';
 import Recordings from './pages/Recordings';
-import { Adjustments, Debts, Payouts, Reconciliation, Wallet } from './pages/Finance';
+import { Adjustments, Debts } from './pages/Finance';
+import { Payout, Reconciliation, Revenue, Wallet } from './pages/FinanceScreens';
 import OnboardingDetail from './pages/OnboardingDetail';
 import Person from './pages/Person';
-import { LedgerPage, Revenue } from './pages/Insights';
+import { LedgerPage } from './pages/Insights';
 import VehicleDetail from './pages/VehicleDetail';
 import { VehiclePlanDetail, VehiclePlans } from './pages/VehiclePlans';
 import { VehicleSavings, VehicleSavingsDetail } from './pages/VehicleSavings';
 import HomeCards from './pages/HomeCards';
 import Vehicles from './pages/Vehicles';
-import { AssetTypes, StakeholderPayouts } from './pages/Catalog';
+import { AssetTypes } from './pages/Catalog';
 import Promos from './pages/Promos';
 import { BonusAwards, BonusRules, Referrals } from './pages/Bonus';
 import TripReviews from './pages/TripReviews';
@@ -62,7 +63,8 @@ export default function App() {
         <Route path="safety" element={<Safety />} />
         <Route path="safety/:id" element={<SosDetail />} />
         <Route path="customers" element={<Customers />} />
-        <Route path="trips" element={<Trips />} />
+        <Route path="trips" element={<Trips tab="overview" />} />
+        <Route path="trips/logs" element={<Trips tab="logs" />} />
         <Route path="trips/:id" element={<TripDetail />} />
         <Route path="pricing" element={<Pricing />} />
         <Route path="setup/surge" element={<SurgeAreas />} />
@@ -85,7 +87,8 @@ export default function App() {
         <Route path="finances/vehicle-plans/:id" element={<VehiclePlanDetail />} />
         <Route path="finances/vehicle-savings" element={<VehicleSavings />} />
         <Route path="finances/vehicle-savings/:id" element={<VehicleSavingsDetail />} />
-        <Route path="finances/payouts" element={<Payouts />} />
+        <Route path="finances/payout" element={<Payout />} />
+        <Route path="finances/payouts" element={<Navigate to="/finances/payout?tab=drivers" replace />} />
         <Route path="finances/debts" element={<Debts />} />
         <Route path="finances/adjustments" element={<Adjustments />} />
         <Route path="finances/reconciliation" element={<Reconciliation />} />
@@ -97,7 +100,7 @@ export default function App() {
         <Route path="setup/reminders" element={<DriverReminders />} />
         <Route path="setup/operating-area" element={<OperatingArea />} />
         <Route path="setup/vehicle-savings" element={<VehicleSavingsSetup />} />
-        <Route path="finances/stakeholders" element={<StakeholderPayouts />} />
+        <Route path="finances/stakeholders" element={<Navigate to="/finances/payout" replace />} />
         <Route path="promo" element={<Promos />} />
         <Route path="support" element={<SupportQueue />} />
         <Route path="support/:id" element={<TicketDetail />} />

@@ -33,6 +33,12 @@ describe('sidebar by role', () => {
     for (const name of ['Dashboard', 'Live operations', 'Safety Center', 'Trips', 'Team']) expect(side.queryByText(name)).not.toBeInTheDocument();
   });
 
+  it('keeps only Wallet, Revenue, Reconciliation and Payout under Finances', async () => {
+    const side = await open('finance', '/finances/wallet');
+    for (const name of ['Wallet', 'Revenue', 'Reconciliation', 'Payout']) expect(side.getAllByText(name).length).toBeGreaterThan(0);
+    for (const name of ['Stakeholder payouts', 'Driver payouts', 'Driver debts', 'Vehicle plans', 'Vehicle savings', 'Adjustments', 'Ledger']) expect(side.queryByText(name)).not.toBeInTheDocument();
+  });
+
   it('lets finance reach the revenue rules but not the trip fees', async () => {
     const side = await open('finance', '/finances/wallet');
     await userEvent.click(side.getByRole('button', { name: /Setup/ }));

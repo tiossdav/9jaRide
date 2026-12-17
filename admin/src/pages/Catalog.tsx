@@ -3,6 +3,7 @@ import { call, post } from '../api';
 import { Segmented, Toast, go, useConfirm } from '../bits';
 import { Loading, Modal, Pill, Stat, dateTime, naira, useLoad } from '../ui';
 import { sentence, words } from '../capitalize';
+import { PayoutView, inRange, payoutMatches } from '../filters';
 
 // ---------------------------------------------------------------- Asset Types
 
@@ -88,10 +89,13 @@ function Rename({ t, onClose, onDone }: { t: AssetType; onClose: () => void; onD
 interface Owed { name: string; accruedKobo: number; paidKobo: number; pendingKobo: number; availableKobo: number }
 interface SPayout { id: string; stakeholder: string; amountKobo: number; reference: string | null; note: string | null; status: string; requestedBy: string | null; approvedBy: string | null; createdAt: string; rejectedReason: string | null }
 
-export function StakeholderPayouts() {
+export function StakeholderPayouts({ view }: { view?: PayoutView } = {}) {
   const { data: owed, error, reload } = useLoad<Owed[]>('/admin/stakeholders');
   const [status, setStatus] = useState<'PENDING_APPROVAL' | 'PAID' | 'REJECTED'>('PENDING_APPROVAL');
-  const { data: list, reload: reloadList } = useLoad<SPayout[]>(`/admin/stakeholders/payouts?status=${status}`);
+  const loaded = useLoad<SPayout[]>(`/admin/stakeholders/payouts${view ? '' : `?status=${status}`}`);
+  const reloadList = loaded.reload;
+  // inside the Payout screen its filters decide what is listed; on its own page the status buttons do
+  const list = loaded.data && view ? loaded.data.filter((p) => payoutMatches(p.status, view.approval, view.payment) && inRange(p.createdAt, view.range)) : loaded.data;
   const [paying, setPaying] = useState<Owed | null>(null);
   const [rejecting, setRejecting] = useState<SPayout | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -100,7 +104,7 @@ export function StakeholderPayouts() {
   if (!owed) return <Loading error={error} retry={reload} />;
   return (
     <>
-      <div className="head"><div><h1>Stakeholder payouts</h1><div className="sub">What each party is owed from the commission, set in Revenue Setup. A different person approves every payout.</div></div></div>
+      {!view && <div className="head"><div><h1>Stakeholder payouts</h1><div className="sub">What each party is owed from the commission, set in Revenue Setup. A different person approves every payout.</div></div></div>}
       <div className="card" style={{ padding: 0 }}>
         <table><thead><tr><th>Party</th><th className="num">Earned</th><th className="num">Paid</th><th className="num">Waiting</th><th className="num">Available</th><th /></tr></thead><tbody>
           {owed.length === 0 && <tr><td colSpan={6} className="empty">No parties yet. Add them in Revenue Setup.</td></tr>}
@@ -110,7 +114,8 @@ export function StakeholderPayouts() {
           ))}
         </tbody></table>
       </div>
-      <div style={{ margin: '18px 0 10px' }}><Segmented options={[['PENDING_APPROVAL', 'Waiting'], ['PAID', 'Paid'], ['REJECTED', 'Rejected']] as const} value={status} onChange={setStatus} /></div>
+      {!view && <div style={{ margin: '18px 0 10px' }}><Segmented options={[['PENDING_APPROVAL', 'Waiting'], ['PAID', 'Paid'], ['REJECTED', 'Rejected']] as const} value={status} onChange={setStatus} /></div>}
+      {view && <div style={{ height: 14 }} />}
       <div className="card" style={{ padding: 0 }}>
         {!list ? <Loading /> : list.length === 0 ? <div className="empty">Nothing here.</div> : (
           <table><thead><tr><th>Requested</th><th>Party</th><th className="num">Amount</th><th>Reference</th><th>By</th><th /></tr></thead><tbody>

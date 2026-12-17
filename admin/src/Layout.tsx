@@ -47,8 +47,7 @@ const NAV: { group: string; items: Item[] }[] = [
         label: 'Finances', icon: 'wallet', roles: MONEY,
         children: [
           { label: 'Wallet', icon: 'wallet', to: '/finances/wallet' }, { label: 'Revenue', icon: 'trend', to: '/finances/revenue' }, { label: 'Reconciliation', icon: 'refresh', to: '/finances/reconciliation' },
-          { label: 'Stakeholder payouts', icon: 'bank2', to: '/finances/stakeholders' }, { label: 'Driver payouts', icon: 'card', to: '/finances/payouts' }, { label: 'Driver debts', icon: 'wallet', to: '/finances/debts' }, { label: 'Vehicle plans', icon: 'car', to: '/finances/vehicle-plans' }, { label: 'Vehicle savings', icon: 'wallet', to: '/finances/vehicle-savings' },
-          { label: 'Adjustments', icon: 'book', to: '/finances/adjustments' }, { label: 'Ledger', icon: 'layers', to: '/finances/ledger' },
+          { label: 'Payout', icon: 'card', to: '/finances/payout' },
         ],
       },
       { label: 'Promo', icon: 'tag', to: '/promo', roles: MONEY },
@@ -76,8 +75,8 @@ const CRUMBS: [string, string[]][] = [
   ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']], ['/trip-reviews', ['Operations', 'Trip Reviews']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
   ['/setup/bonus-rules', ['Setup', 'Bonus Rules']], ['/setup/bonus-awards', ['Setup', 'Bonus Awards']], ['/referrals', ['Referrals']], ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/surge', ['Setup', 'Surge Areas']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], ['/setup/home-cards', ['Setup', 'Rider home content']],
-  ['/finances/stakeholders', ['Finances', 'Stakeholder payouts']], ['/promo', ['Promo']], ['/support', ['Support']], ['/performance', ['Users', 'Driver Performance']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
-  ['/people', ['Users', 'Profile']], ['/vehicles', ['Vehicles']], ['/finances/wallet', ['Finances', 'Wallet']], ['/finances/payouts', ['Finances', 'Driver payouts']], ['/finances/debts', ['Finances', 'Driver debts']], ['/finances/vehicle-plans', ['Finances', 'Vehicle plans']], ['/finances/vehicle-savings', ['Finances', 'Vehicle savings']], ['/setup/vehicle-savings', ['Setup', 'Vehicle Savings Share']], ['/fleet/businesses', ['Fleet', 'Businesses']], ['/fleet', ['Fleet']],
+  ['/finances/payout', ['Finances', 'Payout']], ['/finances/stakeholders', ['Finances', 'Payout']], ['/promo', ['Promo']], ['/support', ['Support']], ['/performance', ['Users', 'Driver Performance']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],
+  ['/people', ['Users', 'Profile']], ['/vehicles', ['Vehicles']], ['/finances/wallet', ['Finances', 'Wallet']], ['/finances/payouts', ['Finances', 'Payout']], ['/finances/debts', ['Finances', 'Driver debts']], ['/finances/vehicle-plans', ['Finances', 'Vehicle plans']], ['/finances/vehicle-savings', ['Finances', 'Vehicle savings']], ['/setup/vehicle-savings', ['Setup', 'Vehicle Savings Share']], ['/fleet/businesses', ['Fleet', 'Businesses']], ['/fleet', ['Fleet']],
   ['/finances/adjustments', ['Finances', 'Adjustments']], ['/finances/reconciliation', ['Finances', 'Reconciliation']], ['/activity', ['Activity Logs']], ['/team/roles', ['Team', 'Roles']], ['/team', ['Team', 'Members']],
 ];
 export interface Me { name: string; role: string; email?: string; mustChangePassword?: boolean }

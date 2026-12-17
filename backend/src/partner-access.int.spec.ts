@@ -17,6 +17,7 @@ const PARTNER_READS = [
   '/admin/console/dashboard', '/admin/console/trips/overview', '/admin/console/trips', '/admin/console/drivers', '/admin/console/customers',
   '/admin/console/vehicles', '/admin/console/revenue', '/admin/console/finance', '/admin/console/ledger', '/admin/console/activity', '/admin/team',
   '/admin/support', '/admin/driver-applications', '/admin/payouts', '/admin/stakeholders', '/admin/settings/revenue', '/admin/asset-types',
+  '/admin/console/revenue/summary', '/admin/console/revenue/days', '/admin/console/wallet/transactions', '/admin/console/reconciliation/days', '/admin/console/payouts/summary?kind=driver',
 ];
 /** Routes that an admin reads and a partner must NOT: a person's private details, documents, recordings, trails and full exports. */
 const PARTNER_NEVER = [
@@ -184,7 +185,7 @@ suite('partner access: read-only business partner', () => {
   it('every address the admin pages ask for loads for a partner, except the few the screens hide from them', async () => {
     const p = await partner();
     // addresses a partner is refused on purpose; the portal does not offer them (links to a person or application are plain text, exports and the GPS trail are hidden)
-    const HIDDEN = ['/admin/console/activity.csv', '/admin/console/customers.csv', '/admin/console/drivers.csv', '/admin/console/trips.csv', '/admin/console/people/:id',
+    const HIDDEN = ['/admin/console/activity.csv', '/admin/console/customers.csv', '/admin/console/drivers.csv', '/admin/console/trips.csv', '/admin/console/people/:id', '/admin/console/people/:id/ratings', '/admin/console/people/:id/referrals',
       '/admin/driver-applications/:id', '/admin/console/trips/:id/trail', '/admin/recordings', '/admin/recordings/:id/audio', '/admin/riders/:id/kyc'];
     const dir = path.resolve(__dirname, '../../admin/src/pages');
     const refused: string[] = [];

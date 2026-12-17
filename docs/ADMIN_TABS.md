@@ -30,7 +30,7 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 | **Users → Driver Performance** | Each driver's earnings compared with drivers in the same area working similar hours, plus trips, rating, cancellations and safety. | Admin, Support, Partner |
 | **Users → Customers** | All rider accounts. | Admin, Support, Partner |
 | **Vehicles** | Every vehicle a driver registered. Open one to see its details and suspend it. | Admin, Support, Partner |
-| **Trips** | All ride activity, with search and filters. Open a trip for its fare, route and timeline. | Admin, Support, Partner |
+| **Trips** | Two tabs. **Overview**: counts and the last 7 days. **Logs**: every trip with rider and driver phones, searchable and filterable by status, payment and date; open a trip for its fare, route and timeline. | Admin, Support, Partner |
 | **Support** | Problems reported from the rider and driver apps. Take a ticket, add notes, resolve or reopen it. | Admin, Support, Partner |
 | **Trip Recordings** | Audio recorded on trips, to be used only to look into a reported incident. Every play is logged. | Admin only |
 
@@ -38,16 +38,13 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 
 | Tab | What it is for | Who sees it |
 |---|---|---|
-| **Wallet** | Where the money sits right now. | Finance, Admin, Partner |
-| **Revenue** | What was earned from completed trips: fares, the 9jaRide service charge, tax, by day, ride type and payment method. | Finance, Admin, Partner |
-| **Reconciliation** | Problems found when our books are checked against Paystack, plus failed payouts. Each needs a decision. | Finance, Admin, Partner |
-| **Stakeholder payouts** | What each party is owed from the commission (the split is set in Revenue Setup). A different person approves every payout. | Finance, Admin, Partner |
-| **Driver payouts** | Withdrawal requests from drivers. Approve or reject; you cannot approve your own request. | Finance, Admin, Partner |
-| **Driver debts** | What drivers owe 9jaRide. Money that reaches their wallet pays it back first, automatically. | Finance, Admin, Partner |
-| **Vehicle plans** | Drivers paying for a platform vehicle in instalments. | Finance, Admin, Partner |
-| **Vehicle savings** | Drivers still paying for their own car, setting aside a share of their earnings toward it. | Finance, Admin, Partner |
-| **Adjustments** | Manual refunds and money corrections. A second person approves each one. | Finance, Admin, Partner (Support can raise one) |
-| **Ledger** | Every money movement, in pairs that add up to zero. Nothing here can be edited or deleted. | Finance, Admin, Partner |
+| **Wallet** | Money movements in riders' and drivers' wallets: totals (credit, funding, driver bonus, debit, unused funds) and a transaction history you can filter by user type, credit or debit, and date. A second tab, **Platform accounts**, shows where the platform's own money sits. | Finance, Admin, Partner |
+| **Revenue** | Totals for completed trips (fares, paid after promos, collected, not collected, promo), a **Monthly Trips** chart of collected against not collected for a chosen year, and a day-by-day breakdown. Click a day to open that day's trips; click the failed amount to see only the trips whose payment was not collected. | Finance, Admin, Partner |
+| **Reconciliation** | One row per day: what trips charged, how many trips, the service charge and tax, and how the service charge is shared between the parties in Revenue Setup (the platform keeps all of it until you set a split). A second tab, **Payment problems**, lists mismatches found against Paystack, each needing a decision. | Finance, Admin, Partner |
+| **Payout** | Two tabs. **Stakeholder Payouts**: what each party is owed from the commission and the payouts asked for. **Driver Payouts**: withdrawal requests from drivers. Both show four totals and can be filtered by approval, payment and date. A different person approves every payout; you cannot approve your own request. | Finance, Admin, Partner |
+
+*Hidden from the menu but still working: stakeholder and driver payouts as separate pages (they redirect to Payout), driver debts, vehicle plans, vehicle savings, adjustments and the ledger. They are reached from links inside other pages, for example the "Needs attention" box on Wallet → Platform accounts.*
+
 | **Promo** | Discount codes riders type when booking. The platform pays for every discount; drivers are paid in full. | Finance, Admin, Partner |
 
 ## Administration
@@ -80,7 +77,7 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 | Suspend or reinstate a driver or rider | Users → Drivers or Customers, open the person |
 | Suspend a vehicle | Vehicles, open the vehicle |
 | Answer a customer's problem | Support |
-| Approve a driver's withdrawal | Finances → Driver payouts |
+| Approve a driver's withdrawal | Finances → Payout → Driver Payouts |
 | Approve or raise a refund | Finances → Adjustments |
 | Change fares | Setup → Trip Fees (a second admin approves) |
 | Add, switch on or switch off a ride type | Setup → Asset Type |
