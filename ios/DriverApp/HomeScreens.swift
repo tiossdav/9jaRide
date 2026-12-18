@@ -38,6 +38,7 @@ struct HomeScreen: View {
                     preferredRouteCard
                 }.padding(.top, 12).padding(.bottom, 36)
             }
+            .refreshable { vm.loadAccount(); vm.loadDestinationMode() }
         }
         .task { vm.startDeviceLocation(); vm.loadDestinationMode() }
         .fullScreenCover(isPresented: $vm.routePicking) {

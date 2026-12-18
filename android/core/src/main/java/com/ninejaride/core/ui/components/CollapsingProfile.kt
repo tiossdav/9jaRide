@@ -39,6 +39,7 @@ fun CollapsingProfile(
     name: String,
     onHelp: () -> Unit,
     helpDot: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     header: @Composable () -> Unit,
     body: @Composable () -> Unit,
 ) {
@@ -67,12 +68,16 @@ fun CollapsingProfile(
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.Border.copy(alpha = t)))
-        Column(Modifier.weight(1f).softScroll(scroll).padding(bottom = 36.dp)) {
-            Column(
-                Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - t; translationY = -scroll.value * 0.35f }.padding(top = 12.dp, bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) { header() }
-            body()
+        val page: @Composable (Modifier) -> Unit = { m ->
+            Column(m.softScroll(scroll).padding(bottom = 36.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - t; translationY = -scroll.value * 0.35f }.padding(top = 12.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) { header() }
+                body()
+            }
         }
+        // a pull down on the page refreshes it, when the screen says how
+        if (onRefresh != null) PullRefresh(onRefresh, Modifier.weight(1f)) { page(Modifier.fillMaxSize()) } else page(Modifier.weight(1f))
     }
 }

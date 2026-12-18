@@ -96,7 +96,7 @@ struct ProfileScreen: View {
     var body: some View {
         let p = vm.profile
         ScreenPage {
-            CollapsingProfile(title: "Profile", name: p.name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, header: {
+            CollapsingProfile(title: "Profile", name: p.name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, onRefresh: { vm.loadAccount() }, header: {
                 Avatar(String(p.name.prefix(1)), size: 72, fontSize: 28, photo: vm.photo)
                 Txt(p.name, 20, 800).padding(.top, 6)
                 Txt((p.vehicle?.category).flatMap { $0.isEmpty || $0 == "general" ? nil : "\($0) driver" } ?? p.gender, 13, 500, color: C.muted)

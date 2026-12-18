@@ -97,7 +97,8 @@ fun TripsTab(vm: RiderViewModel) {
                 }
             }
         }
-        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.ninejaride.core.ui.components.PullRefresh({ vm.refreshTrips() }, Modifier.weight(1f)) {
+Column(Modifier.fillMaxSize().softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (vm.tripsTab == 0) {
                 if (vm.history.isEmpty() && !vm.historyLoaded) Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) { com.ninejaride.core.ui.components.NineLoader() }
                 else if (vm.history.isEmpty()) EmptyState(Ic.Car, "No trips yet", "Your completed rides will show up here.")
@@ -107,6 +108,7 @@ fun TripsTab(vm: RiderViewModel) {
                 vm.schedules.forEach { s -> ScheduleCard(vm, s) }
             }
         }
+}
     }
     when (vm.dialog) {
         Dialog.CancelScheduled -> CancelScheduledSheet(vm)

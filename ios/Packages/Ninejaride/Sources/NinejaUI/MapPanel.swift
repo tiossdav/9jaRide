@@ -23,7 +23,7 @@ public struct MapLine: Equatable, Sendable {
 
 #if canImport(GoogleMaps)
 /// The Google Maps key, read from Info.plist (`GoogleMapsKey`, set from the untracked Config/Local.xcconfig). It is restricted in Google Cloud to the two apps' bundle ids
-/// and to the Maps SDK for iOS, so it is safe inside the app. With no key Google shows its "for development purposes only" watermark instead of the map.
+/// and to the Maps SDK for iOS, so it is safe inside the app. With no key a stand-in is used (see `start()`), so the app opens and the map is blank or watermarked.
 public enum GoogleMapsSetup {
     static var key: String { (Bundle.main.object(forInfoDictionaryKey: "GoogleMapsKey") as? String) ?? "" }
     @MainActor private static var started = false
@@ -31,7 +31,9 @@ public enum GoogleMapsSetup {
         guard !started else { return }
         started = true
         let k = key
-        if !k.isEmpty, !k.hasPrefix("$(") { GMSServices.provideAPIKey(k) }
+        // Google's SDK stops the app with an exception when a map is made before any key was given. A build without a real key still has to open, so it gets
+        // a stand-in: the map then shows Google's "for development purposes only" watermark, not a crash.
+        GMSServices.provideAPIKey(!k.isEmpty && !k.hasPrefix("$(") ? k : "missing-google-maps-key")
     }
 
     /// Google's night look, so a dark screen never holds a bright map (the same one the Android app uses).
