@@ -344,7 +344,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
     val gross = trips.sumOf { it.receipt.total }
     val cash = trips.filter { it.payment == "Cash" }.sumOf { it.receipt.total }
     val wallet = gross - cash
-    val tax = trips.sumOf { t -> t.receipt.lines.filter { it.label == "Tax" }.sumOf { it.amount } }
+    val tax = trips.sumOf { t -> t.receipt.lines.filter { (it.label == "LSG Tax" || it.label == "Tax") }.sumOf { it.amount } }
     val service = trips.sumOf { it.receipt.serviceCharge }
     val earned = gross - service
     val takenFromWallet = trips.filter { it.payment == "Cash" }.sumOf { it.receipt.serviceCharge }
@@ -361,7 +361,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
                     "Total gross" to naira(gross, true),
                     "Wallet trips" to naira(wallet, true),
                     "Cash trips" to naira(cash, true),
-                    "Daily tax" to naira(tax, true),
+                    "LSG Tax" to naira(tax, true),
                 ).forEach { (l, v) -> Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(l, v, labelColor = C.Ink) } }
                 Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("9jaRide service charge · 12%", naira(service, true), labelColor = C.Ink) }
                 listOf("Toll fee" to naira(0, true), "Trip bonus" to naira(vm.bonusKobo, true)).forEach { (l, v) -> Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(l, v, labelColor = C.Ink) } }

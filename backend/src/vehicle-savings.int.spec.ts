@@ -92,8 +92,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const url = `/admin/driver-applications/${sub.id}/approve`;
     await h.http().post(url).set(h.auth(support.token)).send({}).expect(400); // the amount and share must be confirmed
     await h.http().post(url).set(h.auth(support.token)).send({ savings: { outstandingKobo: 150_000_000, bps: 1500 } }).expect(403); // and only an admin may
-    await h.http().post(url).set(h.auth(admin.token)).send({ savings: { outstandingKobo: 150_000_000, bps: 9000 } }).expect(400); // above the approved limit (50%)
-    await h.http().post(url).set(h.auth(admin.token)).send({ savings: { outstandingKobo: 150_000_000, bps: 1500 } }).expect(204);
+    await h.http().post(url).set(h.auth(admin.token)).send({ savings: { outstandingKobo: 150_000_000, bps: 9000 } }).expect(204); // a share sent by staff is ignored: the driver's own choice (15%) applies
     const plan = (await h.pool.query(`SELECT status, outstanding_kobo, bps, agreement_accepted_at FROM vehicle_payment_plans WHERE driver_id = $1`, [driver.id])).rows[0];
     expect(plan).toMatchObject({ status: 'awaiting_agreement', bps: 1500, agreement_accepted_at: null });
     expect(Number(plan.outstanding_kobo)).toBe(150_000_000);
@@ -112,15 +111,15 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const view = (await h.http().get('/driver/vehicle-savings').set(h.auth(driver.token)).expect(200)).body;
     expect(view.plan).toMatchObject({ status: 'awaiting_agreement', needsAgreement: true, outstandingKobo: 200_000_000, savedKobo: 0, remainingKobo: 200_000_000, percent: 20 });
     const step = (await h.http().get('/driver/settlement').set(h.auth(driver.token)).expect(200)).body;
-    expect(step).toMatchObject({ needsAgreement: true, terms: { kind: 'savings', percent: 20, canChange: false, accepted: false } });
+    expect(step).toMatchObject({ needsAgreement: true, terms: { kind: 'savings', percent: 20, canChange: true, setBy: 'driver', accepted: false } });
     await h.http().post('/driver/settlement/complete').set(h.auth(driver.token)).expect(409);
     // a trip before acceptance moves no money to savings
     const before = await trip(rider, driver, 'wallet');
     expect(before.done.vehicleDeductionKobo).toBe(0);
     expect(await savingsOf(driver.id)).toBe(0);
     expect((await contributions(planId!)).n).toBe(0);
-    // the apps accept every agreement with this one call (any share they send is ignored: an admin sets it); accepting twice is harmless
-    await h.http().post('/driver/vehicle-terms/accept').set(h.auth(driver.token)).send({ deductionBps: 100 }).expect(200);
+    // the apps accept every agreement with this one call (a share sent with it is the driver's own choice and is agreed in the same step); accepting twice is harmless
+    await h.http().post('/driver/vehicle-terms/accept').set(h.auth(driver.token)).send({ deductionBps: 2000 }).expect(200);
     expect((await h.pool.query(`SELECT bps, status FROM vehicle_payment_plans WHERE id = $1`, [planId])).rows[0]).toEqual({ bps: 2000, status: 'active' });
     const again = (await h.http().post('/driver/vehicle-savings/accept').set(h.auth(driver.token)).expect(200)).body;
     expect(again.plan).toMatchObject({ status: 'active', needsAgreement: false });
@@ -131,7 +130,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
   it('sets the agreed share aside from every trip, keeps it apart from the wallet, and keeps the books balanced', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId } = await driverOn('own_payment_plan', { approvedBps: 2000 });
+    const { driver, planId } = await driverOn('own_payment_plan', { askedBps: 2000 });
     const wallet0 = await h.wallet(driver.id);
 
     // a wallet trip: the share is taken from the driver's earnings AFTER commission and tax, and the rest goes to the wallet
@@ -139,7 +138,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const cut1 = Math.floor((first.done.driverEarnKobo * 2000) / 10_000);
     expect(cut1).toBeGreaterThan(0);
     expect(first.done).toMatchObject({ vehicleDeductionKobo: cut1, driverKeepsKobo: first.done.driverEarnKobo - cut1 });
-    expect(first.done.driverEarnKobo).toBe(first.done.totalKobo - first.done.taxKobo - first.done.commissionKobo); // the order of the maths
+    expect(first.done.driverEarnKobo).toBe(first.done.totalKobo - first.done.taxKobo - first.done.bookingFeeKobo - first.done.commissionKobo); // the order of the maths: the platform's booking fee and the tax first
     expect(await savingsOf(driver.id)).toBe(cut1);
     expect((await h.wallet(driver.id)) - wallet0).toBe(first.done.driverEarnKobo - cut1);
 
@@ -148,7 +147,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const second = await trip(rider, driver, 'cash');
     const cut2 = Math.floor((second.done.driverEarnKobo * 2000) / 10_000);
     expect(second.done.vehicleDeductionKobo).toBe(cut2);
-    expect((await h.wallet(driver.id)) - walletMid).toBe(-(second.done.commissionKobo + second.done.taxKobo + cut2));
+    expect((await h.wallet(driver.id)) - walletMid).toBe(-(second.done.commissionKobo + second.done.bookingFeeKobo + second.done.taxKobo + cut2));
     expect(await savingsOf(driver.id)).toBe(cut1 + cut2);
 
     // the driver's view: figures from the server, every contribution listed, and the wallet shown separately
@@ -177,14 +176,14 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
     // owes just enough for one and a half trips at 50%
-    const probe = await driverOn('own_payment_plan', { outstandingKobo: 100_000_000, approvedBps: 5000 });
+    const probe = await driverOn('own_payment_plan', { outstandingKobo: 100_000_000, askedBps: 5000 });
     const p1 = await trip(rider, probe.driver, 'wallet');
     const oneTrip = p1.done.vehicleDeductionKobo as number;
     expect(oneTrip).toBeGreaterThan(0);
     await h.http().post(`/admin/vehicle-savings/${probe.planId}/cancel`).set(h.auth(probe.admin.token)).send({ reason: 'probe only' }).expect(200);
 
     const owed = oneTrip + Math.floor(oneTrip / 2);
-    const { driver, planId, admin } = await driverOn('own_payment_plan', { outstandingKobo: owed, approvedBps: 5000 });
+    const { driver, planId, admin } = await driverOn('own_payment_plan', { outstandingKobo: owed, askedBps: 5000 });
     const a = await trip(rider, driver, 'wallet');
     expect(a.done.vehicleDeductionKobo).toBe(oneTrip);
     const b = await trip(rider, driver, 'cash');
@@ -215,7 +214,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
   it('records a trip once however many times it is settled, retried or replayed', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId } = await driverOn('own_payment_plan', { approvedBps: 2000 });
+    const { driver, planId } = await driverOn('own_payment_plan', { askedBps: 2000 });
     const t = await trip(rider, driver, 'wallet');
     const cut = t.done.vehicleDeductionKobo as number;
     const settle = h.app.get(SettlementService);
@@ -255,47 +254,63 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
     expect((await h.pool.query(`SELECT count(*)::int AS n FROM vehicle_payment_contributions WHERE driver_id = $1`, [biz.id])).rows[0].n).toBe(0);
   });
 
-  it('lets only an admin change the share, records who and why, and needs the driver to accept the new terms', async () => {
+  it('lets the driver choose their own share (0% to 50%) and agree after every change; an admin can only correct the amount owed', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId, admin } = await driverOn('own_payment_plan', { approvedBps: 2000 });
+    const { driver, planId, admin } = await driverOn('own_payment_plan');
     const finance = await h.staff('finance');
     const support = await h.staff('support');
     const url = `/admin/vehicle-savings/${planId}/terms`;
-    await h.http().post(url).set(h.auth(finance.token)).send({ bps: 1000, reason: 'driver asked' }).expect(403);
-    await h.http().post(url).set(h.auth(support.token)).send({ bps: 1000, reason: 'driver asked' }).expect(403);
-    await h.http().post(url).set(h.auth(driver.token)).send({ bps: 100, reason: 'i would like less' }).expect(403); // a driver cannot change their own terms
-    await h.http().post(url).set(h.auth(admin.token)).send({ bps: 9000, reason: 'too much' }).expect(400); // above the approved limit of 50%
-    await h.http().post(url).set(h.auth(admin.token)).send({ bps: 50, reason: 'too little' }).expect(400);
+    await h.http().post(url).set(h.auth(finance.token)).send({ outstandingKobo: 300_000_000, reason: 'driver asked' }).expect(403);
+    await h.http().post(url).set(h.auth(support.token)).send({ outstandingKobo: 300_000_000, reason: 'driver asked' }).expect(403);
+    await h.http().post(url).set(h.auth(driver.token)).send({ outstandingKobo: 300_000_000, reason: 'i would like less' }).expect(403); // the amount is not the driver's to change
+    await h.http().post(url).set(h.auth(admin.token)).send({ bps: 1000, reason: 'staff cannot set the share' }).expect(400); // the share is the driver's
     await h.http().post(url).set(h.auth(admin.token)).send({ reason: 'nothing to change' }).expect(400);
-    await h.http().post(url).set(h.auth(admin.token)).send({ bps: 1000 }).expect(400); // a reason is required
+    await h.http().post(url).set(h.auth(admin.token)).send({ outstandingKobo: 300_000_000 }).expect(400); // a reason is required
 
     const first = await trip(rider, driver, 'wallet');
-    expect(first.done.vehicleDeductionKobo).toBe(Math.floor((first.done.driverEarnKobo * 2000) / 10_000)); // still 20%
-    const saved = await savingsOf(driver.id);
-    await h.http().post(url).set(h.auth(admin.token)).send({ outstandingKobo: saved, reason: 'figures were wrong' }).expect(400); // not less than is already set aside
-    await h.http().post(url).set(h.auth(admin.token)).send({ bps: 1000, reason: 'driver asked for a lower share' }).expect(200);
-    // the plan takes nothing until the driver accepts what was changed
-    expect((await h.http().get('/driver/vehicle-savings').set(h.auth(driver.token)).expect(200)).body.plan).toMatchObject({ status: 'awaiting_agreement', needsAgreement: true, percent: 10 });
-    const paused = await trip(rider, driver, 'wallet');
-    expect(paused.done.vehicleDeductionKobo).toBe(0);
-    await h.http().post('/driver/vehicle-savings/accept').set(h.auth(driver.token)).expect(200);
+    expect(first.done.vehicleDeductionKobo).toBe(Math.floor((first.done.driverEarnKobo * 2000) / 10_000)); // 20%
+    // the driver changes their own share, but only by agreeing, and only from 0% to 50%
+    const share = '/driver/vehicle-savings/share';
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 1000 }).expect(400); // no agreement
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 1000, agree: false }).expect(400);
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 5001, agree: true }).expect(400); // above 50%
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: -1, agree: true }).expect(400);
+    await h.http().post(share).set(h.auth(rider.token)).send({ bps: 1000, agree: true }).expect(403);
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 2000, agree: true }).expect(400); // already their share
+    const changed = (await h.http().post(share).set(h.auth(driver.token)).send({ bps: 1000, agree: true }).expect(200)).body;
+    expect(changed.plan).toMatchObject({ status: 'active', percent: 10 });
     const next = await trip(rider, driver, 'wallet');
     expect(next.done.vehicleDeductionKobo).toBe(Math.floor((next.done.driverEarnKobo * 1000) / 10_000)); // now 10%
+    // 0% sets nothing aside, and 50% is allowed
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 0, agree: true }).expect(200);
+    expect((await trip(rider, driver, 'wallet')).done.vehicleDeductionKobo).toBe(0);
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 5000, agree: true }).expect(200);
     // past contributions are history: they keep the share that applied then
     const shares = (await h.pool.query(`SELECT bps FROM vehicle_payment_contributions WHERE plan_id = $1 ORDER BY id`, [planId])).rows.map((r) => r.bps);
     expect(shares).toEqual([2000, 1000]);
     // the audit trail says who changed what, with the old and new values
     const events = (await h.http().get(`/admin/console/vehicle-savings/${planId}`).set(h.auth(finance.token)).expect(200)).body.events;
-    const changed = events.find((e: { kind: string }) => e.kind === 'terms_changed');
-    expect(changed).toMatchObject({ reason: 'driver asked for a lower share', detail: { before: { bps: 2000 }, after: { bps: 1000 }, driverMustAcceptAgain: true } });
-    expect(changed.by).toBeTruthy();
+    expect(events.filter((e: { kind: string }) => e.kind === 'share_changed')).toHaveLength(3);
+    expect(events.find((e: { kind: string }) => e.kind === 'share_changed')).toMatchObject({ detail: { before: { bps: expect.any(Number) }, after: { bps: expect.any(Number) } } });
+    // the apps' existing "change my share" call works for a car being paid for: the new share applies once the driver agrees to it again
+    await h.http().post(share).set(h.auth(driver.token)).send({ bps: 2000, agree: true }).expect(200);
+    await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 3000 }).expect(204);
+    expect((await h.http().get('/driver/vehicle-savings').set(h.auth(driver.token)).expect(200)).body.plan).toMatchObject({ status: 'awaiting_agreement', percent: 30 });
+    await h.http().put('/driver/vehicle-terms').set(h.auth(driver.token)).send({ deductionBps: 6000 }).expect(400); // above 50%
+    await h.http().post('/driver/vehicle-terms/accept').set(h.auth(driver.token)).send({}).expect(200);
+    expect((await h.http().get('/driver/vehicle-savings').set(h.auth(driver.token)).expect(200)).body.plan).toMatchObject({ status: 'active', percent: 30 });
+    // an admin can still correct what is owed; the driver must accept the new terms
+    const saved = await savingsOf(driver.id);
+    await h.http().post(url).set(h.auth(admin.token)).send({ outstandingKobo: saved, reason: 'figures were wrong' }).expect(400); // not less than is already set aside
+    await h.http().post(url).set(h.auth(admin.token)).send({ outstandingKobo: 300_000_000, reason: 'figures were wrong' }).expect(200);
+    expect((await h.http().get('/driver/vehicle-savings').set(h.auth(driver.token)).expect(200)).body.plan).toMatchObject({ status: 'awaiting_agreement', needsAgreement: true, percent: 30 });
   });
 
   it('lets an admin suspend, resume, complete or cancel a plan, and takes nothing while it is not running', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId, admin } = await driverOn('own_payment_plan', { approvedBps: 2000 });
+    const { driver, planId, admin } = await driverOn('own_payment_plan', { askedBps: 2000 });
     const act = (what: string, reason = 'for the test') => h.http().post(`/admin/vehicle-savings/${planId}/${what}`).set(h.auth(admin.token)).send({ reason });
     await act('resume').expect(409); // only a suspended plan can be resumed
     await act('suspend').expect(200);
@@ -320,7 +335,7 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
   it('keeps the savings out of reach: not withdrawable, not editable by the driver, not visible to other people', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId, admin } = await driverOn('own_payment_plan', { approvedBps: 5000 });
+    const { driver, planId, admin } = await driverOn('own_payment_plan', { askedBps: 5000 });
     await trip(rider, driver, 'wallet');
     const saved = await savingsOf(driver.id);
     const wallet = await h.wallet(driver.id);
@@ -355,14 +370,14 @@ suite('vehicle payment savings (my car, payment in progress)', () => {
   it('is protected by the database itself: records cannot be rewritten, deleted or duplicated', async () => {
     const rider = await h.login('rider', 'Savings Rider');
     await h.fund(rider.id, 5_000_000);
-    const { driver, planId } = await driverOn('own_payment_plan', { approvedBps: 2000 });
+    const { driver, planId } = await driverOn('own_payment_plan', { askedBps: 2000 });
     await trip(rider, driver, 'wallet');
     await expect(h.pool.query(`UPDATE vehicle_payment_contributions SET amount_kobo = 1 WHERE plan_id = $1`, [planId])).rejects.toThrow();
     await expect(h.pool.query(`DELETE FROM vehicle_payment_contributions WHERE plan_id = $1`, [planId])).rejects.toThrow();
     await expect(h.pool.query(`UPDATE vehicle_payment_events SET reason = 'edited' WHERE plan_id = $1`, [planId])).rejects.toThrow();
     await expect(h.pool.query(`DELETE FROM vehicle_payment_plans WHERE id = $1`, [planId])).rejects.toThrow();
     await expect(h.pool.query(`UPDATE vehicle_payment_plans SET driver_id = $2 WHERE id = $1`, [planId, rider.id])).rejects.toThrow();
-    await expect(h.pool.query(`UPDATE vehicle_payment_plans SET bps = 99 WHERE id = $1`, [planId])).rejects.toThrow(); // below 1%
+    await expect(h.pool.query(`UPDATE vehicle_payment_plans SET bps = 9001 WHERE id = $1`, [planId])).rejects.toThrow(); // above the table's limit
     await expect(h.pool.query(`UPDATE vehicle_payment_plans SET agreement_accepted_at = NULL WHERE id = $1`, [planId])).rejects.toThrow(); // an active plan cannot lose its acceptance
     // a second live plan for one driver is refused
     const vehicle = (await h.pool.query(`SELECT vehicle_id, approved_by FROM vehicle_payment_plans WHERE id = $1`, [planId])).rows[0];

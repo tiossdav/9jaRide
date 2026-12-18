@@ -73,8 +73,8 @@ object ReceiptFile {
         heading("TRIP DETAILS")
         val cell = (width - 20 * k) / 2
         fun detail(label: String, value: String, x: Float, yy: Float) { text(label, x, yy + 9 * k, paint(11f, MUTED)); text(value, x, yy + 25 * k, paint(12.5f, INK, 700)) }
-        detail("Ride type", d.rideType ?: "Ride", left, y); detail("Distance", d.distance, left + cell + 20 * k, y); y += 38 * k
-        detail("Duration", d.duration, left, y); detail("Trip No.", d.reference, left + cell + 20 * k, y); y += 34 * k
+        detail("Distance", d.distance, left, y); detail("Duration", d.duration, left + cell + 20 * k, y); y += 38 * k
+        detail("Trip No.", d.reference, left, y); y += 34 * k
         rule()
 
         // journey: where it began and where it ended

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { owedKobo, owedOk, shareOk } from "@/lib/applyRules";
+import { owedKobo, owedOk, payShareOk } from "@/lib/applyRules";
 import { agreementKind, agreementSig, FULLY_PAID_STATEMENT, isAccepted, naira } from "./agreementRules";
 import type { Draft } from "./draft";
 import { ErrorText } from "./ui";
@@ -43,7 +43,7 @@ export function AgreementBlock({ d, set, problems }: { d: Draft; set: (p: Partia
   }
 
   if (kind === "payment_plan") {
-    const ready = owedOk(d.owed) && shareOk(d.share);
+    const ready = owedOk(d.owed) && payShareOk(d.share);
     return (
       <Box title="YOUR REPAYMENT AGREEMENT">
         <p className="text-[13px] leading-[1.55] text-soft">

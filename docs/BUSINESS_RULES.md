@@ -26,12 +26,12 @@ For a plain list of tabs and who sees them, see ADMIN_TABS.md. For who may do wh
 
 Anything that changes money or prices is proposed by one person and approved by a **different** person. Nobody can approve their own request. This applies to:
 
-- trip fees and surge changes
-- Revenue Setup (the service charge and who it is shared with)
-- vehicle savings share
-- manual money corrections and refunds (Adjustments)
-- driver payouts
-- stakeholder payouts
+- fare changes (trip fees and surge)
+- the service charge (Revenue Setup, and who it is shared with)
+- vehicle savings
+- refunds
+- financial corrections (Adjustments)
+- payouts (driver and stakeholder)
 
 A price or revenue change starts from a date and time that you choose, so past trips stay explainable.
 
@@ -45,7 +45,8 @@ The fare is built from lines, set per ride type:
 | Distance fee | A rate per kilometre actually driven with the rider. |
 | Time fee | A rate per minute of the trip. |
 | Waiting fee | A rate per minute the driver waits at the pickup, after a free waiting window. |
-| Daily tax | A flat tax amount added to each trip and remitted to the tax account. |
+| LSG Tax | A flat tax amount added to each trip and remitted to the tax account. |
+| Toll fee / Car park fee | Added when the trip passed a recorded toll gate, or started or ended inside a recorded car park. Paid to the driver in full, with no service charge taken. |
 | Surge | A multiplier for busy places and times, set as zones. Zones are never added together: the highest that applies is used, and never more than the ceiling (1.5 times unless changed, never above 3). |
 | Promo | A discount from a promo code, shown with a minus sign. |
 
@@ -55,21 +56,22 @@ The fare is built from lines, set per ride type:
 
 ### 4. What the platform keeps
 
-- The **9jaRide service charge** is 12% of the fare, worked out without the tax line. The percentage is a starting value; you change it in Revenue Setup.
-- It is taken from the **driver's** earnings. It is never added to the rider's bill.
+- The **9jaRide service charge** is 10% of the fare before tax, after the booking fee has come off. The owner can change the percentage in Revenue Setup.
+- It applies to **drivers only**. It is taken from the driver's share, is never added on top of the rider's bill, and does not appear on the rider's receipt or anywhere in the rider app.
+- The **booking fee** belongs to the platform. The booking fee, the LSG tax and any toll charges are taken off before the driver's share is worked out; a toll is paid to the driver in full, and the service charge is not taken on it.
 - Until you set a split, the platform keeps all of the service charge. In Revenue Setup you can name other parties and the percentage each receives; the shares must add up to 100%. Each trip is shared using the setup that was in force when it was booked.
 - A promo discount is paid for by the platform. The driver is paid in full.
 
-**Worked example.** Rider is charged ₦4,970. Tax ₦30. Service charge 12% of ₦4,940 is ₦592.80. The driver earns ₦4,347.20.
+**Worked example.** The rider pays ₦4,970, which includes ₦30 LSG tax. The fare before tax is ₦4,940. The booking fee is ₦1,000, so the service charge (10%) is 10% of ₦3,940 = ₦394. The driver's share is ₦4,940 − ₦1,000 − ₦394 = ₦3,546.
 
 ### 5. Paying and getting paid
 
 - **Cash:** the rider pays the driver in hand and the driver confirms it. 9jaRide recovers its service charge and the tax from the driver's wallet, which can take it below zero.
 - **Wallet:** the fare is held from the rider's wallet when the search starts and settled when the trip ends. The platform then pays the driver's share into the driver's wallet.
-- **Driver debt:** a driver's debt is simply a negative wallet. Money that reaches the wallet (earnings, a top-up, a bonus) pays the debt first. A driver whose wallet is negative must top up before going online again.
+- **Driver debt:** a driver's debt is simply a negative wallet. Money that reaches the wallet (earnings, a top-up, a bonus) pays the debt first. A driver must have at least **₦1,000** in their wallet the first time they go online each day (Nigeria time). It is not checked again that day, and never while they are online. So that it never comes as a surprise, a driver whose wallet is below ₦1,000 after a trip is told to top up (a notification, and a notice in the trip result). A driver with a negative wallet must top up until the balance is at least ₦1,000 before going online again.
 - **Driver payouts:** a driver asks to withdraw from their wallet. Finance approves or rejects. The approver sees warnings: first payout to this account, account name differs from the driver's name, and how much was asked for in the last 24 hours. Money only moves after approval, and cannot be taken back once the transfer starts. A rejected request returns the money to the wallet.
 - **Stakeholder payouts:** what each party is owed from the service charge is worked out automatically. Paying a party is requested by one person and approved by another, and cannot exceed what is owed.
-- **Refunds and corrections:** raised as an Adjustment, approved by a second person.
+- **Refunds and corrections:** raised as a request by one person and approved by a different person. Refund requests are also listed under **Wallet** in the Finance menu.
 - **The ledger:** every movement of money is written as a pair of equal and opposite entries, so the books always balance. It can only be added to, never edited or deleted.
 - **Reconciliation:** the platform's records are compared with the payment provider every day, and any difference is listed for a person to decide.
 
@@ -80,9 +82,9 @@ A driver chooses one arrangement when they apply:
 | Arrangement | Money rule |
 |---|---|
 | **My car, fully paid** | Nothing is taken beyond the service charge. |
-| **My car, payment in progress** | A share of the driver's earnings (20% to start, 50% at most) is set aside into a separate savings balance toward the car. The driver must accept the terms first. The plan ends by itself when the car is paid off. Savings are not platform revenue. |
-| **A business vehicle** | A share of earnings after each trip goes to the business until a target is reached. A business sees only its own fleet. |
-| **Someone else's car** | The owner and the agreed share are recorded; the share is taken automatically after each trip. |
+| **My car, payment in progress** | The driver chooses the share of their net earnings (0% to 50%) to set aside into a separate savings balance toward the car. They choose it when they register, can change it at any time within 0% to 50%, and must tick an agreement after every change. The admin does not set it. The plan ends by itself when the car is paid off. Savings are not platform revenue. |
+| **A business vehicle** | A share of the earnings from each trip goes to the business until the agreed financial target is reached. A business sees only information about its own vehicles and drivers. |
+| **Someone else's car** | The vehicle owner's details and the agreed revenue-sharing percentage are recorded; the share is deducted from the driver's earnings after each trip. |
 
 A vehicle plan cannot be changed to another arrangement while it is running. A driver is never ranked lower for cancelling unless you switch that rule on.
 
@@ -98,7 +100,7 @@ Only an administrator approves an application that involves a vehicle payment pl
 
 ### 8. Finding a driver and running a trip
 
-- The nearest suitable available driver is asked first. The search widens in steps (about 3 km, 5 km, then 8 km) for up to 90 seconds, and the driver has about 15 seconds to answer each request.
+- Trip requests go first to nearby available drivers. If none accepts, the search radius widens gradually, up to a maximum of **3 km**, for up to **90 seconds**. Each driver has **15 seconds** to answer a request. The 3 km maximum is a setting, edited in Setup → Driver Search.
 - A rider can book ahead, once or weekly. The earliest booking is about 30 minutes ahead, and the search starts shortly before pickup.
 - If no driver is found, the rider is told and is not charged.
 - Bookings may be limited to an operating area (all of Nigeria to start). Only where a trip starts and where drivers are matters, not where it ends.
@@ -110,11 +112,11 @@ Only an administrator approves an application that involves a vehicle payment pl
 - **Trip Reviews** lists only what needs a person: someone who may not be okay, a car that stopped, a quiet phone, a held fare. The system settles the rest.
 - **Ratings** go both ways, with quick comments.
 - **Privacy:** phone numbers are not shown in the apps; chat works only during a trip, between that rider and that driver.
-- **Trip recordings:** audio is recorded on trips and may be listened to only by an administrator, only to look into a reported incident, and every play is logged. Recordings are deleted after 90 days (a setting) unless tied to a reported incident.
+- **Trip recordings:** audio is recorded on trips and may be listened to only by an administrator, only to look into a reported incident, and every play is logged. Recordings are kept for 30 days and then deleted, unless tied to a reported incident.
 
 ### 10. Bonuses, promos and referrals
 
-- **Referral:** a person who joins with someone's code finishes their first trip, and both are rewarded (₦500 each to start; editable).
+- **Referral:** when a person who joined with someone's code finishes their first trip, the person who referred them is paid ₦500. Only the referrer is paid; the new member receives no reward.
 - **Maintenance bonus:** a driver reaching a distance target is rewarded. It is switched off until an amount is set.
 - **Bonuses are paid from a funded bonus account** that an administrator tops up, and each award is approved before it is paid.
 - **Promo codes:** a percentage or fixed discount with limits. The platform pays for every discount.
@@ -157,7 +159,7 @@ Only an administrator approves an application that involves a vehicle payment pl
 
 | Screen | What it deals with | Rules that apply |
 |---|---|---|
-| **Wallet** | Money movements in riders' and drivers' wallets: total credit, funding, driver bonus, total debit and unused funds, and a transaction history (filter by user type, credit or debit, and date). A second tab shows where the platform's own money sits. | Read only. Everything shown comes from the ledger. |
+| **Wallet** | Money movements in riders' and drivers' wallets: total credit, funding, driver bonus, total debit and unused funds, and a transaction history (filter by user type, credit or debit, and date). A tab lists refund requests. A further tab shows where the platform's own money sits. | Read only, except refund requests, which follow the two-person rule. Everything shown comes from the ledger. |
 | **Revenue** | Completed trips: total amount, paid after promos, collected, not collected, and promo; a monthly chart of collected against not collected for a chosen year; a day-by-day table. Click a day to see its trips, or the failed amount to see the trips not collected. | "Collected" means the rider's payment was received; "not collected" means the trip finished but payment was not received. |
 | **Reconciliation** | One row per day: what trips charged, number of trips, the service charge and tax, and how the service charge is shared between the parties in Revenue Setup. A second tab lists differences found against the payment provider. | Each difference needs a person's decision. |
 | **Payout** | **Stakeholder Payouts** and **Driver Payouts**, each with four totals (total, awaiting approval, approved but unpaid, paid) and filters for approval, payment and date. | Two-person rule. The approver sees the warnings in section 5. |
@@ -173,18 +175,19 @@ Only an administrator approves an application that involves a vehicle payment pl
 | **Surge Areas** | Zones where fares are multiplied at set days and times. | Highest zone wins; never above the ceiling. |
 | **Asset Type** | The ride types riders can book, and the switch that pauses categories. | A ride type with no fees cannot be booked. While categories are paused nobody is asked for a type: one general ride ("Ride") is booked and driven, and its fees (Trip Fees) apply to every trip. To pause, every category must be switched off first and Ride must have approved fees; resuming means choosing which categories come back. |
 | **Revenue Setup** | The service charge percentage and who shares it. | Two-person rule; shares add up to 100%. |
+| **Driver Search** | The largest radius a driver is looked for (3 km to start). | Two-person rule; starts from a chosen date. |
 | **Cancellation Policy** | Penalties for drivers who cancel too often. | Off until switched on. |
 | **Operating Area** | Where bookings can start. | All of Nigeria to start. |
 | **Driver reminders** | Reminders sent to drivers. | |
 | **Rider home content** | The cards on the rider app's home screen, including Invite and Earn. | |
 | **Bonus Rules / Bonus Awards** | The maintenance and referral bonuses, and each award waiting for approval. | Paid from a funded account; approved before paying. |
-| **Vehicle Savings Share** | The default and maximum share of earnings set aside toward a car. | Two-person rule. |
+| **Vehicle Savings Share** | The 0% to 50% limits on the share of earnings set aside toward a car. Each driver chooses their own share within it. | Two-person rule. |
 
 ### Administration
 
 | Screen | What it deals with | Rules that apply |
 |---|---|---|
-| **Referrals** | Who brought in whom, and whether the new person has finished a first trip. | Both are rewarded after that first trip. |
+| **Referrals** | Who brought in whom, and whether the new person has finished a first trip. | Only the referrer is rewarded (₦500), after the new member's first trip. |
 | **Team → Members** | Add team members, change roles, switch people off, reset a password. | Administrators only. An invited person gets a one-time password by email. |
 | **Team → Roles** | What each role may see and do. | |
 | **Activity Logs** | Everything team members changed, and refused attempts, sign-ins and password changes. | Cannot be edited or deleted. Administrators only. |
@@ -196,7 +199,7 @@ Only an administrator approves an application that involves a vehicle payment pl
 1. **Stakeholders.** Who shares the service charge and in what percentages. Until you decide, the platform keeps all of it and the stakeholder columns show ₦0.
 2. **Support access.** Whether support may keep reviewing driver applications and identity checks (documents), or whether that becomes administrators only.
 3. **Switches.** Whether administrators should be able to turn individual support permissions on or off from the portal, for emergencies, and what the starting settings should be.
-4. **Service charge.** Confirm 12%, and whether it is worked out with or without the tax line.
+4. **Service charge.** Decided: 10% of the fare before tax, after the booking fee has come off.
 5. **Bonus and referral amounts.** What each pays and when; whether drivers get a distance bonus.
 6. **Cancellation policy.** Whether to switch it on and with what penalties.
 7. **Launch.** Which ride types to open with, the launch city, and the operating area.

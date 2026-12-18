@@ -1,4 +1,4 @@
-import { owedOk, shareOk } from "@/lib/applyRules";
+import { owedOk, payShareOk } from "@/lib/applyRules";
 import type { Draft } from "./draft";
 import type { Problems } from "./validate";
 
@@ -29,7 +29,7 @@ export const isAccepted = (d: Draft) => agreementKind(d.arrangement) !== "none" 
 export function agreementProblems(d: Draft): Problems {
   const p: Problems = {};
   const kind = agreementKind(d.arrangement);
-  if (kind === "payment_plan" && (!owedOk(d.owed) || !shareOk(d.share))) p.agreed = "Enter what you still owe and the share of your earnings above first.";
+  if (kind === "payment_plan" && (!owedOk(d.owed) || !payShareOk(d.share))) p.agreed = "Enter what you still owe and the share of your earnings above first.";
   if (kind !== "none" && !Object.keys(p).length && !isAccepted(d)) p.agreed = kind === "fully_paid" ? "Confirm that your car is fully paid for." : "Read the terms and tick the box to accept them.";
   return p;
 }

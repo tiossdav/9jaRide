@@ -28,7 +28,7 @@ export class RecordingsService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject('RECORDING_STORAGE') private readonly storage: RecordingStorage | null) {}
 
   get enabled(): boolean { return this.storage !== null; }
-  private retentionDays(): number { return Math.max(1, Math.floor(Number(process.env.RECORDINGS_RETENTION_DAYS ?? 90)) || 90); }
+  private retentionDays(): number { return Math.max(1, Math.floor(Number(process.env.RECORDINGS_RETENTION_DAYS ?? 30)) || 30); }
 
   // ---------------------------------------------------------------- the driver's agreement
 

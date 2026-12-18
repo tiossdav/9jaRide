@@ -22,7 +22,8 @@ object AgreementRules {
 
     /** Naira typed with or without commas, as kobo (0 when it is not a number). */
     fun kobo(text: String): Long = Math.round((text.replace(",", "").toDoubleOrNull() ?: 0.0) * 100)
-    fun shareOk(text: String) = (text.toDoubleOrNull() ?: 0.0) in 1.0..90.0
+    /** A car still being paid for: the driver chooses 0% to 50% of their net earnings. */
+    fun shareOk(text: String) = text.isNotBlank() && (text.toDoubleOrNull() ?: -1.0) in 0.0..50.0
 
     /** The terms on the screen, as one string. The tick is valid only while this is unchanged. */
     fun sig(f: AgreementFields): String = when (kind(f.arrangement)) {

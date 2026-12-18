@@ -46,8 +46,8 @@ struct ReceiptFileView: View {
             rule
             heading("TRIP DETAILS")
             Grid(alignment: .leading, horizontalSpacing: 20 * k, verticalSpacing: 12 * k) {
-                GridRow { detail("Ride type", d.rideType); detail("Distance", d.distance) }
-                GridRow { detail("Duration", d.duration); detail("Trip No.", d.reference) }
+                GridRow { detail("Distance", d.distance); detail("Duration", d.duration) }
+                GridRow { detail("Trip No.", d.reference); Color.clear }
             }
             rule
             heading("JOURNEY")

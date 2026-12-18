@@ -4,7 +4,8 @@ describe('vehicle payment savings: what one trip contributes', () => {
   it('takes the agreed share of the driver earnings', () => {
     expect(contributionKobo(1_000_000, 2000, 200_000_000)).toBe(200_000); // 20% of N10,000
     expect(contributionKobo(1_000_000, 100, 200_000_000)).toBe(10_000); // 1%
-    expect(contributionKobo(1_000_000, 9000, 200_000_000)).toBe(900_000); // 90%
+    expect(contributionKobo(1_000_000, 5000, 200_000_000)).toBe(500_000); // 50%
+    expect(contributionKobo(1_000_000, 0, 200_000_000)).toBe(0); // 0%: the driver sets nothing aside
   });
 
   it('rounds down to a whole kobo, never up', () => {
@@ -27,8 +28,9 @@ describe('vehicle payment savings: what one trip contributes', () => {
     expect(() => contributionKobo(100.5, 2000, 10)).toThrow(RangeError);
     expect(() => contributionKobo(-1, 2000, 10)).toThrow(RangeError);
     expect(() => contributionKobo(100, 2000, -5)).toThrow(RangeError);
-    expect(() => contributionKobo(100, 99, 10)).toThrow(/1%/);
-    expect(() => contributionKobo(100, 9001, 10)).toThrow(/90%/);
+    expect(() => contributionKobo(100, -1, 10)).toThrow(/0%/);
+    expect(() => contributionKobo(100, 5001, 10)).toThrow(/50%/);
+    expect(() => contributionKobo(100, 50, 10)).toThrow(/1%/); // 0.5% is not a share: 0%, or 1% and up
     expect(() => contributionKobo(100, 20.5, 10)).toThrow(RangeError);
   });
 

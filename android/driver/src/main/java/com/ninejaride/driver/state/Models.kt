@@ -140,10 +140,9 @@ val DEMO_RECEIPT = FareReceipt(
     lines = listOf(
         FareLine("Booking Fee", 100_000),
         FareLine("Distance fee · 0.65 km", 11_700),
-        FareLine("Time fee · 9m 15s", 110_976),
+        FareLine("Time fee · 9m 15s", 111_300),
         FareLine("Waiting fee · 1m 20s", 0),
-        FareLine("Tax", 3_000),
-        FareLine("Rounding to nearest ₦10", 324, signed = true),
+        FareLine("LSG Tax", 3_000),
     ),
     total = 226_000,
     serviceCharge = 27_120,

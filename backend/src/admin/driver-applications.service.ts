@@ -276,7 +276,7 @@ export class DriverApplicationsService {
     if (arr.asks_payment_details) {
       owedKobo = input.payment?.outstandingKobo ?? NaN;
       if (!Number.isSafeInteger(owedKobo) || owedKobo < 100 || owedKobo > 100_000_000_000) throw new BadRequestException('enter how much you still owe on the vehicle');
-      if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 100 || input.deductionBps! > MAX_DEDUCTION_BPS) throw new BadRequestException(`say what share of your earnings you want to set aside (1% to ${MAX_DEDUCTION_BPS / 100}%)`);
+      if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 0 || input.deductionBps! > 5000 || (input.deductionBps! > 0 && input.deductionBps! < 100)) throw new BadRequestException('say what share of your net earnings you want to set aside: 0%, or from 1% to 50%');
     }
 
     const p = input.personal;
@@ -546,7 +546,7 @@ export class DriverApplicationsService {
    * For a platform vehicle the approver also says which car the driver gets and the payment plan, and both are created
    * in the same step, so a driver is never approved onto a car with no agreement behind it.
    */
-  async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null }; savings?: { outstandingKobo: number; bps: number } } = {}): Promise<void> {
+  async approve(id: string, staffId: string, opts: { assignment?: Assignment; category?: string; fleet?: { fleetVehicleId: string; deductionBps: number; targetKobo?: number | null }; savings?: { outstandingKobo: number; bps?: number } } = {}): Promise<void> {
     const { assignment } = opts;
     // DISABLED (21 Oct 2026): approval no longer waits for the licence check. (assertLicenceVerified is kept below for when it is switched back on.)
     // await this.assertLicenceVerified(id);
@@ -628,7 +628,7 @@ export class DriverApplicationsService {
         );
         if (arr.needs_plan) await this.plans.createInTx(client, app.driver_id, vehicleId, assignment!.plan, staffId);
         // The plan is created waiting for the driver's acceptance: nothing is taken from any trip until they accept it.
-        if (arr.asks_payment_details) await this.savings.createInTx(client, { driverId: app.driver_id, vehicleId, applicationId: id, outstandingKobo: opts.savings!.outstandingKobo, bps: opts.savings!.bps }, staffId);
+        if (arr.asks_payment_details) await this.savings.createInTx(client, { driverId: app.driver_id, vehicleId, applicationId: id, outstandingKobo: opts.savings!.outstandingKobo, bps: app.deduction_bps ?? 0 }, staffId); // the share is the driver's own choice
       }
       await client.query('COMMIT');
       await this.redis.del(`driver:${app.driver_id}:category`); // pick up the new vehicle on the next ping

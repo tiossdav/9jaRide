@@ -20,6 +20,8 @@ import { Category, keys } from '../dispatch/dispatch.types';
 import { PromoService } from '../promo/promo.service';
 import { SettingsService } from '../settings/settings.service';
 import { splitFare } from '../ledger/postings';
+import { PushService } from '../push/push.service';
+import { minOnlineBalanceKobo } from './location.service';
 import { vehicleLines } from '../fare/vehicle-line';
 import { insideServiceArea } from '../settings/settings.types';
 
@@ -75,6 +77,7 @@ export class RidesService {
     @Optional() private readonly maps?: MapsService,
     @Optional() private readonly stopover?: StopoverService,
     @Optional() private readonly support?: SupportService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   async checkPromo(riderId: string, code: string, category: Category, trip: { distanceM: number; durationS: number }) {
@@ -363,7 +366,27 @@ export class RidesService {
     // How the trip was paid, read back from the database after settling: "PAID" is only ever written by the ledger posting that moved the money,
     // so the app can show a wallet trip as Paid on the server's word, never on the rider's choice of Wallet.
     const paid = (await this.pool.query(`SELECT payment_method, payment_status FROM rides WHERE id = $1`, [rideId])).rows[0];
-    return { ...fare, ...earnings, paymentMethod: paid.payment_method as string, paymentStatus: paid.payment_status as string };
+    const wallet = await this.warnIfWalletLow(driverId);
+    return { ...fare, ...earnings, paymentMethod: paid.payment_method as string, paymentStatus: paid.payment_status as string, ...wallet };
+  }
+
+  /**
+   * The ₦1,000 wallet minimum is checked when a driver first goes online each day, never while they are online. So that it never comes as a surprise,
+   * a driver whose wallet is below it after a trip is told to top up: in the push notification, and in the trip result the app already shows.
+   */
+  private async warnIfWalletLow(driverId: string): Promise<{ walletKobo: number; walletBelowMinimum: boolean; minimumWalletKobo: number }> {
+    const minimumWalletKobo = minOnlineBalanceKobo();
+    const row = (await this.pool.query(`SELECT COALESCE(b.balance_kobo, 0)::bigint AS balance FROM ledger_accounts a LEFT JOIN ledger_balances b ON b.account_id = a.id WHERE a.code = $1`, [`wallet:${driverId}`])).rows[0];
+    const walletKobo = Number(row?.balance ?? 0);
+    const walletBelowMinimum = minimumWalletKobo > 0 && walletKobo < minimumWalletKobo;
+    if (walletBelowMinimum) {
+      const owes = walletKobo < 0;
+      void this.push?.toUser(driverId, {
+        type: 'wallet_low', title: 'Top up your wallet',
+        body: owes ? 'Your wallet is in debt. Any money you pay in clears the debt first. Keep at least ₦1,000 in it to go online tomorrow.' : 'Your wallet is below ₦1,000. Top up so you can go online tomorrow.',
+      }, 'driver').catch(() => undefined);
+    }
+    return { walletKobo, walletBelowMinimum, minimumWalletKobo };
   }
 
   /** The ride waiting behind the driver's current one, for the driver's screen: where to pick up and take the rider. Null when there is none. */
@@ -570,9 +593,9 @@ export class RidesService {
 
   /** What the driver keeps from a fare and what the platform takes, by the rules in force when the ride was booked. */
   private async driverEarnings(rideId: string, totalKobo: number, taxKobo: number) {
-    const { rows } = await this.pool.query(`SELECT created_at, COALESCE(promo_discount_kobo, 0)::bigint AS discount FROM rides WHERE id = $1`, [rideId]);
+    const { rows } = await this.pool.query(`SELECT r.created_at, COALESCE(r.promo_discount_kobo, 0)::bigint AS discount, COALESCE(f.toll_kobo, 0)::bigint AS toll, COALESCE(f.booking_kobo, 0)::bigint AS booking FROM rides r LEFT JOIN ride_fares f ON f.ride_id = r.id WHERE r.id = $1`, [rideId]);
     const rules = await this.settings.effective('revenue', rows[0].created_at);
-    const { commission, driverShare } = splitFare(totalKobo, taxKobo, rules.commissionBps, rules.taxBase === 'included');
+    const { commission, booking, driverShare } = splitFare(totalKobo, taxKobo, rules.commissionBps, rules.taxBase === 'included', Number(rows[0].toll), Number(rows[0].booking));
     // what came off for the vehicle (an owner's share, or the driver's own vehicle payment savings), so the app can show what is left
     const owed = (await this.pool.query(
       `SELECT COALESCE((SELECT amount_kobo FROM vehicle_deductions WHERE ride_id = $1), 0) + COALESCE((SELECT amount_kobo FROM vehicle_payment_contributions WHERE ride_id = $1), 0) AS amount_kobo`, [rideId],
@@ -582,7 +605,7 @@ export class RidesService {
     // then the vehicle line (a share of THAT, never of the fare); then what the driver keeps. Everything comes from the same records the ledger used.
     const vehicle = (await vehicleLines(this.pool, [rideId])).get(rideId) ?? null;
     return {
-      commissionKobo: commission, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo,
+      commissionKobo: commission, bookingFeeKobo: booking, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo,
       serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle, otherDeductions: [] as { label: string; amountKobo: number }[], netPayoutKobo: driverShare - vehicleKobo,
     };
   }

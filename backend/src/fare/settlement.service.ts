@@ -54,12 +54,12 @@ export class SettlementService {
       //  - a driver paying toward a vehicle a business or someone else owns has that owner's share taken, or
       //  - a driver still paying for their own car ("payment in progress") has their agreed share set aside in their vehicle savings.
       // A driver is on one arrangement, so at most one of these applies; neither touches the commission or the tax.
-      const { driverShare } = splitFare(fare.totalKobo, fare.taxKobo, revenue.commissionBps, revenue.taxBase === 'included');
+      const { driverShare } = splitFare(fare.totalKobo, fare.taxKobo, revenue.commissionBps, revenue.taxBase === 'included', fare.tollKobo, fare.bookingKobo);
       const owed = await this.fleet.deductionFor(client, ride.driver_id, driverShare);
       const saving = owed ? null : await this.savings.deductionFor(client, ride.driver_id, driverShare);
       const taken = owed ?? saving;
       const rules = {
-        commissionBps: revenue.commissionBps, taxCommissionable: revenue.taxBase === 'included', discountKobo,
+        commissionBps: revenue.commissionBps, taxCommissionable: revenue.taxBase === 'included', discountKobo, tollKobo: fare.tollKobo, bookingKobo: fare.bookingKobo,
         deduction: taken ? { account: taken.account, amountKobo: taken.amountKobo } : undefined,
       };
 

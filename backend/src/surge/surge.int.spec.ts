@@ -97,7 +97,8 @@ suite('surge areas', () => {
     await h.http().post(`/driver/rides/${rideId}/complete`).set(h.auth(driver.token)).send({ distanceM: 4000, durationS: 600, waitingS: 0 }).expect(200);
     const lines = (await h.pool.query(`SELECT kind, amount_kobo FROM ride_fare_lines WHERE ride_id = $1`, [rideId])).rows;
     const of = (kind: string) => Number(lines.find((l) => l.kind === kind)!.amount_kobo);
-    expect([of('service'), of('distance')]).toEqual([20000 * 1.3, 48000 * 1.3]);
+    expect(of('service')).toBe(20000 * 1.3);
+    expect(Math.abs(of('distance') - 48000 * 1.3)).toBeLessThanOrEqual(500); // the rounding to ₦10 is folded into the distance or time fee
   });
 
   it('refuses a booking priced without the area it really goes to', async () => {

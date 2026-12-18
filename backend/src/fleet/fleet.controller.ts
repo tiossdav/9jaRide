@@ -129,7 +129,7 @@ export class FleetController {
 }
 
 class AgreeDto { @IsOptional() @IsInt() @Min(100) @Max(MAX_DEDUCTION_BPS) deductionBps?: number; }
-class ShareDto { @IsInt() @Min(100) @Max(MAX_DEDUCTION_BPS) deductionBps!: number; }
+class ShareDto { @IsInt() @Min(0) @Max(MAX_DEDUCTION_BPS) deductionBps!: number; }
 
 /** What a driver sees and may change about paying toward their vehicle. */
 @Controller('driver/vehicle-terms')

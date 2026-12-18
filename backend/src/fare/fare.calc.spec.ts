@@ -22,12 +22,11 @@ describe('computeFare', () => {
     expect(byKind).toEqual({
       service: 100_000,
       distance: 11_700, // ₦117
-      time: 111_000, // ₦1,110
+      time: 111_300, // ₦1,110 plus the ₦3 of rounding (₦2,257.00 -> ₦2,260): the time fee is the larger of the two
       waiting: 0,
       tax: 3_000,
-      rounding: 300, // ₦2,257.00 -> ₦2,260
     });
-    expect(fare.subtotalKobo).toBe(225_700);
+    expect(fare.lines.some((l) => l.kind === 'rounding')).toBe(false);
     expect(fare.totalKobo).toBe(226_000);
   });
 
@@ -39,19 +38,30 @@ describe('computeFare', () => {
     }
   });
 
-  it('omits the rounding line when the subtotal is already on the step', () => {
-    const fare = computeFare({ ...comfort, perMinuteKobo: 0, perKmKobo: 0 }, { distanceM: 5_000, durationS: 600, waitingS: 0 });
+  it('never shows a rounding line: it is folded into the distance or time fee', () => {
+    const fare = computeFare(comfort, { distanceM: 650, durationS: 555, waitingS: 0 });
     expect(fare.roundingKobo).toBe(0);
     expect(fare.lines.some((l) => l.kind === 'rounding')).toBe(false);
+    const distanceHeavy = computeFare(comfort, { distanceM: 50_001, durationS: 60, waitingS: 0 });
+    expect(distanceHeavy.totalKobo % comfort.roundingStepKobo).toBe(0);
+    expect(sumLines(distanceHeavy.lines)).toBe(distanceHeavy.totalKobo);
   });
 
-  it('rounds half up and can round down with a negative rounding line', () => {
-    const down = computeFare({ ...comfort, taxKobo: 2_999 }, { distanceM: 0, durationS: 0, waitingS: 0 });
-    expect(down.subtotalKobo).toBe(102_999);
-    expect(down.totalKobo).toBe(103_000);
+  it('rounds half up and can round down, even when nothing was driven', () => {
+    const up = computeFare({ ...comfort, taxKobo: 2_999 }, { distanceM: 0, durationS: 0, waitingS: 0 });
+    expect(up.totalKobo).toBe(103_000);
+    expect(up.lines[1].amountKobo).toBe(1);
     const low = computeFare({ ...comfort, taxKobo: 2_400 }, { distanceM: 0, durationS: 0, waitingS: 0 });
     expect(low.totalKobo).toBe(102_000);
-    expect(low.roundingKobo).toBe(-400);
+    expect(sumLines(low.lines)).toBe(102_000);
+  });
+
+  it('adds toll and car-park fees as their own lines, before the LSG Tax, and reports them as pass-through', () => {
+    const fare = computeFare(comfort, { distanceM: 650, durationS: 555, waitingS: 0 }, { toll: 40_000, parking: 10_000 });
+    expect(fare.lines.map((l) => l.label).slice(-3)).toEqual(['Toll fee', 'Car park fee', 'LSG Tax']);
+    expect(fare.tollKobo).toBe(50_000);
+    expect(sumLines(fare.lines)).toBe(fare.totalKobo);
+    expect(computeFare(comfort, { distanceM: 650, durationS: 555, waitingS: 0 }).tollKobo).toBe(0);
   });
 
   it('charges waiting only beyond the free window', () => {

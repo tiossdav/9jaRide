@@ -113,7 +113,7 @@ suite('the driver side of a real order', () => {
     const done = (await h.http().post(`/driver/rides/${rideId}/complete`).set(h.auth(driver.token)).send({ distanceM: 6000, durationS: 900, waitingS: 0 }).expect(200)).body;
     expect(done.totalKobo).toBeGreaterThan(0);
     expect(done.commissionKobo).toBeGreaterThan(0);
-    expect(done.driverEarnKobo).toBe(done.totalKobo - done.taxKobo - done.commissionKobo); // what they keep adds up
+    expect(done.driverEarnKobo).toBe(done.totalKobo - done.taxKobo - done.bookingFeeKobo - done.commissionKobo); // what they keep adds up
     expect((await h.http().get('/driver/rides/active').set(h.auth(driver.token)).expect(200)).body.ride).toBeNull();
     // the trip shows in the driver's history with what they kept, and in today's totals
     const history = (await h.http().get('/driver/trips').set(h.auth(driver.token)).expect(200)).body;

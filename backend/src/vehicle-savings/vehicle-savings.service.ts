@@ -52,8 +52,8 @@ export class VehicleSavingsService {
 
   private async checkShare(bps: unknown, client?: Pool | PoolClient): Promise<number> {
     const b = await this.bounds(client);
-    if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < b.minBps || bps > b.maxBps) {
-      throw new BadRequestException(`the share must be a whole number of basis points from ${b.minBps} (${b.minBps / 100}%) to ${b.maxBps} (${b.maxBps / 100}%)`);
+    if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < b.minBps || bps > b.maxBps || (bps > 0 && bps < 100)) {
+      throw new BadRequestException(`the share must be 0% or from 1% to ${b.maxBps / 100}%`);
     }
     return bps;
   }
@@ -288,10 +288,61 @@ export class VehicleSavingsService {
    * contributions are history). Because it changes what the driver agreed to, a running plan goes back to "awaiting agreement" and takes
    * nothing until the driver accepts the new terms.
    */
-  async changeTerms(id: string, staffId: string, input: { bps?: number; outstandingKobo?: number; reason: string }) {
-    if (input.bps === undefined && input.outstandingKobo === undefined) throw new BadRequestException('say what to change: the share or the amount still owed');
+  /**
+   * The driver sets their own share, any time, from 0% to 50% of net earnings. They must agree to the change each time (agree: true), and
+   * the agreement is recorded with it. It applies to the next trip; what was already set aside stays.
+   */
+  async changeShare(driverId: string, bps: number, agree: boolean) {
+    if (agree !== true) throw new BadRequestException({ code: 'agreement_required', message: 'tick the agreement to confirm the new share' });
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query(`SELECT id, bps, status FROM vehicle_payment_plans WHERE driver_id = $1 AND status IN ('active', 'suspended', 'awaiting_agreement') FOR UPDATE`, [driverId])).rows[0];
+      if (!p) throw new NotFoundException('you do not have a vehicle payment plan');
+      const checked = await this.checkShare(bps, client);
+      if (checked === p.bps) throw new BadRequestException('that is already your share');
+      // changing it and agreeing to it is one act, so an awaiting plan becomes active at the new share
+      await client.query(`UPDATE vehicle_payment_plans SET bps = $2, status = CASE WHEN status = 'awaiting_agreement' THEN 'active' ELSE status END, agreement_accepted_at = now(), updated_at = now() WHERE id = $1`, [p.id, checked]);
+      await this.event(client, p.id, 'share_changed', 'driver', driverId, null, { before: { bps: p.bps }, after: { bps: checked }, agreedAt: new Date().toISOString() });
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+    return this.forDriver(driverId);
+  }
+
+  /**
+   * The driver's existing "change my share" call (the same one the apps use for other arrangements): the share changes now, and the driver has
+   * to agree to it before anything more is set aside, through the agreement step the apps already show. Returns false when there is no plan.
+   */
+  async proposeShare(driverId: string, bps: number): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query(`SELECT id, bps, status FROM vehicle_payment_plans WHERE driver_id = $1 AND status IN ('active', 'suspended', 'awaiting_agreement') FOR UPDATE`, [driverId])).rows[0];
+      if (!p) { await client.query('ROLLBACK'); return false; }
+      const checked = await this.checkShare(bps, client);
+      if (checked !== p.bps) {
+        await client.query(`UPDATE vehicle_payment_plans SET bps = $2, status = CASE WHEN status = 'active' THEN 'awaiting_agreement' ELSE status END, agreement_accepted_at = CASE WHEN status = 'active' THEN NULL ELSE agreement_accepted_at END, updated_at = now() WHERE id = $1`, [p.id, checked]);
+        await this.event(client, p.id, 'share_changed', 'driver', driverId, null, { before: { bps: p.bps }, after: { bps: checked }, driverMustAcceptAgain: p.status === 'active' });
+      }
+      await client.query('COMMIT');
+      return true;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async changeTerms(id: string, staffId: string, input: { outstandingKobo?: number; reason: string }) {
+    if (input.outstandingKobo === undefined) throw new BadRequestException('say what to change: the amount still owed. The share is the driver\'s own choice');
     const out = await this.mutate(id, ['awaiting_agreement', 'active'], async (client, p) => {
-      const bps = input.bps === undefined ? p.bps : await this.checkShare(input.bps, client);
+      const bps = p.bps;
       const outstanding = input.outstandingKobo === undefined ? Number(p.outstanding_kobo) : this.checkAmount(input.outstandingKobo);
       if (outstanding <= Number(p.saved)) throw new BadRequestException('the amount still owed cannot be less than what is already set aside: complete the plan instead');
       if (bps === p.bps && outstanding === Number(p.outstanding_kobo)) throw new BadRequestException('nothing would change');

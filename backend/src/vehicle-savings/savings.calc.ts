@@ -11,9 +11,9 @@
  * A driver is never asked for a share of money they did not earn, and the platform's commission is never reduced by it.
  */
 
-/** The smallest and largest share a plan may take: 1% and 90%. An approved setting can only narrow the top (see settings.types). */
-export const MIN_SAVINGS_BPS = 100;
-export const MAX_SAVINGS_BPS = 9000;
+/** The driver chooses the share: from 0% to 50% of their net earnings. An approved setting can only narrow the top (see settings.types). */
+export const MIN_SAVINGS_BPS = 0;
+export const MAX_SAVINGS_BPS = 5000;
 
 /**
  * What one trip contributes: the agreed share of the driver's earnings, rounded down to a whole kobo, but never more than what is
@@ -23,7 +23,7 @@ export function contributionKobo(driverShareKobo: number, bps: number, remaining
   for (const [name, v] of [['driver share', driverShareKobo], ['remaining', remainingKobo]] as const) {
     if (!Number.isSafeInteger(v) || v < 0) throw new RangeError(`${name} must be a whole number of kobo, got ${v}`);
   }
-  if (!Number.isInteger(bps) || bps < MIN_SAVINGS_BPS || bps > MAX_SAVINGS_BPS) throw new RangeError(`the share must be from ${MIN_SAVINGS_BPS / 100}% to ${MAX_SAVINGS_BPS / 100}%, got ${bps / 100}%`);
+  if (!Number.isInteger(bps) || bps < MIN_SAVINGS_BPS || bps > MAX_SAVINGS_BPS || (bps > 0 && bps < 100)) throw new RangeError(`the share must be 0% or from 1% to ${MAX_SAVINGS_BPS / 100}%, got ${bps / 100}%`);
   const share = Math.floor((driverShareKobo * bps) / 10_000);
   return Math.max(0, Math.min(share, remainingKobo));
 }

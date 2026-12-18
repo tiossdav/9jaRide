@@ -394,9 +394,10 @@ export class FleetService {
    * same step; when a business set it, they can only accept it as it is. Safe to repeat.
    */
   async acceptAgreement(driverId: string, bps?: number) {
-    // The apps use this one call for every agreement. A car still being paid for has its plan accepted here too (the share is set by an
-    // admin, so any share sent along is ignored), which means no app needs to change for the new arrangement.
+    // The apps use this one call for every agreement. A car still being paid for has its plan accepted here too, which means no app needs to change for the new arrangement.
     if (await this.savings.agreementPending(driverId)) {
+      // the share is the driver's own choice (0% to 50%); agreeing is the same act as choosing it
+      if (bps !== undefined) await this.savings.changeShare(driverId, bps, true).catch((e) => { if (!(e instanceof BadRequestException && /already your share/.test(e.message))) throw e; });
       await this.savings.accept(driverId);
       return this.driverTerms(driverId);
     }
@@ -416,6 +417,7 @@ export class FleetService {
 
   /** Only a share the driver chose themselves can be changed by them, and only for the next trips, never the past. */
   async setDriverShare(driverId: string, bps: number) {
+    if (await this.savings.proposeShare(driverId, bps)) return; // a car still being paid for: the driver's own 0% to 50%, agreed again before it applies
     if (!Number.isInteger(bps) || bps < 100 || bps > MAX_DEDUCTION_BPS) throw new BadRequestException(`the share must be between 1% and ${MAX_DEDUCTION_BPS / 100}%`);
     const a = (await this.pool.query(`SELECT id, deduction_set_by, owner_id FROM vehicle_assignments WHERE driver_id = $1 AND ended_at IS NULL`, [driverId])).rows[0];
     if (!a) throw new NotFoundException('you do not have a vehicle assigned');

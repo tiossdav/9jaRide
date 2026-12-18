@@ -31,7 +31,7 @@ function ProposeModal({ base, category, onClose, onDone }: { base?: Version; cat
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') });
   const confirm = useConfirm();
   const filled = Object.values(f).every((v) => v !== '') && (asap || !Number.isNaN(new Date(when).getTime()));
-  const money: [keyof typeof f, string][] = [['base', 'Base fare (₦)'], ['perKm', 'Distance fee (₦ per km)'], ['perMin', 'Time fee (₦ per minute)'], ['wait', 'Waiting fee (₦ per minute)'], ['stopover', 'Stopover waiting (₦ per minute, 0 = no stopovers)'], ['tax', 'Daily tax fee (₦)'], ['round', 'Round the total to the nearest (₦)']];
+  const money: [keyof typeof f, string][] = [['base', 'Base fare (₦)'], ['perKm', 'Distance fee (₦ per km)'], ['perMin', 'Time fee (₦ per minute)'], ['wait', 'Waiting fee (₦ per minute)'], ['stopover', 'Stopover waiting (₦ per minute, 0 = no stopovers)'], ['tax', 'LSG Tax (₦)'], ['round', 'Round the total to the nearest (₦)']];
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Propose new fees</h3>
@@ -100,7 +100,7 @@ export default function Pricing() {
             {([
               ['Base fare', naira(live.baseKobo), 'Flat'], ['Distance fee', `${naira(live.perKmKobo)} / km`, 'Flat'], ['Time fee', `${naira(live.perMinuteKobo)} / min`, 'Flat'],
               ['Waiting fee', `${naira(live.waitingPerMinuteKobo)} / min`, 'Flat'], ['Stopover waiting', live.stopoverPerMinuteKobo ? `${naira(live.stopoverPerMinuteKobo)} / min` : 'Not set', 'After the first 90 seconds of each stop'], ['Allowed waiting', `${Math.round(live.freeWaitingSeconds / 60)} minutes`, 'Minutes'],
-              ['Daily tax fee', naira(live.taxKobo), 'Flat'], ['Rounding step', naira(live.roundingStepKobo), 'Nearest'],
+              ['LSG Tax', naira(live.taxKobo), 'Flat'], ['Rounding step', naira(live.roundingStepKobo), 'Nearest'],
               ['Estimate range', `${live.estimateLowBps / 100}% to ${live.estimateHighBps / 100}%`, 'Percent'],
             ] as const).map(([name, amount, type]) => (
               <tr key={name}><td>{name}</td><td className="num">{amount}</td><td>{type}</td><td>{dateTime(live.effectiveFrom)}</td><td><span className="chip">Live</span></td></tr>

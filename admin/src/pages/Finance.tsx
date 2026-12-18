@@ -112,7 +112,8 @@ export function Payouts({ view }: { view?: PayoutView } = {}) {
 interface Adj { id: string; kind: string; userId: string; rideId: string | null; amountKobo: number; reason: string; status: string; createdAt: string; rejectedReason: string | null; providerReference: string | null }
 const ADJ_STATUS = [['PENDING_APPROVAL', 'Waiting'], ['POSTED', 'Posted'], ['REJECTED', 'Rejected']] as const;
 
-export function Adjustments() {
+/** [refundsOnly] is the Refund requests tab of the Wallet screen: the same requests and the same two-person approval, narrowed to refunds. */
+export function Adjustments({ refundsOnly = false }: { refundsOnly?: boolean } = {}) {
   const [status, setStatus] = useState<(typeof ADJ_STATUS)[number][0]>('PENDING_APPROVAL');
   const { data, error, reload } = useLoad<Adj[]>(`/admin/adjustments?status=${status}`);
   const [rejecting, setRejecting] = useState<Adj | null>(null);
@@ -122,14 +123,14 @@ export function Adjustments() {
   const act = useAction();
   return (
     <>
-      <div className="head"><div><h1>Refunds and adjustments</h1><div className="sub">Manual money movements. A second person approves each one.</div></div><div className="grow" /><button className="btn" onClick={() => setCreating(true)}>New adjustment</button></div>
+      <div className="head"><div>{refundsOnly ? <h3 style={{ fontSize: 15 }}>Refund requests</h3> : <h1>Refunds and adjustments</h1>}<div className="sub">{refundsOnly ? 'One person asks for a refund and a different person approves it.' : 'Manual money movements. A second person approves each one.'}</div></div><div className="grow" /><button className="btn" onClick={() => setCreating(true)}>{refundsOnly ? 'New refund request' : 'New adjustment'}</button></div>
       <div style={{ marginBottom: 14 }}><Segmented options={ADJ_STATUS} value={status} onChange={setStatus} /></div>
       {act.error && <div className="banner error" role="alert">{act.error}</div>}
       {!data ? <Loading error={error} retry={reload} /> : (
         <div className="card" style={{ padding: 0 }}>
-          {data.length === 0 ? <div className="empty">Nothing here.</div> : (
+          {(refundsOnly ? data.filter((a) => a.kind === 'refund') : data).length === 0 ? <div className="empty">Nothing here.</div> : (
             <table><thead><tr><th>Requested</th><th>Type</th><th>For</th><th className="num">Amount</th><th>Reason</th><th /></tr></thead><tbody>
-              {data.map((a) => (
+              {(refundsOnly ? data.filter((a) => a.kind === 'refund') : data).map((a) => (
                 <tr key={a.id}>
                   <td>{dateTime(a.createdAt)}</td><td>{title(a.kind)}</td>
                   <td><Link to={`/people/${a.userId}`} style={{ color: 'var(--accent)' }}>Profile</Link>{a.rideId && <> · <Link to={`/trips/${a.rideId}`} style={{ color: 'var(--accent)' }}>Trip</Link></>}</td>
@@ -144,7 +145,7 @@ export function Adjustments() {
         </div>
       )}
       {rejecting && <ReasonModal title="Reject adjustment" confirm="Reject" danger onClose={() => setRejecting(null)} onSubmit={async (reason) => { await post(`/admin/adjustments/${rejecting.id}/reject`, { reason }); setToast('Adjustment rejected'); reload(); }} />}
-      {creating && <AdjustModal onClose={() => setCreating(false)} onDone={() => { setToast('Sent for approval'); reload(); }} />}
+      {creating && <AdjustModal kind={refundsOnly ? 'refund' : undefined} onClose={() => setCreating(false)} onDone={() => { setToast('Sent for approval'); reload(); }} />}
       {confirm.node}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>

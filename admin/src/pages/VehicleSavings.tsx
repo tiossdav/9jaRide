@@ -23,7 +23,7 @@ interface Detail {
 }
 
 const STATUS = [['all', 'All'], ['active', 'Saving'], ['awaiting_agreement', 'Awaiting driver'], ['suspended', 'Suspended'], ['completed', 'Paid off'], ['cancelled', 'Cancelled']] as const;
-const EVENT: Record<string, string> = { approved: 'Approved', agreement_accepted: 'Driver accepted', terms_changed: 'Terms changed', suspended: 'Suspended', resumed: 'Resumed', completed: 'Completed', cancelled: 'Cancelled' };
+const EVENT: Record<string, string> = { approved: 'Approved', agreement_accepted: 'Driver accepted', terms_changed: 'Terms changed', share_changed: 'Driver changed their share', suspended: 'Suspended', resumed: 'Resumed', completed: 'Completed', cancelled: 'Cancelled' };
 
 export const savingsPill = (s: string) =>
   s === 'completed' ? <Pill tone="green">Paid off</Pill> : s === 'active' ? <Pill tone="blue">Saving</Pill> : s === 'awaiting_agreement' ? <Pill tone="amber">Awaiting driver</Pill>
@@ -152,26 +152,21 @@ export function VehicleSavingsDetail() {
   );
 }
 
-/** A change to the share or the amount still owed. It takes effect on future trips only, and the driver must accept it before anything is set aside. */
+/** A change to the amount still owed (the share is the driver's own choice). It takes effect on future trips only, and the driver must accept it before anything is set aside. */
 function TermsModal({ d, onClose, onDone }: { d: Detail; onClose: () => void; onDone: () => void }) {
   const p = d.plan;
-  const [share, setShare] = useState(String(p.bps / 100));
   const [owed, setOwed] = useState(moneyInput(String(p.outstandingKobo / 100)));
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
-  const bps = Math.round(Number(share) * 100);
   const kobo = toKobo(owed);
-  const shareOk = Number.isFinite(bps) && bps >= d.bounds.minBps && bps <= d.bounds.maxBps;
   const owedOk = Number.isFinite(kobo) && kobo > p.savedKobo;
-  const changed = bps !== p.bps || kobo !== p.outstandingKobo;
+  const changed = kobo !== p.outstandingKobo;
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Change the terms · {p.driverName}</h3>
       <div className="note">Applies to future trips only; what was already set aside stays. The driver must accept the new terms before anything more is set aside.</div>
       <div className="grid g2">
-        <div className="field"><label htmlFor="ts">Share of each trip (%)</label>
-          <input id="ts" className="input" inputMode="decimal" value={share} onChange={(e) => setShare(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="ts-help" />
-          <div id="ts-help" className={shareOk ? 'note' : 'error'}>From {d.bounds.minBps / 100}% to {d.bounds.maxBps / 100}% (the approved limit)</div></div>
+        <div className="field"><label>Share of each trip</label><div className="note">{pct(p.bps)}, chosen by the driver. Only they can change it.</div></div>
         <div className="field"><label htmlFor="to">Amount still owed (₦)</label>
           <input id="to" className="input" inputMode="decimal" value={owed} onChange={moneyChange(setOwed)} aria-describedby="to-help" />
           <div id="to-help" className={owedOk ? 'note' : 'error'}>Already set aside: {naira(p.savedKobo)}. It must be more than that.</div></div>
@@ -181,8 +176,8 @@ function TermsModal({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
       {error && <div className="error" role="alert">{error}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" disabled={busy || !shareOk || !owedOk || !changed || reason.trim().length < 3}
-          onClick={() => run(() => post(`/admin/vehicle-savings/${p.id}/terms`, { ...(bps !== p.bps ? { bps } : {}), ...(kobo !== p.outstandingKobo ? { outstandingKobo: kobo } : {}), reason: reason.trim() }), () => { onDone(); onClose(); })}>{busy ? 'Working…' : 'Change terms'}</button>
+        <button className="btn" disabled={busy || !owedOk || !changed || reason.trim().length < 3}
+          onClick={() => run(() => post(`/admin/vehicle-savings/${p.id}/terms`, { ...(kobo !== p.outstandingKobo ? { outstandingKobo: kobo } : {}), reason: reason.trim() }), () => { onDone(); onClose(); })}>{busy ? 'Working…' : 'Change terms'}</button>
       </div>
     </Modal>
   );

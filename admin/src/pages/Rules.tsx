@@ -10,6 +10,7 @@ export interface RevenueRules { commissionBps: number; taxBase: 'excluded' | 'in
 export interface CancellationRules { enabled: boolean; windowDays: number; minRequests: number; tiers: { fromPct: number; toPct: number; penaltyMinutes: number }[] }
 export interface ServiceAreaRules { enabled: boolean; areas: { name: string; lat: number; lng: number; radiusKm: number }[] }
 export interface VehicleSavingsRules { defaultBps: number; maxBps: number }
+export interface DispatchRules { maxRadiusKm: number }
 interface Version<T> { id: string; value: T; effectiveFrom: string; createdAt: string; createdBy: string; approvedBy: string | null; state: 'live' | 'scheduled' | 'pending' | 'superseded' }
 interface Payload<T> { current: T; versions: Version<T>[] }
 
@@ -23,7 +24,7 @@ const num = (s: string) => (s.trim() === '' ? NaN : Number(s));
  * A change needs a different admin to approve it, so nothing is edited in place and past trips stay explainable.
  */
 function RuleScreen<T>({ settingKey, title, intro, summary, Form, rows }: {
-  settingKey: 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings'; title: string; intro: string; summary: (v: T) => ReactNode;
+  settingKey: 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings' | 'dispatch'; title: string; intro: string; summary: (v: T) => ReactNode;
   Form: (p: { initial: T; onSubmit: (value: T, when: Date) => Promise<unknown>; onClose: () => void }) => ReactNode; rows: (v: T) => ReactNode;
 }) {
   const { data, error, reload } = useLoad<Payload<T>>(`/admin/settings/${settingKey}`);
@@ -278,5 +279,29 @@ export function VehicleSavingsSetup() {
           <div className="line"><span className="note">Most any plan may take</span><span>{pct(v.maxBps)}</span></div>
         </>
       )} />
+  );
+}
+
+
+// ---------------------------------------------------------------- Driver search radius
+
+function DispatchForm({ initial, onSubmit, onClose }: { initial: DispatchRules; onSubmit: (v: DispatchRules, when: Date) => Promise<unknown>; onClose: () => void }) {
+  const [km, setKm] = useState(String(initial.maxRadiusKm));
+  const [when, setWhen] = useState(localInput(new Date(Date.now() + 24 * 3600_000)));
+  const maxRadiusKm = num(km);
+  const valid = Number.isFinite(maxRadiusKm) && maxRadiusKm >= 0.5 && maxRadiusKm <= 20;
+  return (
+    <Shell title="Propose a change to the driver search radius" hint="Nearby drivers are asked first. If nobody accepts, the search widens in steps up to this distance, for at most 90 seconds. Each driver has 15 seconds to answer." onClose={onClose} when={when} setWhen={setWhen} canSave={valid}
+      onSave={() => onSubmit({ maxRadiusKm }, new Date(when))}>
+      <div className="field"><label htmlFor="ds-km">Largest search radius (km)</label><input id="ds-km" className="input" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+      {!valid && <div className="error">Use a distance from 0.5 to 20 km.</div>}
+    </Shell>
+  );
+}
+
+export function DriverSearchSetup() {
+  return (
+    <RuleScreen<DispatchRules> settingKey="dispatch" title="Driver Search" intro="How far from the pickup a driver is looked for" summary={(v) => `up to ${v.maxRadiusKm} km`} Form={DispatchForm}
+      rows={(v) => <div className="line"><span className="note">Largest search radius</span><span>{v.maxRadiusKm} km</span></div>} />
   );
 }
