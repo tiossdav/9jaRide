@@ -13,7 +13,7 @@ struct AccountTab: View {
         let scheduled = vm.schedules.reduce(0) { $0 + $1.rides.filter { $0.status == "SCHEDULED" }.count }
         let privacy = AmountPrivacy.shared
         ScreenPage {
-            CollapsingProfile(title: "Account", name: name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, header: {
+            CollapsingProfile(title: "Account", name: name, helpDot: vm.unreadMessages > 0, onHelp: { vm.push(.help) }, onRefresh: { vm.refreshWallet(); vm.refreshTrips(); vm.refreshInbox() }, header: {
                 Avatar(String(name.prefix(1)).uppercased(), size: 72, fontSize: 28, photo: vm.photo)
                 Txt(name, 20, 800).padding(.top, 6)
                 Txt(vm.profile?.phone ?? "", 13, 500, color: C.muted)

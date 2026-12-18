@@ -93,7 +93,8 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
             com.ninejaride.core.ui.components.BellButton(vm.unreadMessages > 0, { vm.push(Dest.Inbox) })
         }
 
-            Column(Modifier.weight(1f).softScroll().padding(top = 12.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.ninejaride.core.ui.components.PullRefresh({ vm.loadAccount(); vm.loadDestinationMode() }, Modifier.weight(1f)) {
+Column(Modifier.fillMaxSize().softScroll().padding(top = 12.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EarningsCard(vm)
 
         Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(mapHeight).clip(RoundedCornerShape(20.dp))) {
@@ -118,6 +119,7 @@ Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
         SosCard(vm)
         if (!vm.demo) PreferredRouteCard(vm)
     }
+}
         }
         // choosing the place for Preferred Route takes the whole screen
         if (vm.routePicking) {

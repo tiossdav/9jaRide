@@ -16,7 +16,6 @@ import { LedgerPage } from './pages/Insights';
 import VehicleDetail from './pages/VehicleDetail';
 import { VehiclePlanDetail, VehiclePlans } from './pages/VehiclePlans';
 import { VehicleSavings, VehicleSavingsDetail } from './pages/VehicleSavings';
-import HomeCards from './pages/HomeCards';
 import Vehicles from './pages/Vehicles';
 import { AssetTypes } from './pages/Catalog';
 import Promos from './pages/Promos';
@@ -28,7 +27,7 @@ import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
 import DriverReminders from './pages/DriverReminders';
 import LiveTrips from './pages/LiveTrips';
-import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup, DriverSearchSetup } from './pages/Rules';
+import { CancellationPolicy, OperatingArea, RevenueSetup } from './pages/Rules';
 import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
 import Live from './pages/Live';
@@ -72,7 +71,6 @@ export default function App() {
         <Route path="performance" element={<Performance />} />
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
         <Route path="people/:id" element={<Person />} />
-        <Route path="setup/home-cards" element={<HomeCards />} />
         <Route path="setup/bonus-rules" element={<BonusRules />} />
         <Route path="setup/bonus-awards" element={<BonusAwards />} />
         <Route path="referrals" element={<Referrals />} />
@@ -99,8 +97,6 @@ export default function App() {
         <Route path="setup/cancellation" element={<CancellationPolicy />} />
         <Route path="setup/reminders" element={<DriverReminders />} />
         <Route path="setup/operating-area" element={<OperatingArea />} />
-        <Route path="setup/vehicle-savings" element={<VehicleSavingsSetup />} />
-        <Route path="setup/driver-search" element={<DriverSearchSetup />} />
         <Route path="finances/stakeholders" element={<Navigate to="/finances/payout" replace />} />
         <Route path="promo" element={<Promos />} />
         <Route path="support" element={<SupportQueue />} />

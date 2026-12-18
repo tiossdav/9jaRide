@@ -62,6 +62,7 @@ fun AccountTab(vm: RiderViewModel) {
     val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
     com.ninejaride.core.ui.components.CollapsingProfile(
         title = "Account", name = name, onHelp = { vm.push(Dest.Help) }, helpDot = vm.unreadMessages > 0,
+        onRefresh = { vm.refreshWallet(); vm.refreshTrips(); vm.refreshInbox() },
         header = {
             Avatar(name.take(1).uppercase(), 72.dp, 28f, vm.photo)
             Gap(6.dp)
@@ -174,7 +175,8 @@ fun WalletTab(vm: RiderViewModel) {
 private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
     val held = (vm.wallet?.balanceKobo ?: 0) - (vm.wallet?.availableKobo ?: 0)
     val last = vm.walletTx.firstOrNull()
-    Column(modifier.softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    com.ninejaride.core.ui.components.PullRefresh({ vm.refreshWallet() }, modifier) {
+Column(Modifier.fillMaxSize().softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         com.ninejaride.core.ui.components.BalanceCard(
             label = "Available",
             amount = naira(vm.wallet?.availableKobo ?: 0, true),
@@ -201,6 +203,7 @@ private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
         }
         Gap(10.dp)
     }
+}
 }
 
 @Composable

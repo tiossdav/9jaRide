@@ -24,6 +24,8 @@ public struct CollapsingProfile<Header: View, Body: View>: View {
     let name: String
     let helpDot: Bool
     let onHelp: () -> Void
+    /// Called when the page is pulled down. Nothing happens on a pull when it is nil.
+    let onRefresh: (() -> Void)?
     let header: Header
     let content: Body
     @State private var offset: CGFloat = 0
@@ -31,8 +33,8 @@ public struct CollapsingProfile<Header: View, Body: View>: View {
     @State private var viewportHeight: CGFloat = 0
     private let fullRange: CGFloat = 150
 
-    public init(title: String, name: String, helpDot: Bool = false, onHelp: @escaping () -> Void, @ViewBuilder header: () -> Header, @ViewBuilder body: () -> Body) {
-        self.title = title; self.name = name; self.helpDot = helpDot; self.onHelp = onHelp; self.header = header(); self.content = body()
+    public init(title: String, name: String, helpDot: Bool = false, onHelp: @escaping () -> Void, onRefresh: (() -> Void)? = nil, @ViewBuilder header: () -> Header, @ViewBuilder body: () -> Body) {
+        self.title = title; self.name = name; self.helpDot = helpDot; self.onHelp = onHelp; self.onRefresh = onRefresh; self.header = header(); self.content = body()
     }
 
     public var body: some View {
@@ -62,6 +64,7 @@ public struct CollapsingProfile<Header: View, Body: View>: View {
                     }.padding(.horizontal, 20).padding(.bottom, 36)
                     .background(GeometryReader { g in Color.clear.preference(key: ProfileContentKey.self, value: g.size.height) })
                 }
+                .refreshable { onRefresh?() }
                 .background(GeometryReader { g in Color.clear.preference(key: ProfileViewportKey.self, value: g.size.height) })
                 .onPreferenceChange(ProfileContentKey.self) { contentHeight = $0 }
                 .onPreferenceChange(ProfileViewportKey.self) { viewportHeight = $0 }

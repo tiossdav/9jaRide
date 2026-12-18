@@ -72,7 +72,8 @@ fun TripsScreen(vm: DriverViewModel) {
                 Txt("Trips", 24f, 800)
                 Txt("Your completed trips", 13f, 500, C.Muted)
             }
-            Column(Modifier.weight(1f).softScroll().padding(bottom = 36.dp)) {
+            com.ninejaride.core.ui.components.PullRefresh({ vm.loadAccount() }, Modifier.weight(1f)) {
+Column(Modifier.fillMaxSize().softScroll().padding(bottom = 36.dp)) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (vm.trips.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -84,6 +85,7 @@ fun TripsScreen(vm: DriverViewModel) {
                 vm.trips.forEach { t -> TripCard(t) { vm.push(Dest.TripDetails(t.code)) } }
             }
         }
+}
         }
     }
 }
@@ -174,6 +176,7 @@ fun ProfileScreen(vm: DriverViewModel) {
     Box(Modifier.fillMaxSize()) {
         com.ninejaride.core.ui.components.CollapsingProfile(
             title = "Profile", name = p.name, onHelp = { vm.push(Dest.Help) }, helpDot = vm.unreadMessages > 0,
+        onRefresh = { vm.loadAccount() },
             header = {
                 Avatar(p.name.take(1), 72.dp, 28f, vm.photo)
                 Gap(6.dp)
