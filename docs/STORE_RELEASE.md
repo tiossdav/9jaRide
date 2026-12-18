@@ -1,11 +1,13 @@
 # Putting the apps in the stores
 
+The iPhone ids differ from Android on purpose: `com.naijaridepro.*` was already registered in another Apple developer account, and Apple keeps bundle ids unique across all accounts.
+
 Both apps are the same pair on both phones: **9jaRide** (rider) and **9jaRide Pro Driver**.
 
 | | Android (Google Play) | iPhone (App Store) |
 |---|---|---|
-| Rider | `com.naijaridepro.rider` | `com.naijaridepro.rider` |
-| Driver | `com.naijaridepro.driver` | `com.naijaridepro.driver` |
+| Rider | `com.naijaridepro.rider` | `com.ninejaride.rider` |
+| Driver | `com.naijaridepro.driver` | `com.ninejaride.driver` |
 
 These names can never be changed once an app is uploaded. Both apps talk to `https://api.9jaridepro.com`.
 
@@ -45,7 +47,7 @@ read -s RELEASE_KEY_PASSWORD; export RELEASE_KEY_PASSWORD
 ## iPhone
 
 ### 1. One time, in your Apple developer account
-1. **Identifiers:** create two App IDs with the bundle ids above and tick **Push Notifications**.
+1. **Identifiers:** create two App IDs with the iPhone bundle ids above and tick **Push Notifications**.
 2. **App Store Connect → Apps:** create the two apps with the same bundle ids.
 3. **Keys:** create an APNs key (.p8), download it once, and upload it in Firebase (Project settings → Cloud Messaging).
 4. **Firebase:** add the two iPhone apps, download each `GoogleService-Info.plist`, and put one in `ios/RiderApp/` and one in `ios/DriverApp/` (git ignores them).
