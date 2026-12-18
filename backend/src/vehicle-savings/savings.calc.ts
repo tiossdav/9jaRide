@@ -23,7 +23,7 @@ export function contributionKobo(driverShareKobo: number, bps: number, remaining
   for (const [name, v] of [['driver share', driverShareKobo], ['remaining', remainingKobo]] as const) {
     if (!Number.isSafeInteger(v) || v < 0) throw new RangeError(`${name} must be a whole number of kobo, got ${v}`);
   }
-  if (!Number.isInteger(bps) || bps < MIN_SAVINGS_BPS || bps > MAX_SAVINGS_BPS) throw new RangeError(`the share must be from ${MIN_SAVINGS_BPS / 100}% to ${MAX_SAVINGS_BPS / 100}%, got ${bps / 100}%`);
+  if (!Number.isInteger(bps) || bps < MIN_SAVINGS_BPS || bps > MAX_SAVINGS_BPS || (bps > 0 && bps < 100)) throw new RangeError(`the share must be 0% or from 1% to ${MAX_SAVINGS_BPS / 100}%, got ${bps / 100}%`);
   const share = Math.floor((driverShareKobo * bps) / 10_000);
   return Math.max(0, Math.min(share, remainingKobo));
 }

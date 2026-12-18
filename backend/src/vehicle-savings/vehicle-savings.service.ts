@@ -52,8 +52,8 @@ export class VehicleSavingsService {
 
   private async checkShare(bps: unknown, client?: Pool | PoolClient): Promise<number> {
     const b = await this.bounds(client);
-    if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < b.minBps || bps > b.maxBps) {
-      throw new BadRequestException(`the share must be a whole number of basis points from ${b.minBps} (${b.minBps / 100}%) to ${b.maxBps} (${b.maxBps / 100}%)`);
+    if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < b.minBps || bps > b.maxBps || (bps > 0 && bps < 100)) {
+      throw new BadRequestException(`the share must be 0% or from 1% to ${b.maxBps / 100}%`);
     }
     return bps;
   }

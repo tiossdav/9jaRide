@@ -276,7 +276,7 @@ export class DriverApplicationsService {
     if (arr.asks_payment_details) {
       owedKobo = input.payment?.outstandingKobo ?? NaN;
       if (!Number.isSafeInteger(owedKobo) || owedKobo < 100 || owedKobo > 100_000_000_000) throw new BadRequestException('enter how much you still owe on the vehicle');
-      if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 0 || input.deductionBps! > 5000) throw new BadRequestException('say what share of your net earnings you want to set aside (0% to 50%)');
+      if (!Number.isInteger(input.deductionBps) || input.deductionBps! < 0 || input.deductionBps! > 5000 || (input.deductionBps! > 0 && input.deductionBps! < 100)) throw new BadRequestException('say what share of your net earnings you want to set aside: 0%, or from 1% to 50%');
     }
 
     const p = input.personal;

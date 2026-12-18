@@ -30,6 +30,7 @@ describe('vehicle payment savings: what one trip contributes', () => {
     expect(() => contributionKobo(100, 2000, -5)).toThrow(RangeError);
     expect(() => contributionKobo(100, -1, 10)).toThrow(/0%/);
     expect(() => contributionKobo(100, 5001, 10)).toThrow(/50%/);
+    expect(() => contributionKobo(100, 50, 10)).toThrow(/1%/); // 0.5% is not a share: 0%, or 1% and up
     expect(() => contributionKobo(100, 20.5, 10)).toThrow(RangeError);
   });
 
