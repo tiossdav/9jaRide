@@ -37,6 +37,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>9jaRide uses the camera so you can take a profile photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>9jaRide lets you choose a profile photo from your library.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>9jaRide uses your location to set your pickup point and to show nearby drivers.</string>
 	<key>UIBackgroundModes</key>
