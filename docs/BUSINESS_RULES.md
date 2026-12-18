@@ -100,7 +100,7 @@ Only an administrator approves an application that involves a vehicle payment pl
 
 ### 8. Finding a driver and running a trip
 
-- Trip requests go first to nearby available drivers. If none accepts, the search radius widens gradually, up to a maximum of **3 km**, for up to **90 seconds**. Each driver has **15 seconds** to answer a request. The 3 km maximum is a setting, edited in Setup → Driver Search.
+- Trip requests go first to nearby available drivers. If none accepts, the search radius widens gradually, up to a maximum of **3 km**, for up to **90 seconds**. Each driver has **15 seconds** to answer a request. The 3 km maximum is a stored setting with no admin screen; changing it is done in the database.
 - A rider can book ahead, once or weekly. The earliest booking is about 30 minutes ahead, and the search starts shortly before pickup.
 - If no driver is found, the rider is told and is not charged.
 - Bookings may be limited to an operating area (all of Nigeria to start). Only where a trip starts and where drivers are matters, not where it ends.
@@ -165,6 +165,8 @@ Only an administrator approves an application that involves a vehicle payment pl
 | **Payout** | **Stakeholder Payouts** and **Driver Payouts**, each with four totals (total, awaiting approval, approved but unpaid, paid) and filters for approval, payment and date. | Two-person rule. The approver sees the warnings in section 5. |
 | **Promo** | Discount codes riders enter when booking. | The platform pays for every discount; drivers are paid in full. |
 
+*Not in the admin portal: the cards on the rider home screen (including Invite and Earn), the 0% to 50% limits on the vehicle savings share (each driver chooses their own share), and the driver search distance. They keep their current values and are changed in the database.*
+
 *Hidden from the menu but still working, reached from links inside other pages: driver debts, vehicle plans, vehicle savings, adjustments and the ledger.*
 
 ### Setup
@@ -175,13 +177,10 @@ Only an administrator approves an application that involves a vehicle payment pl
 | **Surge Areas** | Zones where fares are multiplied at set days and times. | Highest zone wins; never above the ceiling. |
 | **Asset Type** | The ride types riders can book, and the switch that pauses categories. | A ride type with no fees cannot be booked. While categories are paused nobody is asked for a type: one general ride ("Ride") is booked and driven, and its fees (Trip Fees) apply to every trip. To pause, every category must be switched off first and Ride must have approved fees; resuming means choosing which categories come back. |
 | **Revenue Setup** | The service charge percentage and who shares it. | Two-person rule; shares add up to 100%. |
-| **Driver Search** | The largest radius a driver is looked for (3 km to start). | Two-person rule; starts from a chosen date. |
 | **Cancellation Policy** | Penalties for drivers who cancel too often. | Off until switched on. |
 | **Operating Area** | Where bookings can start. | All of Nigeria to start. |
 | **Driver reminders** | Reminders sent to drivers. | |
-| **Rider home content** | The cards on the rider app's home screen, including Invite and Earn. | |
 | **Bonus Rules / Bonus Awards** | The maintenance and referral bonuses, and each award waiting for approval. | Paid from a funded account; approved before paying. |
-| **Vehicle Savings Share** | The 0% to 50% limits on the share of earnings set aside toward a car. Each driver chooses their own share within it. | Two-person rule. |
 
 ### Administration
 
@@ -203,4 +202,5 @@ Only an administrator approves an application that involves a vehicle payment pl
 5. **Bonus and referral amounts.** What each pays and when; whether drivers get a distance bonus.
 6. **Cancellation policy.** Whether to switch it on and with what penalties.
 7. **Launch.** Which ride types to open with, the launch city, and the operating area.
-8. **Email.** Termii delivery for some addresses is still stuck. A dedicated email provider may be needed for team emails.
+8. **Toll gates and car parks.** The list of places (name, map position, amount, toll or car park) is still to be sent. Until it is registered no toll or car park fee is added to any trip.
+9. **Email.** Termii delivery for some addresses is still stuck. A dedicated email provider may be needed for team emails.
