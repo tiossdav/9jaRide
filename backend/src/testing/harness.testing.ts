@@ -18,6 +18,7 @@ import { EMAIL_SENDER, SMS_SENDER } from '../messages/channels';
 
 export async function bootApp(opts: { otpMode?: 'test' | 'live'; rateLimit?: boolean; tripLimits?: boolean; bufferSeconds?: number } = {}) {
   process.env.JWT_SECRET = 'test-secret-' + 'x'.repeat(40);
+  process.env.MIN_ONLINE_BALANCE_KOBO ??= '0'; // most specs drive drivers with an empty wallet; the ₦1,000 go-online minimum has its own spec (business-rules.int.spec.ts)
   process.env.OTP_COOLDOWN_SECONDS = '0'; // specs ask for many codes in a row; the cooldown has its own spec
   process.env.OTP_MODE = opts.otpMode ?? 'live'; // real random codes and limits, unless a spec asks for the fixed test code
   process.env.RATE_LIMIT = opts.rateLimit ? 'on' : 'off'; // specs call the same routes again and again from one address; the ceilings have their own spec
