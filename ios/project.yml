@@ -57,6 +57,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: RiderApp/RiderApp.entitlements
         INFOPLIST_FILE: RiderApp/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"   # iPhone only (XcodeGen defaults app targets to iPhone+iPad)
   DriverApp:
     type: application
     platform: iOS
@@ -82,6 +83,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: DriverApp/DriverApp.entitlements
         INFOPLIST_FILE: DriverApp/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"   # iPhone only (XcodeGen defaults app targets to iPhone+iPad)
   RiderUITests:
     type: bundle.ui-testing
     platform: iOS
