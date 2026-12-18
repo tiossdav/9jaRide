@@ -11,9 +11,9 @@
  * A driver is never asked for a share of money they did not earn, and the platform's commission is never reduced by it.
  */
 
-/** The smallest and largest share a plan may take: 1% and 90%. An approved setting can only narrow the top (see settings.types). */
-export const MIN_SAVINGS_BPS = 100;
-export const MAX_SAVINGS_BPS = 9000;
+/** The driver chooses the share: from 0% to 50% of their net earnings. An approved setting can only narrow the top (see settings.types). */
+export const MIN_SAVINGS_BPS = 0;
+export const MAX_SAVINGS_BPS = 5000;
 
 /**
  * What one trip contributes: the agreed share of the driver's earnings, rounded down to a whole kobo, but never more than what is

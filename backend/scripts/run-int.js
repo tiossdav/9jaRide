@@ -25,7 +25,8 @@ async function ensureDatabase() {
 }
 
 ensureDatabase().then(() => {
-  const env = { ...process.env, INTEGRATION: '1', DATABASE_URL: testUrl, REDIS_URL: process.env.TEST_REDIS_URL || 'redis://localhost:6379/1', UPLOAD_DIR: require('path').join(require('os').tmpdir(), 'jaride-test-uploads') };
+  const env = { ...process.env, INTEGRATION: '1', MIN_ONLINE_BALANCE_KOBO: process.env.MIN_ONLINE_BALANCE_KOBO ?? '0', // most tests drive unfunded drivers; the minimum-balance rule has its own test
+       DATABASE_URL: testUrl, REDIS_URL: process.env.TEST_REDIS_URL || 'redis://localhost:6379/1', UPLOAD_DIR: require('path').join(require('os').tmpdir(), 'jaride-test-uploads') };
   // One file at a time: the suites share one database.
   const r = spawnSync(npx, ['jest', '--runInBand', ...process.argv.slice(2)], { stdio: 'inherit', env, shell: process.platform === 'win32' });
   process.exit(r.status ?? 1);

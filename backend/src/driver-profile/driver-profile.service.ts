@@ -69,7 +69,7 @@ export class DriverProfileService {
   async trips(driverId: string, limit = 30) {
     const { rows } = await this.pool.query(
       `SELECT r.id, r.short_code, r.payment_method, r.pickup_address, r.dropoff_address, r.created_at, COALESCE(r.promo_discount_kobo, 0)::bigint AS discount,
-              f.total_kobo, f.tax_kobo, f.distance_m, f.duration_s, f.waiting_s, f.stopover_s, COALESCE(tr.pickup_leg_m, 0) AS pickup_m, f.created_at AS finished_at, u.full_name AS rider,
+              f.total_kobo, f.tax_kobo, f.toll_kobo, f.booking_kobo, f.distance_m, f.duration_s, f.waiting_s, f.stopover_s, COALESCE(tr.pickup_leg_m, 0) AS pickup_m, f.created_at AS finished_at, u.full_name AS rider,
               (COALESCE((SELECT x.amount_kobo FROM vehicle_deductions x WHERE x.ride_id = r.id), 0) + COALESCE((SELECT x.amount_kobo FROM vehicle_payment_contributions x WHERE x.ride_id = r.id), 0))::bigint AS vehicle_kobo,
               (f.created_at AT TIME ZONE 'Africa/Lagos')::date = (now() AT TIME ZONE 'Africa/Lagos')::date AS today
          FROM rides r JOIN ride_fares f ON f.ride_id = r.id JOIN users u ON u.id = r.rider_id LEFT JOIN ride_tracking tr ON tr.ride_id = r.id
@@ -82,12 +82,12 @@ export class DriverProfileService {
     const items: any[] = [];
     for (const t of rows) {
       const rules = await this.settings.effective('revenue', t.created_at);
-      const { commission, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included');
+      const { commission, booking, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included', Number(t.toll_kobo), Number(t.booking_kobo));
       items.push({
         waitingS: t.waiting_s, stopoverS: t.stopover_s, pickupDistanceM: Number(t.pickup_m),
         fareLines: fareLines.filter((l) => l.ride_id === t.id).map((l) => ({ label: l.label, amountKobo: Number(l.amount_kobo) })),
         id: t.id, code: t.short_code, at: t.finished_at, paymentMethod: t.payment_method, pickup: t.pickup_address, dropoff: t.dropoff_address, rider: t.rider.split(' ')[0],
-        totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
+        totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, bookingFeeKobo: booking, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
       });
     }
     const today = items.filter((i) => i.today);
@@ -123,7 +123,7 @@ export class DriverProfileService {
   private savingsTerms(p: NonNullable<Awaited<ReturnType<VehicleSavingsService['summaryFor']>>>) {
     return {
       kind: 'savings', percent: p.percent, owner: null, targetKobo: p.outstandingKobo, paidKobo: p.savedKobo, accepted: !p.needsAgreement,
-      canChange: false, setBy: 'admin', status: p.status, remainingKobo: p.remainingKobo,
+      canChange: true, setBy: 'driver', minPercent: 0, maxPercent: 50, status: p.status, remainingKobo: p.remainingKobo, // the driver chooses 0% to 50% and agrees after every change
     };
   }
 

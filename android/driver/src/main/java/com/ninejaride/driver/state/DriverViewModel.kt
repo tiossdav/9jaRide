@@ -549,7 +549,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     fun finishSettlement() {
         val a = agreement
         val pct = agreementShare.toDoubleOrNull()
-        if (a != null && a.canChange && (pct == null || pct < 1.0 || pct > 90.0)) { settleError = "Choose a share between 1% and 90%."; return }
+        if (a != null && a.canChange && (pct == null || pct < 0.0 || pct > 90.0)) { settleError = "Choose a share between 0% and 50% for a car you are paying for, or 1% and 90% otherwise."; return }
         if (!agreementTicked) { settleError = "Tick the box to say you agree."; return }
         viewModelScope.launch {
             settling = true; settleError = null
@@ -602,7 +602,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 a.asksForOwner && !phoneOk(ownerPhone) -> "Enter the owner's 11-digit phone number."
                 a.asksForOwner && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings goes toward the car, between 1% and 90%."
                 a.asksForPaymentDetails && owedKobo() < 100 -> "Enter how much you still owe on the vehicle."
-                a.asksForPaymentDetails && (sharePercent.toDoubleOrNull() ?: 0.0) !in 1.0..90.0 -> "Choose what share of your earnings to set aside, between 1% and 90%."
+                a.asksForPaymentDetails && !AgreementRules.shareOk(sharePercent) -> "Choose what share of your net earnings to set aside, from 0% to 50%."
                 else -> AgreementRules.problem(agreementFields(), agreedSig)
             }
             else -> when {

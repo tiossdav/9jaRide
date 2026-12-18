@@ -8,7 +8,7 @@ export interface Posting {
   amountKobo: Kobo; // signed: credit positive, debit negative
 }
 
-export const COMMISSION_BPS = 1200; // 12%, kept as versioned data in Revenue Setup later (spec decision default)
+export const COMMISSION_BPS = 1000; // 10% of the fare before tax, kept as versioned data in Revenue Setup later (spec decision default)
 
 export const walletCode = (userId: string) => `wallet:${userId}`;
 
@@ -25,12 +25,15 @@ export function planTopUp(userId: string, amount: Kobo): Posting[] {
  * Split a fare. The flat daily tax is remitted to its own account and is not commissionable;
  * commission is taken on the rest (rounding line included). Assumption, pending the accountant (spec decision).
  */
-export function splitFare(fare: Kobo, tax: Kobo, bps: number, taxCommissionable = false): { commission: Kobo; driverShare: Kobo } {
+export function splitFare(fare: Kobo, tax: Kobo, bps: number, taxCommissionable = false, toll: Kobo = 0, booking: Kobo = 0): { commission: Kobo; booking: Kobo; driverShare: Kobo } {
   if (!Number.isSafeInteger(tax) || tax < 0 || tax > fare) throw new RangeError(`tax must be between 0 and the fare, got ${tax}`);
   // taxCommissionable: the commission is worked out on the whole fare, tax line included (an admin setting).
-  const commission = percentOf(taxCommissionable ? fare : fare - tax, bps);
-  if (commission + tax > fare) throw new RangeError(`commission ${commission} and tax ${tax} are more than the fare ${fare}`);
-  return { commission, driverShare: fare - tax - commission };
+  // Tolls and car-park fees were paid out by the driver: they are not commissionable and stay in the driver's share.
+  // The booking fee is the platform's own, so it comes off first too: the service charge is a percentage of what is left. The driver's share is the
+  // fare less the tax, the booking fee and the service charge (a toll stays in it).
+  const commission = percentOf(Math.max(0, (taxCommissionable ? fare : fare - tax) - toll - booking), bps);
+  if (commission + tax + booking > fare) throw new RangeError(`commission ${commission}, booking fee ${booking} and tax ${tax} are more than the fare ${fare}`);
+  return { commission, booking, driverShare: fare - tax - booking - commission };
 }
 
 function assertDiscount(discount: Kobo, fare: Kobo) {
@@ -38,10 +41,10 @@ function assertDiscount(discount: Kobo, fare: Kobo) {
 }
 
 /** Wallet trip: rider wallet -> driver wallet (fare minus tax minus commission), platform commission and tax. */
-export function planWalletTrip(riderId: string, driverId: string, fare: Kobo, tax: Kobo = 0, bps = COMMISSION_BPS, taxCommissionable = false, discount: Kobo = 0, deduction?: OwnerDeduction): Posting[] {
+export function planWalletTrip(riderId: string, driverId: string, fare: Kobo, tax: Kobo = 0, bps = COMMISSION_BPS, taxCommissionable = false, discount: Kobo = 0, deduction?: OwnerDeduction, toll: Kobo = 0, bookingFee: Kobo = 0): Posting[] {
   assertKobo(fare, 'fare');
   assertDiscount(discount, fare);
-  const { commission, driverShare } = splitFare(fare, tax, bps, taxCommissionable);
+  const { commission, booking, driverShare } = splitFare(fare, tax, bps, taxCommissionable, toll, bookingFee);
   const owed = deduction?.amountKobo ?? 0;
   if (owed < 0 || owed > driverShare) throw new RangeError(`the vehicle deduction ${owed} is more than the driver's share ${driverShare}`);
   // A promo code lowers what the rider pays; the platform makes up the difference, so the driver's share is untouched.
@@ -51,6 +54,7 @@ export function planWalletTrip(riderId: string, driverId: string, fare: Kobo, ta
   if (driverShare - owed > 0) postings.push({ account: walletCode(driverId), amountKobo: driverShare - owed });
   if (owed > 0 && deduction) postings.push({ account: deduction.account, amountKobo: owed }); // the owner's part of what the driver earned
   if (commission > 0) postings.push({ account: 'platform:commission', amountKobo: commission });
+  if (booking > 0) postings.push({ account: 'platform:booking_fee', amountKobo: booking });
   if (tax > 0) postings.push({ account: 'platform:tax', amountKobo: tax });
   return postings;
 }
@@ -60,20 +64,21 @@ export function planWalletTrip(riderId: string, driverId: string, fare: Kobo, ta
  * they collected on the platform's behalf. It is a debt, so it can push their wallet negative
  * (spec: "Cash earnings and payouts").
  */
-export function planCashTrip(driverId: string, fare: Kobo, tax: Kobo = 0, bps = COMMISSION_BPS, taxCommissionable = false, discount: Kobo = 0, deduction?: OwnerDeduction): Posting[] {
+export function planCashTrip(driverId: string, fare: Kobo, tax: Kobo = 0, bps = COMMISSION_BPS, taxCommissionable = false, discount: Kobo = 0, deduction?: OwnerDeduction, toll: Kobo = 0, bookingFee: Kobo = 0): Posting[] {
   assertKobo(fare, 'fare');
   assertDiscount(discount, fare);
-  const { commission, driverShare } = splitFare(fare, tax, bps, taxCommissionable);
+  const { commission, booking, driverShare } = splitFare(fare, tax, bps, taxCommissionable, toll, bookingFee);
   const toOwner = deduction?.amountKobo ?? 0;
   if (toOwner < 0 || toOwner > driverShare) throw new RangeError(`the vehicle deduction ${toOwner} is more than the driver's share ${driverShare}`);
   // The rider paid the driver less cash because of the promo; the platform pays the driver the difference.
   // The driver also holds the owner's part of the cash, so that comes off their wallet too and goes to the owner.
-  const owed = commission + tax - discount + toOwner;
+  const owed = commission + booking + tax - discount + toOwner;
   const postings: Posting[] = [];
   if (owed !== 0) postings.push({ account: walletCode(driverId), amountKobo: -owed });
   if (toOwner > 0 && deduction) postings.push({ account: deduction.account, amountKobo: toOwner });
   if (discount > 0) postings.push({ account: 'platform:promo', amountKobo: -discount });
   if (commission > 0) postings.push({ account: 'platform:commission', amountKobo: commission });
+  if (booking > 0) postings.push({ account: 'platform:booking_fee', amountKobo: booking });
   if (tax > 0) postings.push({ account: 'platform:tax', amountKobo: tax });
   return postings;
 }

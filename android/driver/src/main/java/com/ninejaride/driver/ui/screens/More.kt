@@ -424,9 +424,9 @@ private fun ShareSection(vm: DriverViewModel, t: com.ninejaride.driver.state.Veh
     if (t.ownerName.isNotBlank()) LabeledBox("Paid to", t.ownerName)
     t.targetKobo?.let { LabeledBox("Paid so far", naira(t.paidKobo) + " of " + naira(it)) } ?: LabeledBox("Paid so far", naira(t.paidKobo))
     if (t.canChange) {
-        com.ninejaride.core.ui.components.InputField("Change the share (%)", text, { text = it.filter { c -> c.isDigit() || c == '.' }.take(5); vm.termsError = null }, "1 to 90", KeyboardType.Decimal,
+        com.ninejaride.core.ui.components.InputField("Change the share (%)", text, { text = it.filter { c -> c.isDigit() || c == '.' }.take(5); vm.termsError = null }, "0 to 50", KeyboardType.Decimal,
             helper = "The new share applies from your next trip. Past trips stay as they were.")
         vm.termsError?.let { Txt(it, 12.5f, 600, C.Red) }
-        Btn(if (vm.termsBusy) "Saving..." else "Save share", { val p = text.toDoubleOrNull() ?: 0.0; if (p in 1.0..90.0) vm.saveShare(p) else vm.termsError = "Choose a share between 1% and 90%." }, Modifier.fillMaxWidth(), enabled = !vm.termsBusy && text.toDoubleOrNull() != t.percent)
+        Btn(if (vm.termsBusy) "Saving..." else "Save share", { val p = text.toDoubleOrNull() ?: 0.0; if (p in 0.0..90.0) vm.saveShare(p) else vm.termsError = "Choose a share between 0% and 50% for a car you are paying for, or 1% and 90% otherwise." }, Modifier.fillMaxWidth(), enabled = !vm.termsBusy && text.toDoubleOrNull() != t.percent)
     } else Txt("This share is set by ${t.ownerName.ifBlank { "the owner" }}. You cannot change it. Ask them if it needs to change.", 12.5f, 500, C.Muted)
 }

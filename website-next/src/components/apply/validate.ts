@@ -1,6 +1,6 @@
 import type { Arrangement } from "@/lib/driverApi";
 import { VERIFY_MESSAGES } from "@/lib/messages";
-import { emailOk, isAdult, isFuture, isTooFarAway, neededDocuments, owedOk, phoneOk, plateOk, PLATE_MESSAGE, shareOk, toIsoDate } from "@/lib/applyRules";
+import { emailOk, isAdult, isFuture, isTooFarAway, neededDocuments, owedOk, phoneOk, plateOk, PLATE_MESSAGE, payShareOk, shareOk, toIsoDate } from "@/lib/applyRules";
 import { agreementProblems } from "./agreementRules";
 import type { Draft } from "./draft";
 
@@ -46,7 +46,7 @@ export function vehicleProblems(d: Draft, a: Arrangement | null): Problems {
   }
   if (a?.asksForPaymentDetails) {
     if (!owedOk(d.owed)) p.owed = "Enter how much you still owe on the vehicle.";
-    if (!shareOk(d.share)) p.share = "Choose what share of your earnings to set aside, between 1% and 90%.";
+    if (!payShareOk(d.share)) p.share = "Choose what share of your net earnings to set aside, from 0% to 50%.";
   }
   // the vehicle agreement: read, and accepted by the driver
   Object.assign(p, agreementProblems(d));

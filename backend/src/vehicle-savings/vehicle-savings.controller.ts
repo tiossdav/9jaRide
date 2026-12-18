@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseInterceptors } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { VehicleSavingsService } from './vehicle-savings.service';
@@ -11,10 +11,14 @@ class ListQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
 }
 
+class ShareDto {
+  @IsInt() @Min(0) @Max(5000) bps!: number;
+  @IsBoolean() agree!: boolean;
+}
+
 class ReasonDto { @IsString() @MinLength(3) @MaxLength(500) reason!: string; }
 
 class TermsDto {
-  @IsOptional() @IsInt() @Min(100) @Max(9000) bps?: number;
   @IsOptional() @IsInt() @Min(100) @Max(100_000_000_000) outstandingKobo?: number;
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
 }
@@ -65,4 +69,8 @@ export class DriverVehicleSavingsController {
 
   @Post('accept') @HttpCode(200)
   accept(@CurrentUser() me: Principal) { return this.savings.accept(me.id); }
+
+  /** The driver changes their own share (0% to 50% of net earnings). Ticking the agreement is required every time. */
+  @Post('share') @HttpCode(200)
+  share(@CurrentUser() me: Principal, @Body() dto: ShareDto) { return this.savings.changeShare(me.id, dto.bps, dto.agree); }
 }

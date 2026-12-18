@@ -6,7 +6,7 @@ import { AuditCritical, StaffAuditInterceptor } from '../common/audit.intercepto
 import { SettingsService } from './settings.service';
 import { SettingKey } from './settings.types';
 
-enum Key { revenue = 'revenue', cancellation = 'cancellation', service_area = 'service_area', vehicle_savings = 'vehicle_savings' }
+enum Key { revenue = 'revenue', cancellation = 'cancellation', service_area = 'service_area', vehicle_savings = 'vehicle_savings', dispatch = 'dispatch' }
 
 class ProposeDto {
   @IsObject() value!: Record<string, unknown>;

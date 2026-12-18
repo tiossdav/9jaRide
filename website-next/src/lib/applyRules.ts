@@ -62,6 +62,8 @@ export const latestExpiryIso = (kind: keyof typeof EXPIRY_YEARS, now: Date = new
 export const isTooFarAway = (iso: string, kind: keyof typeof EXPIRY_YEARS, now: Date = new Date()) => iso > latestExpiryIso(kind, now);
 
 /** The share of earnings that goes toward someone else's car: 1% to 90%, sent to the server in basis points. */
+/** A car still being paid for: the driver chooses 0% to 50% of their net earnings. */
+export const payShareOk = (v: string) => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= 0 && n <= 50; };
 export const shareOk = (v: string) => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= 1 && n <= 90; };
 export const shareBps = (v: string) => Math.round(Number(v) * 100);
 /** What is still owed on the car, typed in naira (commas allowed), as kobo. */

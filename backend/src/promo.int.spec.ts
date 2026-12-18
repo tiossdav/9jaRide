@@ -24,7 +24,7 @@ describe('who pays for a discount', () => {
   const of = (ps: { account: string; amountKobo: number }[], a: string) => ps.find((p) => p.account === a)?.amountKobo ?? 0;
 
   it('charges the rider less, keeps the driver whole, and bills the platform', () => {
-    const plain = planWalletTrip('r', 'd', 226_000, 3_000);
+    const plain = planWalletTrip('r', 'd', 226_000, 3_000, 1200);
     const promo = planWalletTrip('r', 'd', 226_000, 3_000, 1200, false, 50_000);
     expect(of(promo, 'wallet:r')).toBe(-176_000);
     expect(of(promo, 'wallet:d')).toBe(of(plain, 'wallet:d')); // the driver's share is untouched
@@ -38,7 +38,7 @@ describe('who pays for a discount', () => {
     expect(sum(p)).toBe(0);
   });
   it('on a cash trip, pays the driver back the cash the rider did not hand over', () => {
-    const plain = planCashTrip('d', 226_000, 3_000);
+    const plain = planCashTrip('d', 226_000, 3_000, 1200);
     const promo = planCashTrip('d', 226_000, 3_000, 1200, false, 50_000);
     expect(of(promo, 'wallet:d')).toBe(of(plain, 'wallet:d') + 50_000);
     expect(of(promo, 'platform:promo')).toBe(-50_000);

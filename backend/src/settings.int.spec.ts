@@ -20,7 +20,7 @@ suite('editable rules, categories and commission shares', () => {
     const support = await h.staff('support');
     const rider = await h.login('rider');
     const got = (await h.http().get('/admin/settings/revenue').set(h.auth(support.token)).expect(200)).body;
-    expect(got.current).toMatchObject({ commissionBps: 1200, taxBase: 'excluded' });
+    expect(got.current).toMatchObject({ commissionBps: 1000, taxBase: 'excluded' });
     expect(got.versions.some((v: { state: string }) => v.state === 'live')).toBe(true);
     await h.http().post('/admin/settings/revenue').set(h.auth(support.token)).send({ value: revenue, effectiveFrom: farFuture() }).expect(403);
     await h.http().get('/admin/settings/revenue').set(h.auth(rider.token)).expect(403);
@@ -91,7 +91,7 @@ suite('editable rules, categories and commission shares', () => {
     await h.http().delete(`/admin/settings/versions/${made.id}`).set(h.auth(b.token)).expect(409); // approved is permanent
 
     const settings = h.app.get(SettingsService);
-    expect(await settings.effective('revenue')).toMatchObject({ commissionBps: 1200 }); // not yet
+    expect(await settings.effective('revenue')).toMatchObject({ commissionBps: 1000 }); // not yet
     expect(await settings.effective('revenue', new Date(Date.parse(when) + 1000))).toMatchObject({ commissionBps: 1500, taxBase: 'included' });
     expect(await settings.effective('revenue', new Date('2000-01-01'))).toMatchObject({ commissionBps: 1200 }); // the past stays as it was
   });

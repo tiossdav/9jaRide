@@ -4,7 +4,7 @@ import { Link, useCanOpenTrips } from '../links';
 import { TrendChart } from '../charts';
 import { APPROVAL_OPTIONS, DateFilter, FilterMenu, FilterSelect, NO_RANGE, NumberedPager, PAYMENT_OPTIONS, Range } from '../filters';
 import { Icon, Loading, Pill, Stat, dateTime, initials, naira, title, useLoad } from '../ui';
-import { PaymentProblems, Payouts, PlatformAccounts } from './Finance';
+import { Adjustments, PaymentProblems, Payouts, PlatformAccounts } from './Finance';
 import { StakeholderPayouts } from './Catalog';
 
 /** A date like "Oct 03, 2026" from a YYYY-MM-DD day. */
@@ -142,12 +142,12 @@ export function WalletTransactions({ userId }: { userId?: string }) {
 }
 
 export function Wallet() {
-  const [tab, setTab] = useState<'transactions' | 'accounts'>('transactions');
+  const [tab, setTab] = useState<'transactions' | 'refunds' | 'accounts'>('transactions');
   return (
     <>
       <div className="head"><div><h1>Wallet</h1><div className="sub">Credits, debits and balances across driver and customer wallets</div></div></div>
-      <Tabs tabs={[['transactions', 'Transactions'], ['accounts', 'Platform accounts']] as const} value={tab} onChange={setTab} />
-      {tab === 'transactions' ? <WalletTransactions /> : <PlatformAccounts />}
+      <Tabs tabs={[['transactions', 'Transactions'], ['refunds', 'Refund requests'], ['accounts', 'Platform accounts']] as const} value={tab} onChange={setTab} />
+      {tab === 'transactions' ? <WalletTransactions /> : tab === 'refunds' ? <Adjustments refundsOnly /> : <PlatformAccounts />}
     </>
   );
 }

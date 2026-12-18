@@ -175,7 +175,7 @@ extension DriverViewModel {
             if a.asksForOwner && !phoneOk(f.ownerPhone) { return "Enter the owner's 11-digit phone number." }
             if a.asksForOwner, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings goes toward the car, between 1% and 90%." }
             if a.asksForPaymentDetails && owedKobo(f) < 100 { return "Enter how much you still owe on the vehicle." }
-            if a.asksForPaymentDetails, !(1.0...90.0).contains(Double(f.sharePercent) ?? 0) { return "Choose what share of your earnings to set aside, between 1% and 90%." }
+            if a.asksForPaymentDetails, !AgreementRules.shareOk(f.sharePercent) { return "Choose what share of your net earnings to set aside, from 0% to 50%." }
             return AgreementRules.problem(f)
         default:
             if f.licenceNumber.trimmingCharacters(in: .whitespaces).count < 4 { return "Enter your driver's licence number." }
@@ -428,7 +428,7 @@ extension DriverViewModel {
     public func finishSettlement() {
         let a = agreement
         let pct = Double(agreementShare)
-        if let a, a.canChange, pct == nil || pct! < 1.0 || pct! > 90.0 { settleError = "Choose a share between 1% and 90%."; return }
+        if let a, a.canChange, pct == nil || pct! < 0.0 || pct! > 90.0 { settleError = "Choose a share between 0% and 50% for a car you are paying for, or 1% and 90% otherwise."; return }
         if !agreementTicked { settleError = "Tick the box to say you agree."; return }
         Task { [weak self] in
             guard let self else { return }

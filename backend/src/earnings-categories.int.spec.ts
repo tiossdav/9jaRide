@@ -102,7 +102,7 @@ suite('driver earnings by vehicle category', () => {
       expect(t.done.serviceChargeKobo).toBe(ta.done.serviceChargeKobo);
       expect(t.done.serviceChargeKobo).toBe(t.done.commissionKobo); // one figure, two names for older apps
       // the driver's share is what is left after both, whatever the category
-      expect(t.done.payoutBeforeVehicleKobo).toBe(t.done.totalKobo - t.done.taxKobo - t.done.serviceChargeKobo);
+      expect(t.done.payoutBeforeVehicleKobo).toBe(t.done.totalKobo - t.done.taxKobo - t.done.bookingFeeKobo - t.done.serviceChargeKobo);
       expect(t.done.driverEarnKobo).toBe(t.done.payoutBeforeVehicleKobo);
       // the final payout is the driver's share less the vehicle line, and nothing else
       expect(t.done.netPayoutKobo).toBe(t.done.payoutBeforeVehicleKobo - (t.done.vehicle?.amountKobo ?? 0));
@@ -141,7 +141,7 @@ suite('driver earnings by vehicle category', () => {
       expect(e.find((x) => x.code === 'platform:tax')!.kobo).toBe(ta.done.taxKobo);
     }
     const [bA, bB, bC1, bC2] = books;
-    expect(bA.map((x) => x.kind).sort()).toEqual(['commission', 'tax', 'wallet', 'wallet']); // rider, driver, service charge, tax: no vehicle entry
+    expect(bA.map((x) => x.kind).sort()).toEqual(['commission', 'platform', 'tax', 'wallet', 'wallet']); // rider, driver, service charge, booking fee, tax: no vehicle entry
     const vehicleEntry = (e: typeof bA, kind: string) => e.find((x) => x.kind === kind)!;
     expect(vehicleEntry(bB, 'vehicle_savings').kobo).toBe(cutB); // one separate entry, in an account that is not platform revenue
     expect(vehicleEntry(bC1, 'owner').kobo).toBe(cutC1);
@@ -173,9 +173,8 @@ suite('driver earnings by vehicle category', () => {
     const b = await paymentPlanDriver(2000);
     const first = await trip(rider, b);
     const planId = (await h.pool.query(`SELECT id FROM vehicle_payment_plans WHERE driver_id = $1`, [b.id])).rows[0].id as string;
-    const admin = await h.staff('admin');
-    await h.http().post(`/admin/vehicle-savings/${planId}/terms`).set(h.auth(admin.token)).send({ bps: 1000, reason: 'driver asked for a lower share' }).expect(200);
-    await h.http().post('/driver/vehicle-terms/accept').set(h.auth(b.token)).send({}).expect(200);
+    expect(planId).toBeTruthy();
+    await h.http().post('/driver/vehicle-savings/share').set(h.auth(b.token)).send({ bps: 1000, agree: true }).expect(200); // the driver chooses a lower share and agrees
     const second = await trip(rider, b);
     expect(first.done.vehicle).toMatchObject({ percent: 20 });
     expect(second.done.vehicle).toMatchObject({ percent: 10, cumulativeKobo: first.done.vehicle.amountKobo + second.done.vehicle.amountKobo });

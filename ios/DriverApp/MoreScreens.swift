@@ -244,7 +244,7 @@ private struct ShareSection: View {
             Txt("The new share applies from your next trip. Past trips stay as they were.", 12, 500, color: C.muted)
             if let e = vm.termsError { Txt(e, 12.5, 600, color: C.red) }
             Btn(vm.termsBusy ? "Saving..." : "Save share", enabled: !vm.termsBusy && Double(text) != t.percent) {
-                if let p = Double(text), p >= 1, p <= 90 { vm.saveShare(percent: p) } else { vm.termsError = "Choose a share between 1% and 90%." }
+                if let p = Double(text), p >= 0, p <= 90 { vm.saveShare(percent: p) } else { vm.termsError = "Choose a share between 0% and 50% for a car you are paying for, or 1% and 90% otherwise." }
             }
         } else { Txt("This share is set by \(t.ownerName.isEmpty ? "the owner" : t.ownerName). You cannot change it. Ask them if it needs to change.", 12.5, 500, color: C.muted) }
     }

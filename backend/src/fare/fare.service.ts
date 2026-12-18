@@ -175,7 +175,8 @@ export class FareService {
 
     if (!ride.pricing_version_id) throw new Error(`ride ${rideId} was never priced: no quote attached`);
     const versionRow = (await client.query(`SELECT * FROM pricing_versions WHERE id = $1`, [ride.pricing_version_id])).rows[0];
-    const fare = computeFare(ratesFromRow(versionRow, ride.surge_bps ?? NO_SURGE), measured);
+    const charges = await this.tollsFor(client, rideId);
+    const fare = computeFare(ratesFromRow(versionRow, ride.surge_bps ?? NO_SURGE), measured, charges);
 
     // The estimate guard is an open decision (spec). Until it is made, a fare above the shown range is
     // charged as computed but flagged for review, never silently capped or ignored.
@@ -184,11 +185,11 @@ export class FareService {
 
     await client.query(
       `INSERT INTO ride_fares (ride_id, pricing_version_id, distance_m, duration_s, waiting_s,
-                               subtotal_kobo, rounding_kobo, tax_kobo, total_kobo, outside_quote_range, stopover_s)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                               subtotal_kobo, rounding_kobo, tax_kobo, total_kobo, outside_quote_range, stopover_s, toll_kobo, booking_kobo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         rideId, ride.pricing_version_id, measured.distanceM, measured.durationS, measured.waitingS,
-        fare.subtotalKobo, fare.roundingKobo, fare.taxKobo, fare.totalKobo, outsideQuoteRange, measured.stopoverS ?? 0,
+        fare.subtotalKobo, fare.roundingKobo, fare.taxKobo, fare.totalKobo, outsideQuoteRange, measured.stopoverS ?? 0, fare.tollKobo, fare.bookingKobo,
       ],
     );
     for (const [i, line] of fare.lines.entries()) {
@@ -198,6 +199,26 @@ export class FareService {
       );
     }
     return { ...fare, rideId, outsideQuoteRange, created: true };
+  }
+
+  /**
+   * Tolls and car parks on a finished trip, from the places staff have recorded (toll_points). A toll is charged when the driver's GPS trail
+   * during the trip passed within the point's radius; a car park when the pickup or drop-off is inside one. Each place is charged once.
+   */
+  private async tollsFor(client: PoolClient, rideId: string): Promise<{ toll: number; parking: number }> {
+    const { rows } = await client.query(
+      `SELECT tp.kind, tp.amount_kobo FROM toll_points tp, rides r
+        WHERE r.id = $1 AND tp.active AND (
+          (tp.kind = 'toll' AND r.driver_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM driver_location_points p
+             WHERE p.driver_id = r.driver_id
+               AND p.recorded_at BETWEEN COALESCE((SELECT max(h.created_at) FROM ride_status_history h WHERE h.ride_id = r.id AND h.to_status = 'IN_TRANSIT'), r.created_at) AND now()
+               AND ST_DWithin(p.location, tp.location, tp.radius_m)))
+          OR (tp.kind = 'car_park' AND (ST_DWithin(r.dropoff, tp.location, tp.radius_m) OR ST_DWithin(r.pickup, tp.location, tp.radius_m))))`,
+      [rideId],
+    );
+    const sum = (k: string) => rows.filter((x) => x.kind === k).reduce((t, x) => t + Number(x.amount_kobo), 0);
+    return { toll: sum('toll'), parking: sum('car_park') };
   }
 
   /** The receipt: stored lines exactly as charged, never recomputed from current prices. */
@@ -214,10 +235,12 @@ export class FareService {
     ).rows;
     return {
       rideId,
-      lines: lines.map((l) => ({ kind: l.kind, label: l.kind === 'service' ? 'Booking Fee' : l.label, amountKobo: Number(l.amount_kobo) })),
+      lines: lines.map((l) => ({ kind: l.kind, label: l.kind === 'service' ? 'Booking Fee' : l.kind === 'tax' ? 'LSG Tax' : l.label, amountKobo: Number(l.amount_kobo) })),
       subtotalKobo: Number(fare.subtotal_kobo),
       roundingKobo: Number(fare.rounding_kobo),
       taxKobo: Number(fare.tax_kobo),
+      tollKobo: Number(fare.toll_kobo ?? 0),
+      bookingKobo: Number(fare.booking_kobo ?? 0),
       totalKobo: Number(fare.total_kobo),
       outsideQuoteRange: fare.outside_quote_range,
     };

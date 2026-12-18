@@ -28,7 +28,7 @@ import Fleet from './pages/Fleet';
 import FleetDetail from './pages/FleetDetail';
 import DriverReminders from './pages/DriverReminders';
 import LiveTrips from './pages/LiveTrips';
-import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup } from './pages/Rules';
+import { CancellationPolicy, OperatingArea, RevenueSetup, VehicleSavingsSetup, DriverSearchSetup } from './pages/Rules';
 import { SupportQueue, TicketDetail } from './pages/SupportDesk';
 import { MemberDetail, Members, Roles } from './pages/Team';
 import Live from './pages/Live';
@@ -100,6 +100,7 @@ export default function App() {
         <Route path="setup/reminders" element={<DriverReminders />} />
         <Route path="setup/operating-area" element={<OperatingArea />} />
         <Route path="setup/vehicle-savings" element={<VehicleSavingsSetup />} />
+        <Route path="setup/driver-search" element={<DriverSearchSetup />} />
         <Route path="finances/stakeholders" element={<Navigate to="/finances/payout" replace />} />
         <Route path="promo" element={<Promos />} />
         <Route path="support" element={<SupportQueue />} />

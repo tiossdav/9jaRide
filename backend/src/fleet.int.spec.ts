@@ -226,7 +226,7 @@ suite('business vehicles and the share taken from drivers', () => {
     expect(first.done).toMatchObject({ vehicleDeductionKobo: Math.min(cut, 1500), driverKeepsKobo: share - Math.min(cut, 1500) });
     expect(await ownerBalance()).toBe(Math.min(cut, 1500));
     const walletAfterFirst = await h.wallet(driver.id);
-    expect(walletAfterFirst - walletBefore).toBe(-(first.done.commissionKobo + first.done.taxKobo + Math.min(cut, 1500)));
+    expect(walletAfterFirst - walletBefore).toBe(-(first.done.commissionKobo + first.done.bookingFeeKobo + first.done.taxKobo + Math.min(cut, 1500)));
 
     // trip 2 (wallet): paid into the wallet minus the owner share, and the target (1,500) is reached, so the deduction is capped
     const second = await trip('wallet');

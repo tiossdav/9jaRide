@@ -35,8 +35,11 @@ export interface VehicleSavingsRules {
   maxBps: number;
 }
 
-export type SettingKey = 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings';
-export interface SettingValues { revenue: RevenueRules; cancellation: CancellationRules; service_area: ServiceAreaRules; vehicle_savings: VehicleSavingsRules }
+/** How far from the pickup a driver is looked for. The search starts close and widens in steps up to this, for at most SEARCH_WINDOW_SECONDS. */
+export interface DispatchRules { maxRadiusKm: number }
+
+export type SettingKey = 'revenue' | 'cancellation' | 'service_area' | 'vehicle_savings' | 'dispatch';
+export interface SettingValues { revenue: RevenueRules; cancellation: CancellationRules; service_area: ServiceAreaRules; vehicle_savings: VehicleSavingsRules; dispatch: DispatchRules }
 
 /** Whether a point lies inside the operating area. Where a trip ends does not matter: only where it starts and where drivers are. */
 export function insideServiceArea(rules: ServiceAreaRules, lat: number, lng: number): boolean {
@@ -49,7 +52,8 @@ export function insideServiceArea(rules: ServiceAreaRules, lat: number, lng: num
 }
 
 export const DEFAULTS: SettingValues = {
-  revenue: { commissionBps: 1200, taxBase: 'excluded', shares: [{ name: 'Platform', bps: 10000 }] },
+  dispatch: { maxRadiusKm: 3 },
+  revenue: { commissionBps: 1000, taxBase: 'excluded', shares: [{ name: 'Platform', bps: 10000 }] },
   // All of Nigeria to begin with. An admin can propose narrower areas (a city, a state) and a different admin approves them.
   service_area: { enabled: true, areas: [{ name: 'Nigeria', lat: 9.082, lng: 8.6753, radiusKm: 800 }] },
   // Starting values only; the live ones are approved settings (see migration 040).
@@ -120,10 +124,14 @@ export function validate<K extends SettingKey>(key: K, raw: unknown): SettingVal
     return { enabled: v.enabled, areas } as SettingValues[K];
   }
   if (key === 'vehicle_savings') {
-    const maxBps = int(v.maxBps, 'the most a plan may take', 100, 9000);
-    const defaultBps = int(v.defaultBps, 'the usual share', 100, 9000);
+    const maxBps = int(v.maxBps, 'the most a plan may take', 0, 5000); // a driver may set aside 0% to 50% of their net earnings, never more
+    const defaultBps = int(v.defaultBps, 'the usual share', 0, 5000);
     if (defaultBps > maxBps) throw bad('the usual share cannot be more than the most a plan may take');
     return { defaultBps, maxBps } as SettingValues[K];
+  }
+  if (key === 'dispatch') {
+    if (typeof v.maxRadiusKm !== 'number' || !(v.maxRadiusKm >= 0.5 && v.maxRadiusKm <= 20)) throw bad('the search radius must be from 0.5 to 20 km');
+    return { maxRadiusKm: Math.round(v.maxRadiusKm * 10) / 10 } as SettingValues[K];
   }
   throw bad('unknown setting');
 }

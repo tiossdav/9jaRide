@@ -50,8 +50,8 @@ describe('commission with or without the tax line', () => {
   const sum = (ps: { amountKobo: number }[]) => ps.reduce((n, p) => n + p.amountKobo, 0);
   const find = (ps: { account: string; amountKobo: number }[], a: string) => ps.find((p) => p.account === a)?.amountKobo ?? 0;
 
-  it('keeps the long-standing behaviour by default: 12% of the fare without the tax', () => {
-    expect(find(planWalletTrip('r', 'd', 226_000, 3_000), 'platform:commission')).toBe(26_760);
+  it('keeps the long-standing behaviour by default: 10% of the fare without the tax', () => {
+    expect(find(planWalletTrip('r', 'd', 226_000, 3_000), 'platform:commission')).toBe(22_300);
   });
   it('can take the commission on the whole fare, tax included', () => {
     const p = planWalletTrip('r', 'd', 226_000, 3_000, 1200, true);
@@ -74,7 +74,7 @@ describe('commission with or without the tax line', () => {
 
 describe('defaults', () => {
   it('match the rules the system followed before they became editable', () => {
-    expect(DEFAULTS.revenue).toMatchObject({ commissionBps: 1200, taxBase: 'excluded' });
+    expect(DEFAULTS.revenue).toMatchObject({ commissionBps: 1000, taxBase: 'excluded' });
     expect(DEFAULTS.cancellation.enabled).toBe(false);
   });
 });

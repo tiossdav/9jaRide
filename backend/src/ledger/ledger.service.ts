@@ -5,7 +5,7 @@ import { assertKobo } from '../common/money';
 import {Posting, assertBalanced, planBonus, planCashTrip, planTopUp, planWalletTrip, walletCode, OwnerDeduction} from './postings';
 
 /** The revenue rules in force when the trip began. Left out, the long-standing defaults apply. */
-export interface TripRules { commissionBps?: number; taxCommissionable?: boolean; discountKobo?: number; deduction?: OwnerDeduction }
+export interface TripRules { commissionBps?: number; taxCommissionable?: boolean; discountKobo?: number; deduction?: OwnerDeduction; tollKobo?: number; bookingKobo?: number }
 
 export class InsufficientFundsError extends Error {
   constructor(public readonly account: string, public readonly availableKobo: number, public readonly neededKobo: number) {
@@ -177,7 +177,7 @@ export class LedgerService {
         kind: 'trip_wallet',
         reference: rideId,
         idempotencyKey: `trip:${rideId}`,
-        postings: planWalletTrip(riderId, driverId, fare, tax, rules.commissionBps, rules.taxCommissionable, rules.discountKobo, rules.deduction),
+        postings: planWalletTrip(riderId, driverId, fare, tax, rules.commissionBps, rules.taxCommissionable, rules.discountKobo, rules.deduction, rules.tollKobo ?? 0, rules.bookingKobo ?? 0),
       },
       { ignoreHolds: true },
     );
@@ -198,7 +198,7 @@ export class LedgerService {
         kind: 'trip_cash',
         reference: rideId,
         idempotencyKey: `trip:${rideId}`,
-        postings: planCashTrip(driverId, fare, tax, rules.commissionBps, rules.taxCommissionable, rules.discountKobo, rules.deduction),
+        postings: planCashTrip(driverId, fare, tax, rules.commissionBps, rules.taxCommissionable, rules.discountKobo, rules.deduction, rules.tollKobo ?? 0, rules.bookingKobo ?? 0),
       },
       { allowNegative: [walletCode(driverId)] },
     );

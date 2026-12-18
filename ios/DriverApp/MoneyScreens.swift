@@ -282,7 +282,7 @@ struct DailyEarningsScreen: View {
         let gross = trips.reduce(Kobo(0)) { $0 + $1.receipt.total }
         let cash = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.total }
         let wallet = gross - cash
-        let tax = trips.reduce(Kobo(0)) { $0 + $1.receipt.lines.filter { $0.label == "Tax" }.reduce(Kobo(0)) { $0 + $1.amount } }
+        let tax = trips.reduce(Kobo(0)) { $0 + $1.receipt.lines.filter { ($0.label == "LSG Tax" || $0.label == "Tax") }.reduce(Kobo(0)) { $0 + $1.amount } }
         let service = trips.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
         let earned = gross - service
         let taken = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
@@ -298,7 +298,7 @@ struct DailyEarningsScreen: View {
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
                         CardBox {
                             VStack(spacing: 18) {
-                                MoneyLine("Total gross", naira(gross, forceDecimals: true)); MoneyLine("Wallet trips", naira(wallet, forceDecimals: true)); MoneyLine("Cash trips", naira(cash, forceDecimals: true)); MoneyLine("Daily tax", naira(tax, forceDecimals: true))
+                                MoneyLine("Total gross", naira(gross, forceDecimals: true)); MoneyLine("Wallet trips", naira(wallet, forceDecimals: true)); MoneyLine("Cash trips", naira(cash, forceDecimals: true)); MoneyLine("LSG Tax", naira(tax, forceDecimals: true))
                                 MoneyLine("9jaRide service charge · 12%", naira(service, forceDecimals: true)); MoneyLine("Toll fee", naira(0, forceDecimals: true)); MoneyLine("Trip bonus", naira(vm.bonusKobo, forceDecimals: true))
                                 DividerLine()
                                 MoneyLine("You earned", naira(earned, forceDecimals: true), bold: true)

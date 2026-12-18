@@ -38,6 +38,13 @@ export class DispatchService {
     @Optional() private readonly settings?: SettingsService,
   ) {}
 
+  /** The steps the search widens through: a third, two thirds, then all of the maximum radius (an editable setting, 3 km to begin with). */
+  private async searchRadii(): Promise<number[]> {
+    if (!this.settings) return SEARCH_RADII_KM;
+    const max = (await this.settings.effective('dispatch')).maxRadiusKm;
+    return [max / 3, (2 * max) / 3, max].map((r) => Math.round(r * 10) / 10);
+  }
+
   /**
    * Minutes added to a driver's ranking because they cancel often (the admin's Cancellation Policy). Zero while the
    * policy is off, and for drivers with too few trips to judge. Cached a minute so ranking stays one Redis read.
@@ -98,7 +105,7 @@ export class DispatchService {
 
   /** A busy flag for fare estimates: a category is busy when no driver is available inside the largest radius. */
   async isCategoryBusy(category: RideRequest['category'], lat: number, lng: number): Promise<boolean> {
-    const maxRadius = Math.max(...SEARCH_RADII_KM);
+    const maxRadius = Math.max(...(await this.searchRadii()));
     const found = await this.findCandidates(category, lat, lng, maxRadius, new Set());
     return found.length === 0;
   }
@@ -189,7 +196,7 @@ export class DispatchService {
       const exclude = new Set<string>(tried.rows.map((r) => r.driver_id));
 
       // Widen 3 km -> 5 km -> 8 km until somebody is found.
-      for (const radius of SEARCH_RADII_KM) {
+      for (const radius of await this.searchRadii()) {
         const candidates = await this.findCandidates(ride.category, Number(ride.lat), Number(ride.lng), radius, exclude);
         for (const c of candidates) {
           if (!(await this.destinationModeAllows(c.driverId, Number(ride.drop_lat), Number(ride.drop_lng)))) continue;

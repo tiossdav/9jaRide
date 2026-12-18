@@ -25,7 +25,7 @@ export interface Measured {
   stopoverS?: number;
 }
 
-export type LineKind = 'service' | 'distance' | 'time' | 'waiting' | 'stopover' | 'tax' | 'rounding';
+export type LineKind = 'service' | 'distance' | 'time' | 'waiting' | 'stopover' | 'toll' | 'parking' | 'tax' | 'rounding';
 export interface FareLine {
   kind: LineKind;
   label: string;
@@ -35,8 +35,12 @@ export interface FareLine {
 export interface Fare {
   lines: FareLine[];
   subtotalKobo: Kobo; // sum of the lines before rounding
-  roundingKobo: Kobo; // its own receipt line, only present when non-zero
+  roundingKobo: Kobo; // always 0 on new fares: the rounding is folded into the distance or time fee (old receipts may still carry a line)
   taxKobo: Kobo;
+  /** Tolls and car-park fees on the trip. The driver paid them, so they pass to the driver in full and are not commissionable. */
+  tollKobo: Kobo;
+  /** The booking fee. It is the platform's own: taken off before the service charge and the driver's share are worked out. */
+  bookingKobo: Kobo;
   totalKobo: Kobo; // always equals the sum of `lines`
 }
 
@@ -50,10 +54,11 @@ function assertNonNegativeInt(value: number, label: string): void {
  * Price a trip. Pure and deterministic: the same rates and measurements always give the same lines,
  * so a fare can be recomputed and audited later.
  *
- * Receipt shape (spec): service charge, distance fee, time fee, waiting fee, tax; then rounding to the
- * configured step as a visible line, so the breakdown always adds up to the total charged.
+ * Receipt shape: booking fee, distance fee, time fee, waiting fee, toll and car-park fees when they apply, LSG tax. The total is rounded to
+ * the configured step by folding the difference into the distance or time fee (whichever is larger), so there is no separate rounding line
+ * and the breakdown still adds up to the total charged.
  */
-export function computeFare(rates: Rates, measured: Measured): Fare {
+export function computeFare(rates: Rates, measured: Measured, charges: { toll?: Kobo; parking?: Kobo } = {}): Fare {
   assertNonNegativeInt(measured.distanceM, 'distanceM');
   assertNonNegativeInt(measured.durationS, 'durationS');
   assertNonNegativeInt(measured.waitingS, 'waitingS');
@@ -68,21 +73,32 @@ export function computeFare(rates: Rates, measured: Measured): Fare {
   const waitingFee = Math.round((rates.waitingPerMinuteKobo * chargeableWaitS) / 60);
   const stopoverFee = Math.round(((rates.stopoverPerMinuteKobo ?? 0) * (measured.stopoverS ?? 0)) / 60);
 
+  const tollKobo = charges.toll ?? 0;
+  const parkingKobo = charges.parking ?? 0;
+  assertNonNegativeInt(tollKobo, 'toll');
+  assertNonNegativeInt(parkingKobo, 'parking');
+
   const lines: FareLine[] = [
     { kind: 'service', label: 'Booking Fee', amountKobo: bookingFee },
     { kind: 'distance', label: 'Distance fee', amountKobo: distanceFee },
     { kind: 'time', label: 'Time fee', amountKobo: timeFee },
     { kind: 'waiting', label: 'Waiting fee', amountKobo: waitingFee },
     ...(stopoverFee > 0 ? [{ kind: 'stopover' as const, label: 'Stopover waiting', amountKobo: stopoverFee }] : []),
-    { kind: 'tax', label: 'Daily tax fee', amountKobo: rates.taxKobo },
+    ...(tollKobo > 0 ? [{ kind: 'toll' as const, label: 'Toll fee', amountKobo: tollKobo }] : []),
+    ...(parkingKobo > 0 ? [{ kind: 'parking' as const, label: 'Car park fee', amountKobo: parkingKobo }] : []),
+    { kind: 'tax', label: 'LSG Tax', amountKobo: rates.taxKobo },
   ];
 
   const subtotalKobo = lines.reduce((sum, l) => sum + l.amountKobo, 0);
   const totalKobo = roundToStep(subtotalKobo, rates.roundingStepKobo);
-  const roundingKobo = totalKobo - subtotalKobo;
-  if (roundingKobo !== 0) lines.push({ kind: 'rounding', label: 'Rounding', amountKobo: roundingKobo });
+  const diff = totalKobo - subtotalKobo;
+  if (diff !== 0) {
+    const [distLine, timeLine] = [lines[1], lines[2]];
+    const carrier = [distLine.amountKobo >= timeLine.amountKobo ? distLine : timeLine, distLine, timeLine, lines[0]].find((l) => l.amountKobo + diff >= 0)!;
+    carrier.amountKobo += diff;
+  }
 
-  return { lines, subtotalKobo, roundingKobo, taxKobo: rates.taxKobo, totalKobo };
+  return { lines, subtotalKobo: totalKobo, roundingKobo: 0, taxKobo: rates.taxKobo, tollKobo: tollKobo + parkingKobo, bookingKobo: lines[0].amountKobo, totalKobo };
 }
 
 export interface Estimate {

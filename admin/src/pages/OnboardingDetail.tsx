@@ -151,38 +151,32 @@ function InspectModal({ app, onClose, onDone }: { app: App; onClose: () => void;
  * to set aside. The plan is created waiting for the driver to accept it: nothing is taken from any trip before they do.
  */
 function PaymentPlanModal({ app, isAdmin, onClose, onDone }: { app: App; isAdmin: boolean; onClose: () => void; onDone: () => void }) {
-  const rules = useLoad<{ defaultBps: number; minBps: number; maxBps: number }>('/admin/console/vehicle-savings/rules');
   const { on, paused } = useRideTypes();
   const [picked, setCategory] = useState(app.vehicle.category);
   const category = usable(on, picked);
   const [owed, setOwed] = useState(moneyInput(String((app.payment?.outstandingKobo ?? 0) / 100)));
-  const [share, setShare] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const confirm = useConfirm();
-  const r = rules.data;
-  const shown = share ?? String((app.payment?.requestedBps ?? r?.defaultBps ?? 0) / 100);
-  const bps = Math.round(Number(shown) * 100);
+  const bps = app.payment?.requestedBps ?? 0; // the driver's own choice; staff do not set it
   const kobo = toKobo(owed);
-  const shareOk = !!r && Number.isFinite(bps) && bps >= r.minBps && bps <= r.maxBps;
   const owedOk = Number.isFinite(kobo) && kobo >= 100;
   if (!isAdmin) return (<Modal onClose={onClose}><h3 style={{ fontSize: 16, fontWeight: 700 }}>An admin must approve this</h3><div className="note">A payment plan sets money aside from the driver's earnings, so only an admin can confirm it.</div><div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn ghost" onClick={onClose}>Close</button></div></Modal>);
   return (
     <Modal onClose={onClose}>
       <h3 style={{ fontSize: 16, fontWeight: 700 }}>Confirm the payment plan and approve {app.driverName}</h3>
-      <div className="note">The driver says they still owe <b>{naira(app.payment?.outstandingKobo)}</b> and asked to set aside <b>{(app.payment?.requestedBps ?? 0) / 100}%</b>. Check the vehicle documents, then confirm the figures that will apply.</div>
+      <div className="note">The driver says they still owe <b>{naira(app.payment?.outstandingKobo)}</b> and asked to set aside <b>{(app.payment?.requestedBps ?? 0) / 100}%</b>. Check the vehicle documents, then confirm the amount owed.</div>
       <div className="grid g2">
         <div className="field"><label htmlFor="pp-owed">Amount still owed (₦)</label><input id="pp-owed" className="input" inputMode="decimal" value={owed} onChange={moneyChange(setOwed)} /></div>
-        <div className="field"><label htmlFor="pp-share">Share of each trip (%)</label><input id="pp-share" className="input" inputMode="decimal" value={shown} onChange={(e) => setShare(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="pp-help" />
-          <div id="pp-help" className={shareOk || !r ? 'note' : 'error'}>{r ? `From ${r.minBps / 100}% to ${r.maxBps / 100}% (the approved limit; usual ${r.defaultBps / 100}%)` : 'Loading the limits…'}</div></div>
+        <div className="field"><label>Share of each trip</label><div className="note">{bps / 100}%, chosen by the driver (0% to 50%). The driver can change it later.</div></div>
       </div>
       {!paused && <div className="field"><label htmlFor="pp-cat">Confirmed category</label>
         <select id="pp-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>{on.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I have inspected the vehicle and its documents, and checked what is still owed.</label>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" disabled={!checked || !shareOk || !owedOk} onClick={() => confirm.ask(
+        <button className="btn" disabled={!checked || !owedOk} onClick={() => confirm.ask(
           { title: `Approve ${app.driverName}?`, text: `${(bps / 100)}% of each trip's earnings will be set aside toward ${naira(kobo)}, once the driver accepts the plan. Nothing is taken before they accept.`, confirm: 'Yes, approve' },
-          () => go(() => post(`/admin/driver-applications/${app.id}/approve`, { category, savings: { outstandingKobo: kobo, bps } }), () => { onDone(); onClose(); }),
+          () => go(() => post(`/admin/driver-applications/${app.id}/approve`, { category, savings: { outstandingKobo: kobo } }), () => { onDone(); onClose(); }),
         )}>Approve driver</button>
       </div>
       {confirm.node}

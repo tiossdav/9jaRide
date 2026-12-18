@@ -20,7 +20,8 @@ public enum AgreementRules {
 
     /// Naira typed with or without commas, as kobo (0 when it is not a number).
     public static func kobo(_ text: String) -> Kobo { Kobo(((Double(text.replacingOccurrences(of: ",", with: "")) ?? 0) * 100).rounded()) }
-    public static func shareOk(_ text: String) -> Bool { (1.0...90.0).contains(Double(text) ?? 0) }
+    /// A car still being paid for: the driver chooses 0% to 50% of their net earnings.
+    public static func shareOk(_ text: String) -> Bool { !text.isEmpty && (0.0...50.0).contains(Double(text) ?? -1) }
 
     /// The terms on the screen, as one string. The tick is valid only while this is unchanged.
     public static func sig(_ f: ApplicationFields) -> String {

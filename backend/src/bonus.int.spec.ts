@@ -64,7 +64,7 @@ suite('bonuses and referrals', () => {
     expect((await h.http().get('/referral').set(h.auth(b.token)).expect(200)).body.canApplyCode).toBe(false);
   });
 
-  it('awards 500 naira to both after the new person\'s first finished trip, and only after a staff member approves, from a funded account', async () => {
+  it('awards 500 naira to the person who referred, and only them, after the new person\'s first finished trip, and only after a staff member approves, from a funded account', async () => {
     const referrer = await h.login('driver', 'Ola Referrer');
     await h.pool.query(`INSERT INTO vehicles (driver_id, category, make, colour, plate) VALUES ($1, 'package', 'Honda', 'Red', $2)`, [referrer.id, uniquePlate()]);
     const code = (await h.http().get('/referral').set(h.auth(referrer.token)).expect(200)).body.code as string;
@@ -76,38 +76,35 @@ suite('bonuses and referrals', () => {
     await finishTrip(h, rider, driver);
     const [forRider] = await awardsOf(h, rider.id);
     const [forReferrer] = await awardsOf(h, referrer.id);
-    expect(forRider).toMatchObject({ kind: 'referral', status: 'PENDING', amount_kobo: '50000' });
+    expect(forRider).toBeUndefined(); // the new member gets no referral reward
     expect(forReferrer).toMatchObject({ kind: 'referral', status: 'PENDING', amount_kobo: '50000' });
     await finishTrip(h, rider, driver); // a second trip makes no more
-    expect(await awardsOf(h, rider.id)).toHaveLength(1);
+    expect(await awardsOf(h, referrer.id)).toHaveLength(1);
     await h.http().post('/referral/apply').set(h.auth(rider.token)).send({ code }).expect(409);
 
     // the admin is told, and the money stays where it is until approved
     const summary = (await h.http().get('/admin/bonus/summary').set(h.auth(admin.token)).expect(200)).body;
-    expect(summary.pendingCount).toBeGreaterThanOrEqual(2);
-    const walletBefore = await balance(h, `wallet:${rider.id}`);
+    expect(summary.pendingCount).toBeGreaterThanOrEqual(1);
+    const walletBefore = await balance(h, `wallet:${referrer.id}`);
 
     // an empty bonus account refuses, and says how much it has and needs
     const fundBefore = await balance(h, 'platform:bonus_fund');
     if (fundBefore < 50_000) {
-      const refused = await h.http().post(`/admin/bonus/awards/${forRider.id}/approve`).set(h.auth(admin.token)).expect(409);
+      const refused = await h.http().post(`/admin/bonus/awards/${forReferrer.id}/approve`).set(h.auth(admin.token)).expect(409);
       expect(refused.body).toMatchObject({ code: 'bonus_account_low', neededKobo: 50_000 });
-      expect((await awardsOf(h, rider.id))[0].status).toBe('PENDING');
+      expect((await awardsOf(h, referrer.id))[0].status).toBe('PENDING');
     }
     await h.http().post('/admin/bonus/fund').set(h.auth(admin.token)).send({ amountKobo: 200_000, reference: `TEST-${randomUUID()}` }).expect(200);
     expect(await balance(h, 'platform:bonus_fund')).toBe(fundBefore + 200_000);
 
-    await h.http().post(`/admin/bonus/awards/${forRider.id}/approve`).set(h.auth(admin.token)).expect(204);
-    expect(await balance(h, `wallet:${rider.id}`)).toBe(walletBefore + 50_000);
+    await h.http().post(`/admin/bonus/awards/${forReferrer.id}/approve`).set(h.auth(admin.token)).expect(204);
+    expect(await balance(h, `wallet:${referrer.id}`)).toBe(walletBefore + 50_000);
     expect(await balance(h, 'platform:bonus_fund')).toBe(fundBefore + 150_000);
-    await h.http().post(`/admin/bonus/awards/${forRider.id}/approve`).set(h.auth(admin.token)).expect(409); // never paid twice
-    expect(await balance(h, `wallet:${rider.id}`)).toBe(walletBefore + 50_000);
-
-    // a rejected award pays nothing
-    await h.http().post(`/admin/bonus/awards/${forReferrer.id}/reject`).set(h.auth(admin.token)).send({ note: 'Not eligible' }).expect(204);
-    expect((await awardsOf(h, referrer.id))[0].status).toBe('REJECTED');
+    await h.http().post(`/admin/bonus/awards/${forReferrer.id}/approve`).set(h.auth(admin.token)).expect(409); // never paid twice
+    expect(await balance(h, `wallet:${referrer.id}`)).toBe(walletBefore + 50_000);
+    expect(await balance(h, `wallet:${rider.id}`)).toBe(0); // the new member is paid nothing
     const listed = (await h.http().get('/admin/bonus/awards').query({ status: 'PAID' }).set(h.auth(admin.token)).expect(200)).body;
-    expect(listed.items.map((i: { id: string }) => i.id)).toContain(forRider.id);
+    expect(listed.items.map((i: { id: string }) => i.id)).toContain(forReferrer.id);
   });
 
   it('awards the maintenance bonus once, at 3,500 km (pickup distance and trip distance together), and never again', async () => {

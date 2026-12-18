@@ -83,7 +83,7 @@ export class BonusService {
     if (!ref) return;
     const rule = await this.rule('referral');
     if (!rule || !rule.active || Number(rule.amount_kobo) <= 0) return;
-    for (const [who, note] of [[ref.referrer_id, 'Referral bonus: the person you brought in finished their first trip'], [ref.referred_id, 'Referral bonus: your first trip with a referral code']]) {
+    for (const [who, note] of [[ref.referrer_id, 'Referral bonus: the person you brought in finished their first trip']]) { // only the person who made the referral is rewarded
       await this.pool.query(`INSERT INTO bonus_awards (kind, user_id, referral_id, amount_kobo, note) VALUES ('referral', $1, $2, $3, $4) ON CONFLICT DO NOTHING`, [who, ref.id, rule.amount_kobo, note]);
     }
   }

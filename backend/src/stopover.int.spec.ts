@@ -134,7 +134,7 @@ suite('stopover', () => {
     const item = (await t.d('get', '/driver/trips').expect(200)).body.items.find((i: { id: string }) => i.id === t.rideId);
     expect(item).toMatchObject({ stopoverS: 510, waitingS: 0, pickupDistanceM: 1800, distanceM: 4000 });
     const labels = item.fareLines.map((l: { label: string }) => l.label);
-    expect(labels).toEqual(expect.arrayContaining(['Booking Fee', 'Distance fee', 'Time fee', 'Stopover waiting', 'Daily tax fee']));
+    expect(labels).toEqual(expect.arrayContaining(['Booking Fee', 'Distance fee', 'Time fee', 'Stopover waiting', 'LSG Tax']));
     expect(item.fareLines.reduce((n: number, l: { amountKobo: number }) => n + l.amountKobo, 0)).toBe(item.totalKobo); // the lines add up to what was charged
   });
 

@@ -64,7 +64,8 @@ class FleetAssignDto {
 /** Approving a payment-in-progress application: what is still owed and the share of each trip set aside. An admin confirms both. */
 class SavingsApproveDto {
   @IsInt() @Min(100) @Max(100_000_000_000) outstandingKobo!: number;
-  @IsInt() @Min(100) @Max(9000) bps!: number;
+  /** Ignored: the share is the driver's own choice, taken from their application. Kept so an older admin portal still works. */
+  @IsOptional() @IsInt() bps?: number;
 }
 
 class PaymentDto {
@@ -113,7 +114,7 @@ class AgreementDto {
 class ApplicationDto {
   @IsOptional() @ValidateNested() @Type(() => AgreementDto) agreement?: AgreementDto;
   @IsOptional() @IsString() @MaxLength(30) arrangement?: string;
-  @IsOptional() @IsInt() @Min(100) @Max(9000) deductionBps?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(9000) deductionBps?: number;
   @IsOptional() @ValidateNested() @Type(() => PaymentDto) payment?: PaymentDto;
   @IsDefined() @ValidateNested() @Type(() => VehicleDto) vehicle!: VehicleDto;
   @IsOptional() @ValidateNested() @Type(() => OwnerDto) owner?: OwnerDto;
