@@ -4,8 +4,8 @@ Two iPhone apps, ported from the Android apps screen for screen and rule for rul
 
 | App | Folder | Bundle id | Same as Android |
 |---|---|---|---|
-| **9jaRide** (rider) | `RiderApp/` | `com.naijaridepro.rider` | `android/rider` |
-| **9jaRide Pro Driver** | `DriverApp/` | `com.naijaridepro.driver` | `android/driver` |
+| **9jaRide** (rider) | `RiderApp/` | `com.ninejaride.rider` | `android/rider` |
+| **9jaRide Pro Driver** | `DriverApp/` | `com.ninejaride.driver` | `android/driver` |
 
 They talk to the same backend (`X-App-Platform: ios` is already accepted by `/app-config`).
 
