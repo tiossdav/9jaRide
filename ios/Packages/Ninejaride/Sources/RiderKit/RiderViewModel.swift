@@ -151,8 +151,8 @@ public final class RiderViewModel {
 
     // MARK: categories and the home strip
 
-    /// The categories on offer right now, in the order an admin set. Filled from the server; these three are only the first-run fallback.
-    public var categoryNames: [(code: String, label: String)] = [("regular", "Regular"), ("comfort", "Comfort"), ("package", "Send Package")]
+    /// The categories on offer right now, in the order an admin set. Filled from the server; this one is only the first-run fallback.
+    public var categoryNames: [(code: String, label: String)] = [("regular", "9jaRide")]
     public var categories: [String] { categoryNames.map(\.code) }
     public func categoryLabel(_ c: String) -> String {
         categoryNames.first { $0.code == c }?.label ?? c.replacingOccurrences(of: "_", with: " ").prefix(1).uppercased() + c.replacingOccurrences(of: "_", with: " ").dropFirst()

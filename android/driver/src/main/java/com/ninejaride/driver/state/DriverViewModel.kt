@@ -279,8 +279,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     // vehicle
     var vehicleCategory by mutableStateOf("regular")
-    /** The ride types sign-up offers, from the server; these two only until it has answered. */
-    val rideTypes = mutableStateListOf("regular" to "Regular", "comfort" to "Comfort")
+    /** The ride types sign-up offers, from the server; this one only until it has answered. */
+    val rideTypes = mutableStateListOf("regular" to "9jaRide")
     var plate by mutableStateOf("")
     var make by mutableStateOf("")
     var colour by mutableStateOf("")

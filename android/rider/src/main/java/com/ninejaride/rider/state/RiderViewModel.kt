@@ -75,8 +75,8 @@ sealed interface Dest {
 enum class Dialog { OtpDone, NotAllowed, CancelRide, NoDriver, Logout, Appearance, SchedDate, SchedTime, SchedFirstDate, ScheduleDone, CancelScheduled, TripsFilter, Notice }
 
 val CANCEL_REASONS = listOf("Driver is taking too long", "I changed my plans", "Booked by mistake", "Driver asked me to cancel", "Other")
-/** The categories on offer right now, in the order an admin set. Filled from the server; these three are only the first-run fallback. */
-var CATEGORY_NAMES: Map<String, String> = linkedMapOf("regular" to "Regular", "comfort" to "Comfort", "package" to "Send Package")
+/** The categories on offer right now, in the order an admin set. Filled from the server; this one is only the first-run fallback. */
+var CATEGORY_NAMES: Map<String, String> = linkedMapOf("regular" to "9jaRide")
 val CATEGORIES: List<String> get() = CATEGORY_NAMES.keys.toList()
 val NIGERIA_TIME: ZoneId = ZoneId.of("Africa/Lagos")
 
