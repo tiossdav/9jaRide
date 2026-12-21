@@ -43,7 +43,7 @@ private struct TopOverlay<Banner: View>: View {
                         .padding(.horizontal, 12).padding(.vertical, 8).background(C.redCard, in: Capsule())
                 } else if let n = rec.note { Txt(n, 12, 500, color: C.muted, maxLines: 2) }
                 Spacer()
-                Btn("SOS", kind: .danger, height: 46, size: 14, fullWidth: false) { vm.askSos() }.frame(width: 64)
+                Btn("SOS", kind: .danger, height: 46, size: 14, fullWidth: false) { vm.askSos() }.fixedSize()
             }
         }.padding(16).frame(maxHeight: .infinity, alignment: .top)
     }

@@ -284,17 +284,19 @@ public struct RouteBlock: View {
     let to: String
     public init(from: String, to: String) { self.from = from; self.to = to }
     public var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        // the rail is drawn behind the text, so it is exactly as tall as the two addresses and never stretches to fill a tall card
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 1) { Txt("Pickup", 11.5, 600, color: C.faint); Txt(from, 14.5, 600) }
+            VStack(alignment: .leading, spacing: 1) { Txt("Destination", 11.5, 600, color: C.faint); Txt(to, 14.5, 600) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 24)
+        .background(alignment: .leading) {
             VStack(spacing: 0) {
                 Circle().fill(C.green).frame(width: 12, height: 12)
-                Rectangle().fill(C.border).frame(width: 2).frame(minHeight: 22)
+                Rectangle().fill(C.border).frame(width: 2).frame(maxHeight: .infinity)
                 RoundedRectangle(cornerRadius: 3).fill(C.orange).frame(width: 12, height: 12)
-            }.padding(.top, 5)
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) { Txt("Pickup", 11.5, 600, color: C.faint); Txt(from, 14.5, 600) }
-                VStack(alignment: .leading, spacing: 1) { Txt("Destination", 11.5, 600, color: C.faint); Txt(to, 14.5, 600) }
-            }
-            Spacer(minLength: 0)
+            }.padding(.vertical, 5)
         }
     }
 }
@@ -308,7 +310,7 @@ public struct ScreenHeader: View {
     public var body: some View {
         HStack(spacing: 12) {
             if let onBack { CircleIconButton(Ic.back, "Back", action: onBack) }
-            Txt(title, 20, 800, maxLines: 1).accessibilityAddTraits(.isHeader)
+            Txt(title, 20, 800, maxLines: 2).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let trailing { trailing }
         }
