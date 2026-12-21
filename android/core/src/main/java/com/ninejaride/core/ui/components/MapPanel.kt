@@ -26,7 +26,6 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.RoundCap
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
@@ -47,26 +46,6 @@ data class MapMarker(val at: MapPoint, val kind: MarkerKind)
 private val LAGOS = LatLng(6.5244, 3.3792)
 
 private fun MapPoint.latLng() = LatLng(lat, lng)
-
-/** Google's night look, used in the dark app so a dark screen never holds a bright map. */
-private const val DARK_STYLE = """[
- {"elementType":"geometry","stylers":[{"color":"#1d2c24"}]},
- {"elementType":"labels.text.fill","stylers":[{"color":"#9fb3a6"}]},
- {"elementType":"labels.text.stroke","stylers":[{"color":"#0d1f12"}]},
- {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#3a4d42"}]},
- {"featureType":"poi","stylers":[{"visibility":"off"}]},
- {"featureType":"transit","stylers":[{"visibility":"off"}]},
- {"featureType":"road","elementType":"geometry","stylers":[{"color":"#2c3f35"}]},
- {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1d2c24"}]},
- {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3e5a4a"}]},
- {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0b1712"}]}
-]"""
-
-/** The light look keeps Google's streets but drops the shops and bus stops, so the pickup and destination pins stand out. */
-private const val LIGHT_STYLE = """[
- {"featureType":"poi.business","stylers":[{"visibility":"off"}]},
- {"featureType":"transit","stylers":[{"visibility":"off"}]}
-]"""
 
 private fun markerBitmap(context: Context, kind: MarkerKind): Bitmap {
     val d = context.resources.displayMetrics.density
@@ -124,7 +103,6 @@ fun MapPanel(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val dark = com.ninejaride.core.ui.theme.C.dark
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(center?.latLng() ?: LAGOS, if (center != null) zoom.toFloat() else 11f) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var loaded by remember { mutableStateOf(false) }
@@ -185,7 +163,8 @@ fun MapPanel(
             // (the driver app runs on the Navigation SDK, whose map refuses lite mode even when asked for "false": it only asks when it wants it, and goes without when refused.
             // Such a map still cannot be scrolled or zoomed, because the gestures are switched off below)
             googleMapOptionsFactory = { GoogleMapOptions().also { if (!interactive) runCatching { it.liteMode(true) } } },
-            properties = MapProperties(mapStyleOptions = MapStyleOptions(if (dark) DARK_STYLE else LIGHT_STYLE), minZoomPreference = 4f),
+            // Google's own map, as it ships: no custom colours or hidden places
+            properties = MapProperties(minZoomPreference = 4f),
             uiSettings = MapUiSettings(
                 zoomControlsEnabled = false, compassEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false, rotationGesturesEnabled = false, tiltGesturesEnabled = false,
                 scrollGesturesEnabled = interactive, zoomGesturesEnabled = interactive,

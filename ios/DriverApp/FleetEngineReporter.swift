@@ -20,6 +20,7 @@ final class FleetEngineReporter {
     private static var providerId: String { (Bundle.main.object(forInfoDictionaryKey: "FleetProviderId") as? String) ?? "jaride-mobility" }
 
     private var api: GMTDRidesharingDriverAPI?
+    private var guide: GMSMapView? // used by the navigation screen when Fleet Engine is off
     private var host: GMSMapView? // the Navigation SDK's navigator belongs to a map view; this one is never shown
     private var starting = false
 
@@ -67,8 +68,21 @@ final class FleetEngineReporter {
         }
     }
 
+    /// The map view that carries Google's navigator. The navigation screen shows this very map, so while the driver is guided, Fleet Engine also sees the route and the arrival time.
+    func navigationMap() -> GMSMapView {
+        if let host { return host }
+        if let guide { return guide }
+        GoogleMapsSetup.start()
+        let options = GMSMapViewOptions()
+        options.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let map = GMSMapView(options: options)
+        map.isNavigationEnabled = true
+        guide = map
+        return map
+    }
+
     /// Google's navigation terms are shown once, the first time. Returns whether they are accepted.
-    private func termsAccepted() async -> Bool {
+    func termsAccepted() async -> Bool {
         if GMSNavigationServices.areTermsAndConditionsAccepted() { return true }
         return await withCheckedContinuation { k in
             GMSNavigationServices.showTermsAndConditionsDialogIfNeeded(with: GMSNavigationTermsAndConditionsOptions(companyName: "9jaRide")) { accepted in k.resume(returning: accepted) }
