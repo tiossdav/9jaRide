@@ -31,7 +31,8 @@ private struct BottomSheetCard<Content: View>: View {
 private struct TopOverlay<Banner: View>: View {
     @Bindable var vm: DriverViewModel
     let banner: Banner?
-    init(vm: DriverViewModel, @ViewBuilder banner: () -> Banner) { self.vm = vm; self.banner = banner() }
+    let onNavigate: (() -> Void)?
+    init(vm: DriverViewModel, onNavigate: (() -> Void)? = nil, @ViewBuilder banner: () -> Banner) { self.vm = vm; self.onNavigate = onNavigate; self.banner = banner() }
     var body: some View {
         VStack(spacing: 10) {
             if let banner { banner }
@@ -43,7 +44,13 @@ private struct TopOverlay<Banner: View>: View {
                         .padding(.horizontal, 12).padding(.vertical, 8).background(C.redCard, in: Capsule())
                 } else if let n = rec.note { Txt(n, 12, 500, color: C.muted, maxLines: 2) }
                 Spacer()
-                Btn("SOS", kind: .danger, height: 46, size: 14, fullWidth: false) { vm.askSos() }.fixedSize()
+                // two round buttons: Google's turn-by-turn navigation (when there is somewhere to go) and SOS
+                if let onNavigate {
+                    Button(action: onNavigate) { Icon24(Ic.navigate, .white, 24).frame(width: 48, height: 48).background(C.green, in: Circle()).shadow(radius: 3, y: 2) }
+                        .accessibilityLabel("Navigate")
+                }
+                Button { vm.askSos() } label: { Txt("SOS", 13, 800, color: .white).frame(width: 48, height: 48).background(C.red, in: Circle()).shadow(radius: 3, y: 2) }
+                    .accessibilityLabel("SOS")
             }
         }.padding(16).frame(maxHeight: .infinity, alignment: .top)
     }
@@ -120,16 +127,17 @@ struct OfferScreen: View {
 /// Heading to the pickup.
 struct ToPickupScreen: View {
     @Bindable var vm: DriverViewModel
+    @State private var guiding = false
     var body: some View {
         let o = vm.offer
         ZStack {
-            C.bg.ignoresSafeArea()
+            C.bg.ignoresSafeArea().fullScreenCover(isPresented: $guiding) { GuidanceScreen(destination: vm.pickupPoint, title: firstPart(o.pickup)) { guiding = false } }
             GeometryReader { geo in
                 MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), lines: vm.routeToPickup.isEmpty ? [] : [MapLine(vm.routeToPickup)],
                          follow: true, fit: vm.carPoint == nil ? (vm.routeToPickup.isEmpty ? [vm.pickupPoint] : vm.routeToPickup) : [], interactive: false)
                     .frame(height: geo.size.height * 0.52)
             }.ignoresSafeArea()
-            TopOverlay(vm: vm, banner: { NavBanner(vm: vm, heading: "Go to \(firstPart(o.pickup))") })
+            TopOverlay(vm: vm, onNavigate: { guiding = true }, banner: { NavBanner(vm: vm, heading: "Go to \(firstPart(o.pickup))") })
             BottomSheetCard {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -193,15 +201,16 @@ struct WaitingScreen: View {
 struct InTripScreen: View {
     @Bindable var vm: DriverViewModel
     @State private var stopSheet = false
+    @State private var guiding = false
     var body: some View {
         let o = vm.offer
         ZStack {
-            C.bg.ignoresSafeArea()
+            C.bg.ignoresSafeArea().fullScreenCover(isPresented: $guiding) { GuidanceScreen(destination: vm.dropoffPoint, title: firstPart(o.dropoff)) { guiding = false } }
             GeometryReader { geo in
                 MapPanel(markers: [MapMarker(.dropoff, vm.dropoffPoint)] + carMarkers(vm), lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], follow: true,
                          fit: vm.carPoint == nil ? (vm.routeTrip.isEmpty ? [vm.dropoffPoint] : vm.routeTrip) : [], interactive: false).frame(height: geo.size.height * 0.56)
             }.ignoresSafeArea()
-            TopOverlay(vm: vm, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
+            TopOverlay(vm: vm, onNavigate: vm.atDestination ? nil : { guiding = true }, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
             BottomSheetCard {
                 if vm.atDestination {
                     VStack(alignment: .leading, spacing: 2) {

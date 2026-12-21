@@ -80,7 +80,7 @@ object FleetEngineReporter {
     }
 
     /** Google's navigation terms are shown once, the first time. Returns whether they are accepted. */
-    private suspend fun termsAccepted(activity: Activity): Boolean {
+    internal suspend fun termsAccepted(activity: Activity): Boolean {
         if (NavigationApi.areTermsAccepted(activity.application)) return true
         return withContext(Dispatchers.Main) {
             kotlinx.coroutines.suspendCancellableCoroutine { k ->
@@ -89,7 +89,7 @@ object FleetEngineReporter {
         }
     }
 
-    private suspend fun navigator(activity: Activity): Navigator? = withContext(Dispatchers.Main) {
+    internal suspend fun navigator(activity: Activity): Navigator? = withContext(Dispatchers.Main) {
         kotlinx.coroutines.suspendCancellableCoroutine { k ->
             NavigationApi.getNavigator(activity, object : NavigationApi.NavigatorListener {
                 override fun onNavigatorReady(navigator: Navigator) { if (k.isActive) k.resumeWith(Result.success(navigator)) }
