@@ -113,14 +113,14 @@ export function RideExperience() {
                         </div>
                       </div>
                       <div className="mt-2 flex gap-1.5">
-                        {[["Regular", "2,400", true], ["Comfort", "3,300", false], ["Send", "1,900", false]].map(([n, p, on]) => (
+                        {[["9jaRide", "2,400", true]].map(([n, p, on]) => (
                           <div key={n as string} className={`flex-1 rounded-[10px] bg-[#12301f] px-[9px] py-[7px] ${on ? "border border-neon" : ""}`}>
                             <div className="text-[11px] font-semibold text-quiet">{n}</div>
                             <div className="text-[13.5px] font-bold">&#8358;{p}</div>
                           </div>
                         ))}
                       </div>
-                      <div className="mt-[9px] rounded-xl bg-neon p-[11px] text-center text-[13.5px] font-bold text-night">Confirm Regular</div>
+                      <div className="mt-[9px] rounded-xl bg-neon p-[11px] text-center text-[13.5px] font-bold text-night">Confirm 9jaRide</div>
                     </>
                   )}
                   {step === 1 && (

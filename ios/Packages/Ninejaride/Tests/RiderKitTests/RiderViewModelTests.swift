@@ -390,7 +390,7 @@ final class RiderViewModelTests: XCTestCase {
 
     func testCategoryNamesComeFromTheServerWithAReadableFallback() async {
         let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
-        XCTAssertEqual(vm.categoryLabel("comfort"), "Comfort")
+        XCTAssertEqual(vm.categoryLabel("regular"), "9jaRide")
         XCTAssertEqual(vm.categoryLabel("airport_pickup"), "Airport pickup")
         server.handler = { _ in (200, #"{"items":[{"code":"regular","label":"Economy"},{"code":"xl","label":"Big car"}]}"#) }
         vm.loadCategories()

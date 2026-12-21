@@ -85,4 +85,4 @@ export function neededDocuments(arrangement: string): DocKind[] {
 }
 
 /** Shown only if the server does not send the types on offer. */
-export const CATEGORIES = [{ code: "regular", label: "Regular" }, { code: "comfort", label: "Comfort" }] as const;
+export const CATEGORIES = [{ code: "regular", label: "9jaRide" }] as const;
