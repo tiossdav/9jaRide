@@ -190,12 +190,6 @@ fun EarningsScreen(vm: DriverViewModel) {
             // only what matters now
             if (vm.walletKobo < 0) {
                 SmartNote(Ic.Warning, "Wallet owes ${money.shown(naira(-vm.walletKobo))}. Top up to go online.", "Top up", { vm.push(Dest.FundWallet) }, warn = true)
-            } else if (vm.walletKobo > 0) {
-                SmartNote(
-                    Ic.Clock,
-                    if (vm.walletKobo >= 500_000L) "${money.shown(naira(vm.walletKobo))} ready for payout." else "${money.shown(naira(vm.walletKobo))} so far. Payouts start at ${naira(500_000L)}.",
-                    "Payout", { vm.push(Dest.Payout) }, warn = false,
-                )
             }
 
             // quick actions

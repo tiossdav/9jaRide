@@ -132,8 +132,6 @@ struct EarningsScreen: View {
                     // only what matters now
                     if vm.walletKobo < 0 {
                         SmartNote(Ic.warning, "Wallet owes \(privacy.shown(naira(-vm.walletKobo))). Top up to go online.", "Top up", warn: true) { vm.push(.fundWallet) }
-                    } else if vm.walletKobo > 0 {
-                        SmartNote(Ic.clock, vm.walletKobo >= 500_000 ? "\(privacy.shown(naira(vm.walletKobo))) ready for payout." : "\(privacy.shown(naira(vm.walletKobo))) so far. Payouts start at \(naira(500_000)).", "Payout", warn: false) { vm.push(.payout) }
                     }
 
                     // quick actions
