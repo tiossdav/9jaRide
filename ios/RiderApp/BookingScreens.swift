@@ -87,34 +87,28 @@ struct HomeTab: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 9).overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border))
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity).overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border))
                 }.buttonStyle(.plain).accessibilityLabel("Pickup location")
-                Button { vm.openSchedule() } label: {
-                    HStack(spacing: 8) {
-                        Icon24(Ic.calendar, C.greenAccent, 20)
-                        VStack(alignment: .leading, spacing: 0) { Txt("Schedule", 13.5, 800, color: C.greenAccent); Txt("a ride", 10.5, 600, color: C.greenAccent) }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9).background(C.greenTint, in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(.plain).accessibilityLabel("Schedule a ride")
             }
         }.padding(.horizontal, 16)
     }
 
+    /// The two things a rider comes for, as one row: book now, or book ahead. (Wallet is on the tab bar.)
     private var quickActions: some View {
-        let actions: [(String, [String], () -> Void)] = (vm.categories.map { c in (vm.categoryLabel(c), categoryIcon(c), { vm.bookCategory(c) }) }
-            + [("Wallet", Ic.wallet, { vm.push(.wallet) })]).prefix(4).map { $0 }
-        return VStack(alignment: .leading, spacing: 6) {
-            Txt("Ride options", 14, 800)
-            HStack(spacing: 8) {
-                ForEach(actions.indices, id: \.self) { i in
-                    Button(action: actions[i].2) {
-                        VStack(spacing: 5) {
-                            Icon24(actions[i].1, C.greenAccent, 19).frame(width: 34, height: 34).background(C.surface, in: Circle())
-                            Txt(actions[i].0, 12, 700, maxLines: 1)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 4).background(C.raised, in: RoundedRectangle(cornerRadius: 14))
-                    }.buttonStyle(.plain).accessibilityLabel(actions[i].0)
-                }
+        let first = vm.categories.first ?? "regular"
+        let actions: [(String, [String], () -> Void)] = [
+            ("Book a trip", categoryIcon(first), { vm.bookCategory(first) }),
+            ("Schedule a ride", Ic.calendar, { vm.openSchedule() }),
+        ]
+        return HStack(spacing: 8) {
+            ForEach(actions.indices, id: \.self) { i in
+                Button(action: actions[i].2) {
+                    VStack(spacing: 5) {
+                        Icon24(actions[i].1, C.greenAccent, 19).frame(width: 34, height: 34).background(C.surface, in: Circle())
+                        Txt(actions[i].0, 12, 700, maxLines: 1)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 4).background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain).accessibilityLabel(actions[i].0)
             }
         }.padding(.horizontal, 16)
     }
