@@ -235,7 +235,13 @@ struct ReceiptScreen: View {
             .onChange(of: vm.receiptRide?.shortCode) { _, _ in makeShown() }
             .onChange(of: vm.receipt?.payableKobo) { _, _ in makeShown() }
         } else {
-            ScreenPage { VStack { ScreenHeader("Receipt", onBack: { vm.pop() }); Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20); Spacer() } }
+            ScreenPage { VStack(spacing: 14) {
+                ScreenHeader("Receipt", onBack: { vm.pop() })
+                if vm.receiptFailed {
+                    Txt("We could not load this receipt. Check your connection and try again.", 14, 500, color: C.redText, align: .center).padding(.horizontal, 20).padding(.top, 20)
+                    Btn("Try again") { vm.loadReceipt(id) }.padding(.horizontal, 20)
+                } else { Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20) }
+                Spacer() } }
                 .task(id: id) { vm.loadReceipt(id) }
         }
     }
