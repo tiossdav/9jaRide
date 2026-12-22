@@ -22,7 +22,7 @@ Navigation is a stack of `Dest` values in `RiderViewModel`; the home screen has 
 | Sign in | `SignIn` | Complete | `POST /auth/otp/request` |
 | Code entry | `Otp` | Complete. Resend after the server's cooldown; "Email me the code" on sign-in. | `POST /auth/otp/verify`, `/auth/register` |
 | Location permission | `LocationPermission` | Needs a real-device check | none |
-| Home (map, where to, ride options) | `Main`, tab 0 | Working. Map is Mapbox; before the first GPS fix it shows all of Nigeria, never a city. | `GET /maps/*`, `GET /app/home-content` |
+| Home (map, where to, Book a trip and Schedule a ride) | `Main`, tab 0 | Working. Map is Mapbox; before the first GPS fix it shows all of Nigeria, never a city. | `GET /maps/*`, `GET /app/home-content` |
 | Where to / pickup | `WhereTo` | Working. Search is Nigeria-wide, nearest first. | `GET /maps/places`, `/maps/reverse` |
 | Set on map | `SetOnMap` | Working | `GET /maps/reverse` |
 | Choose a ride (fare, category, payment) | `SelectRide` | Complete | `POST /rides/quote`, `POST /rides` |
@@ -92,5 +92,5 @@ Routes from `admin/src/App.tsx`; side menu in `Layout.tsx`. All are wired to the
 - **Referral rewards**: empty state only. The Inbox shows the welcome message; no other kind of message is sent yet.
 - **Spoken turn-by-turn directions**: the driver's navigation banner is visual only.
 - **A native card form:** payment is Paystack's own page, shown inside the app. The app never sees card details. A custom-styled card form would need Paystack's mobile SDK (a separate piece of work).
-- **A "Send Text" button on the rider home screen:** none exists in the code. The closest thing is the "Send" ride option in the Ride options row. See the report.
+- **A "Send Text" button on the rider home screen:** none exists in the code. The home screen has one row of two tiles, "Book a trip" and "Schedule a ride".
 - **A design canvas for the apps:** none is kept in the repository. This file is the inventory. The website canvas lives in a design file outside the repository.
