@@ -168,7 +168,8 @@ struct ReceiptScreen: View {
     @State private var pngURL: URL?
     @State private var shown: UIImage?
     @State private var shownRef: String?
-    var body: some View { ZStack { content; if choosing { shareSheet } } }
+    // loaded once for the whole screen: if each branch loaded it, showing the receipt would clear it and start again, for ever
+    var body: some View { ZStack { content; if choosing { shareSheet } }.task(id: id) { vm.loadReceipt(id) } }
 
     /// The receipt as a file for the share sheet: never with the driver's details.
     private func fileData() -> ReceiptFileData? {
@@ -231,7 +232,7 @@ struct ReceiptScreen: View {
                     Btn("Done") { vm.pop() }
                 }.padding(20).background(C.bg)
             }
-            .task(id: id) { vm.loadReceipt(id); makeShown() }
+            .onAppear { makeShown() }
             .onChange(of: vm.receiptRide?.shortCode) { _, _ in makeShown() }
             .onChange(of: vm.receipt?.payableKobo) { _, _ in makeShown() }
         } else {
@@ -242,7 +243,6 @@ struct ReceiptScreen: View {
                     Btn("Try again") { vm.loadReceipt(id) }.padding(.horizontal, 20)
                 } else { Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20) }
                 Spacer() } }
-                .task(id: id) { vm.loadReceipt(id) }
         }
     }
 }
