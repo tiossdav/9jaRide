@@ -193,7 +193,7 @@ fun EarningsScreen(vm: DriverViewModel) {
             } else if (vm.walletKobo > 0) {
                 SmartNote(
                     Ic.Clock,
-                    if (vm.walletKobo >= 500_000L) "${money.shown(naira(vm.walletKobo))} ready for payout." else "${money.shown(naira(vm.walletKobo))} so far. Payouts start at ${naira(500_000L)}.",
+                    if (vm.walletKobo >= 500_000L) "Wallet balance ${money.shown(naira(vm.walletKobo))}, after cash-trip charges. Only this can be withdrawn, not the cash you collected." else "Wallet balance ${money.shown(naira(vm.walletKobo))}, after cash-trip charges. Payouts start at ${naira(500_000L)}.",
                     "Payout", { vm.push(Dest.Payout) }, warn = false,
                 )
             }
