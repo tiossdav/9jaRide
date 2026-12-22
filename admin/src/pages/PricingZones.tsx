@@ -7,6 +7,7 @@ import { Loading, Modal, Pill, useLoad } from '../ui';
 type Corner = [number, number];
 type State = 'draft' | 'pending' | 'live' | 'off';
 interface Zone { id: string; name: string; lat: number; lng: number; boundary: Corner[]; appliesTo: 'pickup' | 'dropoff' | 'either'; multiplier: number; days: number[]; startMinute: number; endMinute: number; state: State; note: string | null; legacy: boolean; areaKm2: number }
+interface Demand { zoneId: string; requests: number; unmet: number; driversFree: number; recommended: number | null }
 type Draft = Omit<Zone, 'id' | 'state' | 'legacy' | 'areaKm2'> & { id?: string };
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -29,6 +30,8 @@ const NEW: Draft = { name: '', lat: 6.4281, lng: 3.4219, boundary: circleAround(
 
 export default function PricingZones() {
   const { data, error, reload } = useLoad<{ maxMultiplier: number; zones: Zone[] }>('/admin/pricing-zones');
+  const demand = useLoad<{ windowMinutes: number; minRequests: number; zones: Demand[] }>('/admin/pricing-zones/demand');
+  const busy = useMemo(() => new Map((demand.data?.zones ?? []).map((d) => [d.zoneId, d])), [demand.data]);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const confirm = useConfirm();
@@ -41,11 +44,12 @@ export default function PricingZones() {
       <div className="head"><div><h1>Pricing Zones</h1><div className="sub">Where and when a trip costs more. Riders see one price, with this already in it. A zone counts only after a second admin approves it.</div></div><div className="grow" /><button className="btn" onClick={() => setEditing(NEW)}>+ Add zone</button></div>
       <div className="card" style={{ padding: 0 }}><LiveMap dots={[]} shapes={shapes} height={340} /></div>
       <div className="card" style={{ padding: 0, marginTop: 14 }}>
-        <table><thead><tr><th>Zone</th><th>Fare</th><th>Applies to</th><th>Days</th><th>Hours (Lagos)</th><th>State</th><th /></tr></thead><tbody>
+        <table><thead><tr><th>Zone</th><th>Fare</th><th>Applies to</th><th>Days</th><th>Hours (Lagos)</th><th>Busy now</th><th>State</th><th /></tr></thead><tbody>
           {data.zones.map((z) => (
             <tr key={z.id}>
               <td><b>{z.name}</b><div className="note">{z.areaKm2.toFixed(1)} km²{z.legacy ? ' · moved over from Surge Areas' : ''}</div>{z.note && z.state !== 'live' && <div className="note">{z.note}</div>}</td>
               <td>{z.multiplier}×</td><td>{APPLIES[z.appliesTo]}</td><td>{dayText(z.days)}</td><td>{hoursText(z)}</td>
+              <td><BusyNow d={busy.get(z.id)} min={demand.data?.minRequests ?? 5} mins={demand.data?.windowMinutes ?? 15} /></td>
               <td><Pill tone={STATE[z.state].tone}>{STATE[z.state].text}</Pill></td>
               <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {(z.state === 'draft' || z.state === 'off') && <><button className="btn" style={{ height: 30 }} onClick={() => act(`Ask for approval of ${z.name}?`, 'Check the shape, fare, days and hours first. A different admin must then approve it before it counts in any price.', 'Yes, ask', `/admin/pricing-zones/${z.id}/propose`, 'Sent for approval')}>Ask for approval</button>{' '}</>}
@@ -57,14 +61,24 @@ export default function PricingZones() {
               </td>
             </tr>
           ))}
-          {data.zones.length === 0 && <tr><td colSpan={7}><div className="empty">No zones. Every trip costs the normal fare.</div></td></tr>}
+          {data.zones.length === 0 && <tr><td colSpan={8}><div className="empty">No zones. Every trip costs the normal fare.</div></td></tr>}
         </tbody></table>
       </div>
-      <div className="note" style={{ marginTop: 10 }}>Where zones overlap, only the highest one counts. The most a zone may charge is {data.maxMultiplier}× the fare. Changing a zone puts it back to a draft, so it needs approving again.</div>
+      <div className="note" style={{ marginTop: 10 }}>Where zones overlap, only the highest one counts. The most a zone may charge is {data.maxMultiplier}× the fare. Changing a zone puts it back to a draft, so it needs approving again. "Busy now" is only a suggestion from recent requests and free drivers: it never changes a price.</div>
       {editing && <ZoneForm zone={editing} max={data.maxMultiplier} others={data.zones.filter((o) => o.id !== editing.id)} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setToast('Saved as a draft'); reload(); }} />}
       {confirm.node}
       {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
+  );
+}
+
+function BusyNow({ d, min, mins }: { d?: Demand; min: number; mins: number }) {
+  if (!d) return <span className="note">…</span>;
+  return (
+    <div>
+      <div>{d.requests} request{d.requests === 1 ? '' : 's'}{d.unmet ? `, ${d.unmet} unmet` : ''} · {d.driversFree} driver{d.driversFree === 1 ? '' : 's'} free</div>
+      <div className="note">{d.recommended === null ? `Too few requests in ${mins} min (under ${min}) to suggest` : d.recommended > 1 ? `Suggests ${d.recommended}×` : 'No increase suggested'}</div>
+    </div>
   );
 }
 

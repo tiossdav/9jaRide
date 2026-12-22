@@ -1,8 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseInterceptors } from '@nestjs/common';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { CurrentUser, Principal, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { Corner, SurgeService, maxSurgeBps } from './surge.service';
+import { MIN_REQUESTS, WINDOW_MINUTES, ZoneDemandService } from './zone-demand.service';
 
 class ZoneDto {
   @IsString() @MinLength(2) @MaxLength(60) name!: string;
@@ -21,7 +22,7 @@ class ZoneDto {
 @Controller('admin/pricing-zones')
 @UseInterceptors(StaffAuditInterceptor)
 export class SurgeController {
-  constructor(private readonly zones: SurgeService) {}
+  constructor(private readonly zones: SurgeService, private readonly demand: ZoneDemandService) {}
 
   private check(z: ZoneDto): ZoneDto {
     const max = maxSurgeBps() / 10_000;
@@ -32,6 +33,9 @@ export class SurgeController {
   }
 
   @Roles('support', 'finance', 'admin') @Get() list() { return this.zones.list(); }
+  /** How busy each zone is right now, and what we would suggest. A suggestion only: it changes no price. */
+  @Roles('support', 'finance', 'admin') @Get('demand') async demandNow() { return { windowMinutes: WINDOW_MINUTES, minRequests: MIN_REQUESTS, zones: await this.demand.now() }; }
+  @Roles('support', 'finance', 'admin') @Get(':id/demand') demandHistory(@Param('id', ParseUUIDPipe) id: string, @Query('hours') hours?: string) { return this.demand.history(id, Number(hours) || 24); }
   @Roles('admin') @Post() create(@CurrentUser() me: Principal, @Body() dto: ZoneDto) { return this.zones.create(this.check(dto), me.id); }
   @Roles('admin') @Put(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ZoneDto) { return this.zones.update(id, this.check(dto)); }
   @Roles('admin') @Post(':id/propose') @HttpCode(200) propose(@CurrentUser() me: Principal, @Param('id', ParseUUIDPipe) id: string) { return this.zones.propose(id, me.id); }
