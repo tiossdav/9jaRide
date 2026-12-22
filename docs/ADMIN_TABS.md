@@ -53,7 +53,7 @@ Roles: **Admin** (everything), **Support**, **Finance**, **Business** (a fleet c
 |---|---|---|
 | **Setup → Asset Type** | The kinds of ride riders can book. Add a type and switch types on or off. **Pause categories** turns categories off for everyone: riders just book a ride, drivers just sign up, and one set of fees (Ride) is used. | Support, Finance, Admin, Partner |
 | **Setup → Trip Fees** | The items that make up a trip fare. A change is proposed and a second admin approves it. | Support, Admin, Partner |
-| **Setup → Surge Areas** | Where and when a trip costs more. Riders see one price with it already in. | Support, Finance, Admin, Partner |
+| **Setup → Pricing Zones** | Areas drawn on the map where a trip costs more, and when. Riders see one price with it already in. Two admins: one asks, another approves. | Support, Finance, Admin, Partner |
 | **Setup → Revenue Setup** | How much the platform keeps from each trip, and who the commission is shared with. A change is proposed and approved by a second person. | Support, Finance, Admin, Partner |
 | **Setup → Rider home content** | The cards in the "For you" strip on the rider home screen. | Support, Finance, Admin, Partner |
 | **Setup → Bonus Rules** | What drivers and riders can earn. Every award waits in Bonus Awards for approval. | Finance, Admin, Partner |
