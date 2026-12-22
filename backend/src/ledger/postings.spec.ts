@@ -122,3 +122,25 @@ describe('ledger postings', () => {
     });
   });
 });
+
+describe('the wallet and cash example: ₦2,000 in the wallet, then two ₦1,500 trips, no commission', () => {
+  const wallet = nairaToKobo(2000), fare = nairaToKobo(1500);
+  const balance = (postings: { account: string; amountKobo: number }[], account: string) => postings.filter((p) => p.account === account).reduce((n, p) => n + p.amountKobo, 0);
+
+  it('credits the driver the whole fare on a trip paid from the rider wallet, and takes it from the rider', () => {
+    const postings = planWalletTrip('rider', 'driver', fare, 0, 0);
+    expect(balance(postings, 'wallet:driver')).toBe(fare);
+    expect(balance(postings, 'wallet:rider')).toBe(-fare);
+  });
+  it('moves nothing into the driver wallet on a cash trip', () => {
+    expect(planCashTrip('driver', fare, 0, 0)).toEqual([]);
+  });
+  it('leaves ₦3,500 in the wallet after one trip of each kind', () => {
+    const end = wallet + balance(planWalletTrip('rider', 'driver', fare, 0, 0), 'wallet:driver') + balance(planCashTrip('driver', fare, 0, 0), 'wallet:driver');
+    expect(end).toBe(nairaToKobo(3500));
+  });
+  it('with a commission, a cash trip only ever takes from the driver wallet, never adds to it', () => {
+    const postings = planCashTrip('driver', fare, nairaToKobo(30), 1000, false, 0, undefined, 0, nairaToKobo(100));
+    expect(balance(postings, 'wallet:driver')).toBeLessThan(0);
+  });
+});
