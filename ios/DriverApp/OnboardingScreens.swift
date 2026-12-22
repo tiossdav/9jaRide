@@ -100,11 +100,6 @@ struct ApplyScreen: View {
         InputField("Email address", text: Binding(get: { vm.form.email }, set: { vm.form.email = $0.trimmingCharacters(in: .whitespaces); vm.applyError = nil; vm.saveDraft() }), placeholder: "you@example.com", keyboard: .emailAddress, capitalization: .never)
         EmailProofBox(vm: vm).task { vm.loadEmailStatus() }
         driverPhoto
-        Txt("HOW SHOULD WE REACH YOU ABOUT YOUR APPLICATION?", 11, 500, color: C.muted, spacing: 1)
-        HStack(spacing: 8) {
-            PillChoice("WhatsApp", selected: vm.form.contactPreference == "whatsapp") { vm.form.contactPreference = "whatsapp"; vm.saveDraft() }
-            PillChoice("Email", selected: vm.form.contactPreference == "email") { vm.form.contactPreference = "email"; vm.saveDraft() }
-        }
     }
 
     // 2

@@ -34,7 +34,7 @@ public struct ApplicationFields: Codable, Equatable, Sendable {
     public var arrangementCode = ""
     public var vehicleCategory = "regular"
     public var email = ""
-    public var contactPreference = "whatsapp"
+    public var contactPreference = "email" // the application is answered by email; the choice was removed
     public var dateOfBirth = ""
     public var nin = ""
     public var lassdri = ""

@@ -63,7 +63,7 @@ extension DriverViewModel {
     private func prefill(_ a: ServerApplication) {
         form.arrangementCode = a.arrangement
         form.vehicleCategory = a.category
-        form.email = a.email; form.contactPreference = a.contactPreference; form.nin = a.nin; form.lassdri = a.lassdri; form.address = a.address
+        form.email = a.email; form.contactPreference = "email"; form.nin = a.nin; form.lassdri = a.lassdri; form.address = a.address
         form.dateOfBirth = a.dateOfBirth.count == 10 ? "\(a.dateOfBirth.dropFirst(8))/\(a.dateOfBirth.dropFirst(5).prefix(2))/\(a.dateOfBirth.prefix(4))" : ""
         form.kinName = a.kinName; form.kinPhone = a.kinPhone.replacingOccurrences(of: "+234", with: "0"); form.kinRelationship = a.kinRelationship; form.kinAddress = a.kinAddress
         form.plate = a.plate; form.make = a.make; form.colour = a.colour; form.ownerName = a.ownerName; form.ownerPhone = a.ownerPhone.replacingOccurrences(of: "+234", with: "0")
@@ -332,7 +332,7 @@ extension DriverViewModel {
         let form = ApplicationForm(
             arrangement: a.code, category: f.vehicleCategory, plate: a.asksForVehicle ? f.plate.trimmingCharacters(in: .whitespaces).uppercased() : "", make: f.make.trimmingCharacters(in: .whitespaces),
             colour: f.colour.trimmingCharacters(in: .whitespaces), ownerName: a.asksForOwner ? f.ownerName.trimmingCharacters(in: .whitespaces) : "", ownerPhone: intl(f.ownerPhone),
-            email: f.email.trimmingCharacters(in: .whitespaces), contactPreference: f.contactPreference, dateOfBirth: dateOrNull(f.dateOfBirth, future: false) ?? "", nin: f.nin.filter { $0.isASCII && $0.isNumber },
+            email: f.email.trimmingCharacters(in: .whitespaces), contactPreference: "email", dateOfBirth: dateOrNull(f.dateOfBirth, future: false) ?? "", nin: f.nin.filter { $0.isASCII && $0.isNumber },
             lassdri: f.lassdri.trimmingCharacters(in: .whitespaces).uppercased(), address: f.address.trimmingCharacters(in: .whitespaces), kinName: f.kinName.trimmingCharacters(in: .whitespaces),
             kinPhone: intl(f.kinPhone), kinRelationship: f.kinRelationship.trimmingCharacters(in: .whitespaces), kinAddress: f.kinAddress.trimmingCharacters(in: .whitespaces), documents: docs,
             deductionBps: (a.asksForOwner || a.asksForPaymentDetails) ? Int(((Double(f.sharePercent) ?? 0) * 100).rounded()) : 0,

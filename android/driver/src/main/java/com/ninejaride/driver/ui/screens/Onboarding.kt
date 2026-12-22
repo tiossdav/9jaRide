@@ -112,11 +112,6 @@ fun ApplyScreen(vm: DriverViewModel) {
                     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadEmailStatus() }
                     EmailProofBox(vm)
                     DriverPhoto(vm, pics)
-                    Txt("HOW SHOULD WE REACH YOU ABOUT YOUR APPLICATION?", 11f, 500, C.Muted, letterSpacing = 1f)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillChoice("WhatsApp", vm.contactPreference == "whatsapp", { vm.contactPreference = "whatsapp" }, Modifier.weight(1f))
-                        PillChoice("Email", vm.contactPreference == "email", { vm.contactPreference = "email" }, Modifier.weight(1f))
-                    }
                 }
                 2 -> {
                     Txt("Someone we can reach in an emergency.", 13.5f, 500, C.Muted)
