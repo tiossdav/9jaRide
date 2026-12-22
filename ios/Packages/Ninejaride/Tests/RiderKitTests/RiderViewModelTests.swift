@@ -36,12 +36,14 @@ final class PretendLocation: LocationSource {
 final class RiderViewModelTests: XCTestCase {
     private var servers: [PretendServer] = []
 
-    private func make(session: Session? = nil, permission: Bool = true) -> (vm: RiderViewModel, server: PretendServer, storage: MemorySessionStorage, place: PretendLocation) {
+    private func make(session: Session? = nil, permission: Bool = true, manyRideTypes: Bool = true) -> (vm: RiderViewModel, server: PretendServer, storage: MemorySessionStorage, place: PretendLocation) {
         let server = PretendServer(); let storage = MemorySessionStorage(session)
         let client = ApiClient(baseURL: "https://api.test", appVersion: "1.0", storage: storage, deviceId: "dev", lockKey: UUID().uuidString, transport: server)
         let place = PretendLocation(permission: permission)
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let vm = RiderViewModel(client: client, location: DeviceLocation(source: place), defaults: defaults, pause: { _ in try? await Task.sleep(nanoseconds: 1_000_000) })
+        // the app starts with only 9jaRide until the server answers; these tests are about several ride types, which come back later, so they start with three
+        if manyRideTypes { vm.categoryNames = [("regular", "Regular"), ("comfort", "Comfort"), ("package", "Send Package")] }
         servers.append(server)
         // stop every background loop when the test ends, so one test cannot slow down the next
         addTeardownBlock { @MainActor in vm.endRide(); vm.chat.stop(); vm.pollJob?.cancel(); vm.resendJob?.cancel(); vm.searchJob?.cancel() }
@@ -389,8 +391,9 @@ final class RiderViewModelTests: XCTestCase {
     }
 
     func testCategoryNamesComeFromTheServerWithAReadableFallback() async {
-        let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
+        let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"), manyRideTypes: false)
         XCTAssertEqual(vm.categoryLabel("regular"), "9jaRide")
+        XCTAssertEqual(vm.categories, ["regular"]) // the only ride until the server says otherwise
         XCTAssertEqual(vm.categoryLabel("airport_pickup"), "Airport pickup")
         server.handler = { _ in (200, #"{"items":[{"code":"regular","label":"Economy"},{"code":"xl","label":"Big car"}]}"#) }
         vm.loadCategories()

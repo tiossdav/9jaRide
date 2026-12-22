@@ -429,7 +429,7 @@ final class DriverViewModelTests: XCTestCase {
         vm.form.plate = "KJA-482AB"; vm.form.make = "Toyota Corolla"; vm.form.colour = "Silver"
         XCTAssertEqual(vm.applyProblem(), "Enter how much you still owe on the vehicle.")
         vm.form.owedText = "2000000"; vm.form.sharePercent = "95"
-        XCTAssertEqual(vm.applyProblem(), "Choose what share of your earnings to set aside, between 1% and 90%.")
+        XCTAssertEqual(vm.applyProblem(), "Choose what share of your net earnings to set aside, from 0% to 50%.")
         vm.form.sharePercent = "20"
         XCTAssertEqual(vm.applyProblem(), "Read the terms and tick the box to accept them.") // never accepted for the driver
         vm.form.agreedSig = AgreementRules.sig(vm.form)
@@ -795,7 +795,7 @@ final class DriverViewModelTests: XCTestCase {
         XCTAssertEqual(vm.agreementShare, "20")
         vm.agreementShare = "95"
         vm.finishSettlement()
-        XCTAssertEqual(vm.settleError, "Choose a share between 1% and 90%.")
+        XCTAssertEqual(vm.settleError, "Choose a share between 0% and 50% for a car you are paying for, or 1% and 90% otherwise.")
         vm.agreementShare = "25"
         vm.finishSettlement()
         XCTAssertEqual(vm.settleError, "Tick the box to say you agree.")
