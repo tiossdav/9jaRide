@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
-import { Fare, Measured, Rates, computeFare, estimateFare } from './fare.calc';
+import { Fare, FareLine, Measured, Rates, computeFare, estimateFare } from './fare.calc';
 import { percentOf, roundToStep } from '../common/money';
+import { withStandardLines } from './fare-lines';
 import { NO_SURGE, Place, SurgeService } from '../surge/surge.service';
 
 // The one price list for the whole country. The key is a legacy name: approved pricing rows can never be changed, so it was kept.
@@ -235,7 +236,7 @@ export class FareService {
     ).rows;
     return {
       rideId,
-      lines: lines.map((l) => ({ kind: l.kind, label: l.kind === 'service' ? 'Booking Fee' : l.kind === 'tax' ? 'LSG Tax' : l.label, amountKobo: Number(l.amount_kobo) })),
+      lines: withStandardLines(lines.map((l) => ({ kind: l.kind as FareLine['kind'], label: (l.kind === 'service' ? 'Booking Fee' : l.kind === 'tax' ? 'LSG Tax' : l.label) as string, amountKobo: Number(l.amount_kobo) }))),
       subtotalKobo: Number(fare.subtotal_kobo),
       roundingKobo: Number(fare.rounding_kobo),
       taxKobo: Number(fare.tax_kobo),

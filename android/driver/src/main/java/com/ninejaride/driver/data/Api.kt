@@ -52,7 +52,7 @@ class StopoverInfo(val startedAtMs: Long, val riderSaidNo: Boolean)
 /** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
 class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
 
-class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null)
+class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null, /** The service charge rate staff have set, in percent; null from an older server. */ val serviceRatePercent: Int? = null)
 
 /** One way of getting a vehicle, as the sign-up screen offers it. */
 class Arrangement(val code: String, val name: String, val description: String, val asksForVehicle: Boolean, val asksForOwner: Boolean, val hasPaymentPlan: Boolean, val asksForPaymentDetails: Boolean = false)
@@ -222,7 +222,7 @@ class Api(context: Context) {
             val whenText = at?.let { z -> (if (z.toLocalDate() == now) "Today, " else "") + z.format(if (z.toLocalDate() == now) java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH) else fmt) } ?: ""
             com.ninejaride.driver.state.TripRecord(
                 t.str("code") ?: "", whenText,
-                com.ninejaride.driver.state.FareReceipt(t["fareLines"]?.jsonArray?.map { l -> l.jsonObject.let { com.ninejaride.driver.state.FareLine(it.str("label") ?: "", it.lng("amountKobo") ?: 0L) } }?.takeIf { it.isNotEmpty() } ?: listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
+                com.ninejaride.driver.state.FareReceipt(t["fareLines"]?.jsonArray?.map { l -> l.jsonObject.let { com.ninejaride.driver.state.FareLine(it.str("label") ?: "", it.lng("amountKobo") ?: 0L) } }?.takeIf { it.isNotEmpty() } ?: listOf(com.ninejaride.driver.state.FareLine("Trip fare", total - tax), com.ninejaride.driver.state.FareLine("Tax", tax)), total, commission, t.lng("earnedKobo") ?: 0, t["serviceRatePercent"]?.jsonPrimitive?.doubleOrNull?.let { Math.round(it).toInt() } ?: if (total > tax) Math.round(commission * 100.0 / (total - tax)).toInt() else 0, t.lng("vehicleDeductionKobo") ?: 0, 0, t.obj("vehicle").toVehicleLine()),
                 t.str("pickup") ?: "", t.str("dropoff") ?: "", (t.lng("distanceM") ?: 0) / 1000.0, (t.lng("durationS") ?: 0).toInt(),
                 if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider"),
                 pickupKm = (t.lng("pickupDistanceM") ?: 0) / 1000.0, stopoverSeconds = (t.lng("stopoverS") ?: 0).toInt(), waitingSeconds = (t.lng("waitingS") ?: 0).toInt(),
@@ -391,7 +391,7 @@ class Api(context: Context) {
         }
         val o = client.call("POST", "/driver/rides/$rideId/complete", body.toString(), auth = true)
         val lines = o["lines"]?.jsonArray?.map { val l = it.jsonObject; (l.str("label") ?: "") to (l.lng("amountKobo") ?: 0L) } ?: emptyList()
-        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine())
+        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine(), o["serviceRatePercent"]?.jsonPrimitive?.doubleOrNull?.let { Math.round(it).toInt() })
     }
 
     suspend fun sos(key: String, at: com.ninejaride.core.data.MapPoint?) {

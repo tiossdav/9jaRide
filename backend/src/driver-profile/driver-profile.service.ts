@@ -1,3 +1,4 @@
+import { withStandardLines } from '../fare/fare-lines';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type Redis from 'ioredis';
 import { Pool } from 'pg';
@@ -78,14 +79,15 @@ export class DriverProfileService {
     );
     const lines = await vehicleLines(this.pool, rows.map((r) => r.id));
     // the fare as the rider was charged it, line by line, so the driver's log shows every part (distance, time, waiting, stopover, tax...)
-    const fareLines = rows.length ? (await this.pool.query(`SELECT ride_id, label, amount_kobo FROM ride_fare_lines WHERE ride_id = ANY($1) ORDER BY ride_id, position`, [rows.map((r) => r.id)])).rows : [];
+    const fareLines = rows.length ? (await this.pool.query(`SELECT ride_id, kind, label, amount_kobo FROM ride_fare_lines WHERE ride_id = ANY($1) ORDER BY ride_id, position`, [rows.map((r) => r.id)])).rows : [];
     const items: any[] = [];
     for (const t of rows) {
       const rules = await this.settings.effective('revenue', t.created_at);
       const { commission, booking, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included', Number(t.toll_kobo), Number(t.booking_kobo));
       items.push({
         waitingS: t.waiting_s, stopoverS: t.stopover_s, pickupDistanceM: Number(t.pickup_m),
-        fareLines: fareLines.filter((l) => l.ride_id === t.id).map((l) => ({ label: l.label, amountKobo: Number(l.amount_kobo) })),
+        fareLines: withStandardLines(fareLines.filter((l) => l.ride_id === t.id).map((l) => ({ kind: l.kind as string, label: l.label as string, amountKobo: Number(l.amount_kobo) }))).map((l) => ({ label: l.label, amountKobo: l.amountKobo })),
+        serviceRatePercent: rules.commissionBps / 100,
         id: t.id, code: t.short_code, at: t.finished_at, paymentMethod: t.payment_method, pickup: t.pickup_address, dropoff: t.dropoff_address, rider: t.rider.split(' ')[0],
         totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, bookingFeeKobo: booking, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
       });

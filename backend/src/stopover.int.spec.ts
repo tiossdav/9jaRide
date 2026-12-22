@@ -132,9 +132,9 @@ suite('stopover', () => {
     await h.pool.query(`INSERT INTO ride_stopovers (ride_id, started_at, ended_at) VALUES ($1, now() - interval '20 minutes', now() - interval '10 minutes')`, [t.rideId]);
     await t.complete().expect(200);
     const item = (await t.d('get', '/driver/trips').expect(200)).body.items.find((i: { id: string }) => i.id === t.rideId);
-    expect(item).toMatchObject({ stopoverS: 510, waitingS: 0, pickupDistanceM: 1800, distanceM: 4000 });
+    expect(item).toMatchObject({ stopoverS: 510, waitingS: 0, pickupDistanceM: 1800, distanceM: 4000, serviceRatePercent: 10 }); // the rate staff set, not worked out from the fare
     const labels = item.fareLines.map((l: { label: string }) => l.label);
-    expect(labels).toEqual(expect.arrayContaining(['Booking Fee', 'Distance fee', 'Time fee', 'Stopover waiting', 'LSG Tax']));
+    expect(labels).toEqual(expect.arrayContaining(['Booking Fee', 'Distance fee', 'Time fee', 'Stopover fee', 'Toll fee', 'LSG Tax']));
     expect(item.fareLines.reduce((n: number, l: { amountKobo: number }) => n + l.amountKobo, 0)).toBe(item.totalKobo); // the lines add up to what was charged
   });
 

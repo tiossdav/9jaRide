@@ -1791,7 +1791,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         endPending = false; endRetryJob?.cancel(); forgetPendingEnd()
         rideJob?.cancel()
         com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here
-        receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
+        receipt = FareReceipt(fare.lines.map { FareLine(it.first, it.second) }, fare.totalKobo, fare.commissionKobo, fare.driverEarnKobo, fare.serviceRatePercent ?: if (fare.totalKobo > 0) Math.round(fare.commissionKobo * 100.0 / Math.max(1L, fare.totalKobo - fare.taxKobo)).toInt() else 0,
             fare.vehicleDeductionKobo, vehicleTerms?.percent?.toInt() ?: 0, fare.vehicle)
         paidByWallet = fare.paymentMethod == "wallet"
         paymentConfirmed = fare.paymentStatus == "PAID"
