@@ -148,7 +148,8 @@ public struct DateField: View {
     public init(_ label: String, text: Binding<String>, range: ClosedRange<Date>, error: String? = nil) { self.label = label; _text = text; self.range = range; self.error = error }
 
     private static let fmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Africa/Lagos"); return f
+        // day first, "06/07/1990": the form checks, the saved draft and what the server sends back are all written this way (as on Android)
+        let f = DateFormatter(); f.dateFormat = "dd/MM/yyyy"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Africa/Lagos"); return f
     }()
 
     private static let shown: DateFormatter = {

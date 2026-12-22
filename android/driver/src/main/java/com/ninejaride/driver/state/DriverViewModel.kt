@@ -240,7 +240,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     // personal information
     var email by mutableStateOf("")
-    var contactPreference by mutableStateOf("whatsapp")
+    var contactPreference by mutableStateOf("email") // the application is answered by email; the choice was removed
     var dateOfBirth by mutableStateOf("")
     var nin by mutableStateOf("")
     /** What is wrong with a single field ("nin", "lassdri", "plate", "licenceNumber"), shown right under it. Cleared when the person edits that field. */
@@ -418,7 +418,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (p.getString("phone", null) != phoneDigits.ifEmpty { p.getString("phone", "") }) return false // another person's draft
         if (!p.contains("arrangement")) return false
         fun g(k: String) = p.getString(k, "") ?: ""
-        arrangementCode = g("arrangement"); vehicleCategory = g("category").ifEmpty { "regular" }; email = g("email"); contactPreference = g("contact").ifEmpty { "whatsapp" }
+        arrangementCode = g("arrangement"); vehicleCategory = g("category").ifEmpty { "regular" }; email = g("email"); contactPreference = "email"
         dateOfBirth = g("dob"); nin = g("nin"); lassdri = g("lassdri"); address = g("address"); kinName = g("kinName"); kinPhone = g("kinPhone")
         kinRelationship = g("kinRel"); kinAddress = g("kinAddress"); plate = g("plate"); make = g("make"); colour = g("colour"); ownerName = g("ownerName")
         ownerPhone = g("ownerPhone"); sharePercent = g("share").ifEmpty { "20" }; owedText = g("owed"); licenceNumber = g("licence"); licenceExpiry = g("licenceExp"); insuranceNumber = g("insurance"); insuranceExpiry = g("insuranceExp")
@@ -459,7 +459,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun prefill(a: ServerApplication) {
         arrangementCode = a.arrangement; vehicleCategory = a.category
-        email = a.email; contactPreference = a.contactPreference; nin = a.nin; lassdri = a.lassdri; address = a.address
+        email = a.email; contactPreference = "email"; nin = a.nin; lassdri = a.lassdri; address = a.address
         dateOfBirth = a.dateOfBirth.takeIf { it.length == 10 }?.let { "${it.substring(8, 10)}/${it.substring(5, 7)}/${it.substring(0, 4)}" } ?: ""
         kinName = a.kinName; kinPhone = a.kinPhone.replace("+234", "0"); kinRelationship = a.kinRelationship; kinAddress = a.kinAddress
         plate = a.plate; make = a.make; colour = a.colour; ownerName = a.ownerName; ownerPhone = a.ownerPhone.replace("+234", "0")
@@ -732,7 +732,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         val form = ApplicationForm(
             a.code, vehicleCategory, if (a.asksForVehicle) plate.trim().uppercase() else "", make.trim(), colour.trim(),
             if (a.asksForOwner) ownerName.trim() else "", "+234" + ownerPhone.filter { it.isDigit() }.drop(1),
-            email.trim(), contactPreference, dateOrNull(dateOfBirth, future = false) ?: "", nin.filter { it.isDigit() }, lassdri.trim().uppercase(), address.trim(),
+            email.trim(), "email", dateOrNull(dateOfBirth, future = false) ?: "", nin.filter { it.isDigit() }, lassdri.trim().uppercase(), address.trim(),
             kinName.trim(), "+234" + kinPhone.filter { it.isDigit() }.drop(1), kinRelationship.trim(), kinAddress.trim(), docs,
             if (a.asksForOwner || a.asksForPaymentDetails) Math.round((sharePercent.toDoubleOrNull() ?: 0.0) * 100).toInt() else 0,
             if (a.asksForPaymentDetails) owedKobo() else 0,
