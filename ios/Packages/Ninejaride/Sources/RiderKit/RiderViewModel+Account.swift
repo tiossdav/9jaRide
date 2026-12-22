@@ -125,14 +125,19 @@ extension RiderViewModel {
         }
     }
 
+    /// A trip that has only just finished can take a moment to have its receipt, so this tries a few times before it gives up and says so.
     public func loadReceipt(_ id: String) {
-        receipt = nil; receiptRide = nil
+        receipt = nil; receiptRide = nil; receiptFailed = false
         Task { [weak self] in
             guard let self else { return }
-            async let r = try? self.api.receipt(id)
-            async let ride = try? self.api.ride(id)
-            self.receipt = await r
-            self.receiptRide = await ride
+            for attempt in 0..<4 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+                async let r = try? self.api.receipt(id)
+                async let ride = try? self.api.ride(id)
+                let (got, trip) = (await r, await ride)
+                if let got, let trip { self.receipt = got; self.receiptRide = trip; return }
+            }
+            self.receiptFailed = true
         }
     }
 

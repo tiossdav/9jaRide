@@ -230,7 +230,10 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (data == null) Txt("Loading your receipt...", 14f, 500, C.Muted)
+            if (data == null && vm.receiptFailed) {
+                Txt("We could not load this receipt. Check your connection and try again.", 14f, 500, C.RedText)
+                Btn("Try again", { vm.loadReceipt(id) }, Modifier.fillMaxWidth())
+            } else if (data == null) Txt("Loading your receipt...", 14f, 500, C.Muted)
             else if (preview != null) Image(preview, "Your receipt", Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }

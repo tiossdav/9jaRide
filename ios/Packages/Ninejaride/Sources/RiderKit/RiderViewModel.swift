@@ -288,6 +288,8 @@ public final class RiderViewModel {
     public var receipt: Receipt?
     /// The ride the receipt is for: where, when, who drove.
     public var receiptRide: RideView?
+    /// The receipt could not be loaded after a few tries: the screen offers Try again instead of waiting for ever.
+    public var receiptFailed = false
     public var detailRide: RideView?
 
     // MARK: chat and drop-off changes

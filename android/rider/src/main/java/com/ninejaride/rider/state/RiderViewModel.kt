@@ -987,6 +987,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     var receipt by mutableStateOf<Receipt?>(null)
     /** The ride the receipt is for: where, when, who drove. */
     var receiptRide by mutableStateOf<RideView?>(null)
+    /** The receipt could not be loaded after a few tries: the screen offers Try again instead of waiting for ever. */
+    var receiptFailed by mutableStateOf(false)
 
     // ---- chat with the driver of the ride in progress
     private var chatRide: String? = null
@@ -1025,10 +1027,18 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { detailRide = runCatching { api.ride(id) }.getOrNull() }
     }
 
+    /** A trip that has only just finished can take a moment to have its receipt, so this tries a few times before it gives up and says so. */
     fun loadReceipt(id: String) {
-        receipt = null; receiptRide = null
-        viewModelScope.launch { receipt = runCatching { api.receipt(id) }.getOrNull() }
-        viewModelScope.launch { receiptRide = runCatching { api.ride(id) }.getOrNull() }
+        receipt = null; receiptRide = null; receiptFailed = false
+        viewModelScope.launch {
+            repeat(4) { attempt ->
+                if (attempt > 0) kotlinx.coroutines.delay(1_500)
+                val got = runCatching { api.receipt(id) }.getOrNull()
+                val trip = runCatching { api.ride(id) }.getOrNull()
+                if (got != null && trip != null) { receipt = got; receiptRide = trip; return@launch }
+            }
+            receiptFailed = true
+        }
     }
 
     // ------------------------------------------------------------------ scheduled rides
