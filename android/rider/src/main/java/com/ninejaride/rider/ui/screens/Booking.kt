@@ -170,35 +170,26 @@ private fun BookingBlock(vm: RiderViewModel, located: Boolean) {
                     Txt(vm.pickupText.ifBlank { if (located) "Current location" else "Finding you..." }, 13.5f, 700, maxLines = 1)
                 }
             }
-            Row(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(C.GreenTint).tap(vm::openSchedule, "Schedule a ride").padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon24(Ic.Calendar, C.GreenAccent, 20.dp)
-                Column { Txt("Schedule", 13.5f, 800, C.GreenAccent); Txt("a ride", 10.5f, 600, C.GreenAccent) }
-            }
         }
     }
 }
 
-/** Ride options and other things people come for, as one row of tiles. */
+/** The two things a rider comes for, as one row of tiles: book now, or book ahead. (Wallet is on the tab bar.) */
 @Composable
 private fun QuickActions(vm: RiderViewModel) {
-    val actions = buildList {
-        CATEGORIES.forEach { c -> add(Triple(categoryLabel(c), categoryIcon(c)) { vm.bookCategory(c) }) }
-        add(Triple("Wallet", Ic.Wallet) { vm.push(Dest.Wallet) })
-    }.take(4)
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Txt("Ride options", 14f, 800)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            actions.forEach { (label, icon, go) ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(C.Raised).tap(go, label).padding(vertical = 9.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(icon, C.GreenAccent, 19.dp) }
-                    Txt(label, 12f, 700, maxLines = 1)
-                }
+    val first = CATEGORIES.firstOrNull() ?: "regular"
+    val actions = listOf(
+        Triple("Book a trip", categoryIcon(first)) { vm.bookCategory(first) },
+        Triple("Schedule a ride", Ic.Calendar) { vm.openSchedule() },
+    )
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEach { (label, icon, go) ->
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(C.Raised).tap(go, label).padding(vertical = 9.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(icon, C.GreenAccent, 19.dp) }
+                Txt(label, 12f, 700, maxLines = 1)
             }
         }
     }
