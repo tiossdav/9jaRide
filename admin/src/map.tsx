@@ -15,6 +15,8 @@ export interface MapDot {
 /** A path on the map, for example the way a trip has travelled. */
 /** An area drawn on the map, for example where surge applies. */
 export interface MapCircle { lat: number; lng: number; radiusM: number; color: string }
+/** A zone drawn as a shape. When `editable`, its corners can be dragged and new ones added, and `onEdit` is told the new corners as [lat, lng]. */
+export interface MapShape { corners: [number, number][]; color: string; label?: string; editable?: boolean; onEdit?: (corners: [number, number][]) => void }
 export interface MapLine { points: [number, number][]; color: string; dashed?: boolean; weight?: number }
 
 /** Where the map looks before there is anything to show: Lagos, where 9jaRide operates. */
@@ -59,7 +61,7 @@ function dotElement(d: MapDot): HTMLElement {
  * The live map, drawn by Google Maps. It frames whatever it is given the first time dots appear (and shows Lagos, the operating area, until then), then
  * leaves the camera alone so staff can pan and zoom while the dots move. Without a key it says so, instead of showing an empty grey box.
  */
-export function LiveMap({ dots, lines = [], height = 340, focus = null, circles = [], onPick }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null; circles?: MapCircle[]; onPick?: (lat: number, lng: number) => void }) {
+export function LiveMap({ dots, lines = [], height = 340, focus = null, circles = [], shapes = [], onPick }: { dots: MapDot[]; lines?: MapLine[]; height?: number; focus?: [number, number][] | null; circles?: MapCircle[]; shapes?: MapShape[]; onPick?: (lat: number, lng: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(!KEY);
@@ -117,6 +119,28 @@ export function LiveMap({ dots, lines = [], height = 340, focus = null, circles 
     rings.current.forEach((c) => c.setMap(null));
     rings.current = circles.map((c) => new google.maps.Circle({ map, center: { lat: c.lat, lng: c.lng }, radius: c.radiusM, strokeColor: c.color, strokeWeight: 2, fillColor: c.color, fillOpacity: 0.15, clickable: false }));
   }, [map, circles]);
+
+  const polygons = useRef<google.maps.Polygon[]>([]);
+  const shapeKey = JSON.stringify(shapes.map((x) => [x.corners, x.color, !!x.editable]));
+  const edit = useRef(shapes);
+  edit.current = shapes;
+  useEffect(() => {
+    if (!map) return;
+    polygons.current.forEach((p) => p.setMap(null));
+    polygons.current = edit.current.map((sh, i) => {
+      const poly = new google.maps.Polygon({
+        map, paths: sh.corners.map(([lat, lng]) => ({ lat, lng })), strokeColor: sh.color, strokeWeight: 2, fillColor: sh.color, fillOpacity: sh.editable ? 0.25 : 0.15,
+        editable: !!sh.editable, clickable: !!sh.editable, zIndex: sh.editable ? 5 : 1,
+      });
+      if (sh.editable) {
+        const path = poly.getPath();
+        const report = () => edit.current[i]?.onEdit?.(path.getArray().map((p) => [p.lat(), p.lng()] as [number, number]));
+        (['set_at', 'insert_at', 'remove_at'] as const).forEach((ev) => path.addListener(ev, report));
+      }
+      return poly;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- redrawn only when a shape's corners, colour or editability really change (shapeKey), not on every render
+  }, [map, shapeKey]);
 
   // pressing the map picks that point
   useEffect(() => {

@@ -34,7 +34,7 @@ import Live from './pages/Live';
 import Login from './pages/Login';
 import { ForgotPassword, ResetPassword } from './pages/ForgotPassword';
 import Pricing from './pages/Pricing';
-import SurgeAreas from './pages/SurgeAreas';
+import PricingZones from './pages/PricingZones';
 import Safety from './pages/Safety';
 import SosDetail from './pages/SosDetail';
 import TripDetail from './pages/TripDetail';
@@ -66,7 +66,8 @@ export default function App() {
         <Route path="trips/logs" element={<Trips tab="logs" />} />
         <Route path="trips/:id" element={<TripDetail />} />
         <Route path="pricing" element={<Pricing />} />
-        <Route path="setup/surge" element={<SurgeAreas />} />
+        <Route path="setup/zones" element={<PricingZones />} />
+        <Route path="setup/surge" element={<Navigate to="/setup/zones" replace />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="performance" element={<Performance />} />
         <Route path="onboarding/:id" element={<OnboardingDetail />} />
