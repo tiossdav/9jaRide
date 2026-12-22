@@ -605,7 +605,7 @@ export class RidesService {
     // then the vehicle line (a share of THAT, never of the fare); then what the driver keeps. Everything comes from the same records the ledger used.
     const vehicle = (await vehicleLines(this.pool, [rideId])).get(rideId) ?? null;
     return {
-      commissionKobo: commission, bookingFeeKobo: booking, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo,
+      serviceRatePercent: rules.commissionBps / 100, commissionKobo: commission, bookingFeeKobo: booking, driverEarnKobo: driverShare, discountKobo: Number(rows[0].discount), vehicleDeductionKobo: vehicleKobo, driverKeepsKobo: driverShare - vehicleKobo,
       serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle, otherDeductions: [] as { label: string; amountKobo: number }[], netPayoutKobo: driverShare - vehicleKobo,
     };
   }

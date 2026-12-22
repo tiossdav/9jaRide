@@ -159,7 +159,7 @@ public final class DriverApi: @unchecked Sendable {
             let total = t["totalKobo"]?.long ?? 0, tax = t["taxKobo"]?.long ?? 0, commission = t["commissionKobo"]?.long ?? 0
             var whenText = ""
             if let at = parseIso(t["at"]?.string) { whenText = cal.isDate(at, inSameDayAs: today) ? "Today, " + timeFmt.string(from: at) : dayFmt.string(from: at) }
-            let rate = total > tax ? Int((Double(commission) * 100.0 / Double(total - tax)).rounded()) : 0
+            let rate = t["serviceRatePercent"]?.double.map { Int($0.rounded()) } ?? (total > tax ? Int((Double(commission) * 100.0 / Double(total - tax)).rounded()) : 0)
             let fareLines = (t["fareLines"]?.array ?? []).map { FareLine(label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
             let receipt = FareReceipt(lines: fareLines.isEmpty ? [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)] : fareLines, total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
             return TripRecord(code: t["code"]?.string ?? "", whenText: whenText, receipt: receipt, pickup: t["pickup"]?.string ?? "", dropoff: t["dropoff"]?.string ?? "", distanceKm: Double(t["distanceM"]?.long ?? 0) / 1000.0,
@@ -322,7 +322,7 @@ public final class DriverApi: @unchecked Sendable {
         let o = try await client.call("POST", "/driver/rides/\(rideId)/complete", body: body, auth: true)
         let lines = (o["lines"]?.array ?? []).map { (label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
         return ServerFare(lines: lines, totalKobo: o["totalKobo"]?.long ?? 0, commissionKobo: o["commissionKobo"]?.long ?? 0, driverEarnKobo: o["driverEarnKobo"]?.long ?? 0, taxKobo: o["taxKobo"]?.long ?? 0,
-                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]))
+                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, serviceRatePercent: o["serviceRatePercent"]?.double.map { Int($0.rounded()) }, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]))
     }
 
     /// The vehicle line the server sent with a trip (nil when the trip had none).

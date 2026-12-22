@@ -265,6 +265,8 @@ public struct ServerFare: Equatable, Sendable {
     public var driverEarnKobo: Kobo
     public var taxKobo: Kobo
     public var vehicleDeductionKobo: Kobo = 0
+    /// The service charge rate staff have set, in percent; nil from an older server.
+    public var serviceRatePercent: Int?
     /// How the rider paid: "wallet" or "cash".
     public var paymentMethod = "cash"
     /// What the server says about the money: "PAID" only once it has really moved.

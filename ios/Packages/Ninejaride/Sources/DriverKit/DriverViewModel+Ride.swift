@@ -489,7 +489,7 @@ extension DriverViewModel {
                 self.endPending = false; self.endRetryJob?.cancel(); self.defaults.removeObject(forKey: "pending_end")
                 self.rideJob?.cancel()
                 self.recorder.stop() // the trip is over: the audio stops here
-                let rate = fare.totalKobo > 0 ? Int((Double(fare.commissionKobo) * 100.0 / Double(max(1, fare.totalKobo - fare.taxKobo))).rounded()) : 0
+                let rate = fare.serviceRatePercent ?? (fare.totalKobo > 0 ? Int((Double(fare.commissionKobo) * 100.0 / Double(max(1, fare.totalKobo - fare.taxKobo))).rounded()) : 0)
                 self.receipt = FareReceipt(lines: fare.lines.map { FareLine(label: $0.label, amount: $0.amount) }, total: fare.totalKobo, serviceCharge: fare.commissionKobo, earn: fare.driverEarnKobo,
                                            serviceRatePercent: rate, vehicleDeduction: fare.vehicleDeductionKobo, vehicleSharePercent: Int(self.vehicleTerms?.percent ?? 0), vehicle: fare.vehicle)
                 self.paidByWallet = fare.paymentMethod == "wallet"
