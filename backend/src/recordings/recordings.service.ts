@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'crypto';
 import { Pool } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { DRIVER_RECORDING_POLICY, RECORDING_POLICY_VERSION } from './recordings.policy';
-import { EncryptedFolderStorage, RecordingStorage, parseKey } from './recordings.storage';
+import { EncryptedDbStorage, EncryptedFolderStorage, RecordingStorage, parseKey } from './recordings.storage';
 
 export const MAX_SEGMENT_BYTES = 16 * 1024 * 1024;
 /** A segment may not start before the driver confirmed arrival, allowing for the phone's clock being a little off the server's. */
@@ -16,9 +16,12 @@ export interface RecordingRow {
 }
 
 /** The storage, built from the environment. Null (recording off) unless the key is valid. */
-export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): RecordingStorage | null {
+export function storageFromEnv(env: NodeJS.ProcessEnv = process.env, pool?: Pool): RecordingStorage | null {
   const key = parseKey(env.RECORDINGS_ENCRYPTION_KEY);
-  return key ? new EncryptedFolderStorage(env.RECORDINGS_DIR?.trim() || './recordings', key) : null;
+  if (!key) return null;
+  // RECORDINGS_STORAGE=db keeps them in the database (a host whose files do not survive a restart); otherwise encrypted files in RECORDINGS_DIR
+  if (env.RECORDINGS_STORAGE?.trim() === 'db' && pool) return new EncryptedDbStorage(pool, key);
+  return new EncryptedFolderStorage(env.RECORDINGS_DIR?.trim() || './recordings', key);
 }
 
 @Injectable()
