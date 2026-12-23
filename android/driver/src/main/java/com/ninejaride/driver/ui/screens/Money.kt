@@ -132,6 +132,24 @@ private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.sta
             Column(Modifier.weight(1f)) { Txt("Share of each trip", 11f, 500, C.Muted); Txt((if (s.percent % 1.0 == 0.0) s.percent.toInt().toString() else s.percent.toString()) + "%", 14f, 700) }
             Column(Modifier.weight(1f)) { Txt("Paid so far", 11f, 500, C.Muted); Txt("${s.percentPaid}%", 14f, 700) }
         }
+        if (s.status == "active" || s.status == "awaiting_agreement" || s.status == "suspended") {
+            // the driver changes their own share: a whole percent, held to the approved limits by the server, which says so in plain words when it is outside them
+            var editing by remember { mutableStateOf(false) }
+            var text by remember { mutableStateOf("") }
+            if (editing) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.ninejaride.core.ui.components.InputField("New share of each trip (%)", text, { text = it.filter(Char::isDigit).take(2) }, "20", keyboard = KeyboardType.Number)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Btn("Cancel", { editing = false; vm.savingsError = null }, Modifier.weight(1f), kind = BtnKind.Outline, height = 44.dp, size = 14f)
+                        Btn("Save", {
+                            val n = text.toIntOrNull() ?: return@Btn
+                            vm.confirm("Change your share to $n%?", "From your next trip, $n% of your net earnings is set aside toward your vehicle. Trips already done are not changed. By saying yes you agree to this share.", "Yes, I agree") { vm.changeVehicleShare(n) { ok -> if (ok) editing = false } }
+                        }, Modifier.weight(1f), height = 44.dp, size = 14f)
+                    }
+                    vm.savingsError?.let { Txt(it, 12.5f, 600, C.RedText) }
+                }
+            } else Btn("Change my share", { text = Math.round(s.percent).toInt().toString(); editing = true }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 40.dp, size = 13.5f)
+        }
         Txt(s.explanation.ifBlank { "This is money set aside from your trip earnings toward your vehicle. It is kept apart from your wallet: you cannot spend or withdraw it." }, 12.5f, 500, C.Muted)
         if (s.needsAgreement) {
             Txt("The terms of your plan were set or changed. Nothing is set aside from your trips until you accept them.", 12.5f, 600, C.Ink)

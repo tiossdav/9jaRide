@@ -35,7 +35,13 @@ private struct TopOverlay<Banner: View>: View {
     init(vm: DriverViewModel, onNavigate: (() -> Void)? = nil, @ViewBuilder banner: () -> Banner) { self.vm = vm; self.onNavigate = onNavigate; self.banner = banner() }
     var body: some View {
         VStack(spacing: 10) {
-            if let banner { banner }
+            if let banner {
+                // the banner is the way into full navigation (when there is somewhere to go): tapping anywhere on it opens it
+                if let onNavigate {
+                    Button(action: onNavigate) { banner.overlay(alignment: .trailing) { Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.85)).padding(.trailing, 16) } }
+                        .buttonStyle(.plain).accessibilityLabel("Open navigation")
+                } else { banner }
+            }
             HStack(spacing: 10) {
                 // said openly: the driver can always see whether this trip's audio is being recorded, and why not when it is not
                 let rec = vm.recorder.status
@@ -44,11 +50,7 @@ private struct TopOverlay<Banner: View>: View {
                         .padding(.horizontal, 12).padding(.vertical, 8).background(C.redCard, in: Capsule())
                 } else if let n = rec.note { Txt(n, 12, 500, color: C.muted, maxLines: 2) }
                 Spacer()
-                // two round buttons: Google's turn-by-turn navigation (when there is somewhere to go) and SOS
-                if let onNavigate {
-                    Button(action: onNavigate) { Icon24(Ic.navigate, .white, 24).frame(width: 48, height: 48).background(C.green, in: Circle()).shadow(radius: 3, y: 2) }
-                        .accessibilityLabel("Navigate")
-                }
+                // SOS stays on its own; navigation opens from the banner above
                 Button { vm.askSos() } label: { Txt("SOS", 13, 800, color: .white).frame(width: 48, height: 48).background(C.red, in: Circle()).shadow(radius: 3, y: 2) }
                     .accessibilityLabel("SOS")
             }
@@ -403,7 +405,12 @@ struct CollectFareScreen: View {
                         Txt(wallet ? (vm.paymentConfirmed ? "The rider paid from their wallet. Your earnings are in your wallet; you have nothing to collect." : "The rider chose to pay from their wallet. The payment is being confirmed; you do not collect anything.")
                                    : (r.vehicleDeduction > 0 ? "The \(naira(r.serviceCharge, forceDecimals: true)) service charge and \(naira(r.vehicleDeduction, forceDecimals: true)) for your vehicle are taken from your wallet for cash trips." : "The \(naira(r.serviceCharge, forceDecimals: true)) service charge is taken from your wallet for cash trips."), 12.5, 500, color: C.muted)
                     }.padding(14).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
-                    Btn(wallet ? "Continue" : "Cash collected") { vm.cashCollected() }
+                    Btn(wallet ? "Continue" : "Cash collected") {
+                        if wallet { vm.cashCollected() } else {
+                            // the driver says in so many words that the cash is in their hand: Yes carries on, No opens Report a problem and leaves the screen as it is
+                            vm.confirm(title: "Have you received payment?", text: "Tap Yes only when the rider has handed you \(naira(r.total)) in cash.", label: "Yes", cancelLabel: "No", onCancel: { vm.push(.help) }) { vm.cashCollected() }
+                        }
+                    }
                     Btn("Report a problem", kind: .outline, height: 46) { vm.push(.help) }
                 }.padding(.horizontal, 20).padding(.vertical, 12)
             }

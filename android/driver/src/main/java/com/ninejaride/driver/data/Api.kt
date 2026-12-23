@@ -310,6 +310,8 @@ class Api(context: Context) {
         )
     }
     /** The driver accepts the terms an administrator approved (or changed). Nothing is set aside until they do. */
+    /** The driver sets their own share of each trip (whole percent). The server holds it to the approved limits and says so in plain words if it is outside them. */
+    suspend fun changeVehicleShare(bps: Int) { client.call("POST", "/driver/vehicle-savings/share", "{\"bps\":$bps,\"agree\":true}", auth = true) }
     suspend fun acceptVehicleSavings() { client.call("POST", "/driver/vehicle-savings/accept", "{}", auth = true) }
     suspend fun completeSettlement() { client.call("POST", "/driver/settlement/complete", "{}", auth = true) }
 

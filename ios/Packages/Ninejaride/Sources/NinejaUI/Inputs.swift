@@ -129,8 +129,8 @@ public struct PlateField: View {
     let error: String?
     public init(text: Binding<String>, error: String? = nil) { _text = text; self.error = error }
     public var body: some View {
-        InputField("Plate number", text: $text, placeholder: "ABC-123XY", capitalization: .characters, error: error, maxLength: 12)
-            .onChange(of: text) { _, v in let up = v.uppercased(); if up != v { text = up } }
+        // what is kept is the plain plate (KJA482AB); what the driver reads is laid out with its dash (KJA-482AB), whether typed, pasted or restored from a draft
+        InputField("Plate number", text: Binding(get: { formatPlate(text) }, set: { text = normalizePlate($0) }), placeholder: "ABC-123XY", capitalization: .characters, error: error, maxLength: 12)
     }
 }
 

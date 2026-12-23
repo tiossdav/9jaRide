@@ -252,6 +252,20 @@ extension DriverViewModel {
         }
     }
 
+    /// The driver changes their own share of each trip (the question they answered Yes to is their agreement). `done(true)` when it was saved.
+    public func changeVehicleShare(percent: Int, done: @escaping (Bool) -> Void) {
+        Task { [weak self] in
+            guard let self else { return }
+            self.savingsError = nil
+            do {
+                try await self.api.changeVehicleShare(bps: percent * 100)
+                self.vehicleSavings = (try? await self.api.vehicleSavings()) ?? nil
+                done(true)
+            } catch let e as ApiException { self.savingsError = e.status >= 500 ? "We could not save that. Please try again." : e.message; done(false) }
+            catch { self.savingsError = "We could not save that. Please try again."; done(false) }
+        }
+    }
+
     /// What the driver accepted, only if they ticked for the terms as they now stand.
     private func agreementToSend() -> ServerAgreement? {
         let f = form

@@ -58,6 +58,30 @@ private struct VehicleSavingsCard: View {
         default: return "Cancelled"
         }
     }
+    @State private var editingShare = false
+    @State private var shareText = ""
+    /// The driver changes their own share: a whole percent, held to the approved limits by the server, which says so in plain words when it is outside them.
+    @ViewBuilder private var shareEditor: some View {
+        if s.status == "active" || s.status == "awaiting_agreement" || s.status == "suspended" {
+            if editingShare {
+                VStack(alignment: .leading, spacing: 8) {
+                    InputField("New share of each trip (%)", text: $shareText, placeholder: "20", keyboard: .numberPad, maxLength: 2)
+                    HStack(spacing: 10) {
+                        Btn("Cancel", kind: .outline, height: 44, size: 14) { editingShare = false; vm.savingsError = nil }
+                        Btn("Save", height: 44, size: 14) {
+                            guard let n = Int(shareText) else { return }
+                            vm.confirm(title: "Change your share to \(n)%?", text: "From your next trip, \(n)% of your net earnings is set aside toward your vehicle. Trips already done are not changed. By saying yes you agree to this share.", label: "Yes, I agree") {
+                                vm.changeVehicleShare(percent: n) { ok in if ok { editingShare = false } }
+                            }
+                        }
+                    }
+                    if let e = vm.savingsError { Txt(e, 12.5, 600, color: C.red) }
+                }
+            } else {
+                Btn("Change my share", kind: .outline, height: 40, size: 13.5) { shareText = String(Int(s.percent.rounded())); editingShare = true }
+            }
+        }
+    }
     private func pct(_ p: Double) -> String { p.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(p)) + "%" : String(p) + "%" }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -78,6 +102,7 @@ private struct VehicleSavingsCard: View {
                 VStack(alignment: .leading, spacing: 0) { Txt("Share of each trip", 11, 500, color: C.muted); Txt(pct(s.percent), 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) { Txt("Paid so far", 11, 500, color: C.muted); Txt("\(s.percentPaid)%", 14, 700) }.frame(maxWidth: .infinity, alignment: .leading)
             }
+            shareEditor
             Txt(s.explanation.isEmpty ? "This is money set aside from your trip earnings toward your vehicle. It is kept apart from your wallet: you cannot spend or withdraw it." : s.explanation, 12.5, 500, color: C.muted)
             if s.needsAgreement {
                 Txt("The terms of your plan were set or changed. Nothing is set aside from your trips until you accept them.", 12.5, 600)

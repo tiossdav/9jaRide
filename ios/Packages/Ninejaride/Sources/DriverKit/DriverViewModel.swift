@@ -24,6 +24,8 @@ public let stopReasons = ["Traffic", "Vehicle issue", "Rider request", "Security
 /// "Are you sure?": `action` runs only if the driver taps the confirm button.
 public struct DriverConfirm {
     public var title: String; public var text: String; public var label: String; public var danger: Bool; public var action: () -> Void
+    /// The other button ("Not now" unless said), and what it does besides closing the question.
+    public var cancelLabel = "Not now"; public var onCancel: (() -> Void)?
 }
 
 /// A short notice shown over the next screen. `warn` shows a warning icon, not a tick.
@@ -140,8 +142,8 @@ public final class DriverViewModel {
 
     /// Asks first; `action` runs only if the driver taps the confirm button.
     public var pendingConfirm: DriverConfirm?
-    public func confirm(title: String, text: String, label: String, danger: Bool = false, action: @escaping () -> Void) {
-        pendingConfirm = DriverConfirm(title: title, text: text, label: label, danger: danger, action: action)
+    public func confirm(title: String, text: String, label: String, danger: Bool = false, cancelLabel: String = "Not now", onCancel: (() -> Void)? = nil, action: @escaping () -> Void) {
+        pendingConfirm = DriverConfirm(title: title, text: text, label: label, danger: danger, action: action, cancelLabel: cancelLabel, onCancel: onCancel)
     }
 
     /// Shown at the top of whatever comes next, with no button to press.

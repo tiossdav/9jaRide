@@ -1019,6 +1019,14 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             catch (e: ApiException) { savingsError = if (e.status >= 500) "We could not save that. Please try again." else e.message }
         }
     }
+    /** The driver changes their own share of each trip (the question they answered Yes to is their agreement). `done(true)` when it was saved. */
+    fun changeVehicleShare(percent: Int, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            savingsError = null
+            try { api.changeVehicleShare(percent * 100); vehicleSavings = runCatching { api.vehicleSavings() }.getOrNull(); done(true) }
+            catch (e: ApiException) { savingsError = if (e.status >= 500) "We could not save that. Please try again." else e.message; done(false) }
+        }
+    }
     val payouts = mutableStateListOf<PayoutRecord>()
 
     fun saveBank(bank: String, number: String) {
@@ -1690,6 +1698,10 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Asks first; [action] runs only if the driver taps the confirm button. */
     var pendingConfirm by mutableStateOf<com.ninejaride.core.ui.components.ConfirmRequest?>(null)
+    /** A question with a Yes and a No of its own: Yes runs `onYes`, No closes the question and runs `onNo`. */
+    fun askYesNo(title: String, text: String, onYes: () -> Unit, onNo: () -> Unit) {
+        pendingConfirm = com.ninejaride.core.ui.components.ConfirmRequest(title, text, "Yes", false, onYes, "No", onNo)
+    }
     fun confirm(title: String, text: String, label: String, danger: Boolean = false, action: () -> Unit) {
         pendingConfirm = com.ninejaride.core.ui.components.ConfirmRequest(title, text, label, danger, action)
     }

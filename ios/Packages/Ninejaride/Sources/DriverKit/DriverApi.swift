@@ -244,6 +244,8 @@ public final class DriverApi: @unchecked Sendable {
                               percentPaid: p["percentPaid"]?.int ?? 0, percent: p["percent"]?.double ?? 0, needsAgreement: p["needsAgreement"]?.bool == true, explanation: o["explanation"]?.string ?? "", contributions: rows)
     }
     /// The driver accepts the terms an administrator approved (or changed). Nothing is set aside until they do.
+    /// The driver sets their own share of each trip (whole percent). The server holds it to the approved limits and says so in plain words if it is outside them.
+    public func changeVehicleShare(bps: Int) async throws { try await client.call("POST", "/driver/vehicle-savings/share", body: ["bps": .number(Double(bps)), "agree": .bool(true)], auth: true) }
     public func acceptVehicleSavings() async throws { try await client.call("POST", "/driver/vehicle-savings/accept", body: [:], auth: true) }
     public func completeSettlement() async throws { try await client.call("POST", "/driver/settlement/complete", body: [:], auth: true) }
 

@@ -61,7 +61,7 @@ struct RootView: View {
             if let t = vm.toast { VStack { TopToast(title: t.title, text: t.text).padding(.top, 8); Spacer() }.transition(.move(edge: .top).combined(with: .opacity)) }
             if let c = vm.pendingConfirm {
                 SheetOverlay(onDismiss: { vm.pendingConfirm = nil }) {
-                    ConfirmSheet(title: c.title, text: c.text, label: c.label, danger: c.danger, onConfirm: { vm.pendingConfirm = nil; c.action() }, onCancel: { vm.pendingConfirm = nil })
+                    ConfirmSheet(title: c.title, text: c.text, label: c.label, danger: c.danger, cancelLabel: c.cancelLabel, onConfirm: { vm.pendingConfirm = nil; c.action() }, onCancel: { vm.pendingConfirm = nil; c.onCancel?() })
                 }
             }
             if vm.loading.isBusy { LoadingOverlay(vm.loading.message ?? "Please wait...") }
