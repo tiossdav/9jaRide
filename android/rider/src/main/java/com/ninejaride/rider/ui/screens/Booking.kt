@@ -102,10 +102,8 @@ private fun categoryIcon(c: String) = if (c == "package") Ic.Box else Ic.Car
 fun HomeTab(vm: RiderViewModel) {
     val here = vm.location.point
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(C.Surface)) {
-        val mapH = maxHeight * 0.55f
-        val panelH = maxHeight - mapH
-        val overlap = 22.dp // the panel's rounded corners show the map behind them
-        Box(Modifier.fillMaxWidth().height(mapH + overlap)) {
+        // the map fills the whole area; the panel below is only as tall as what is in it and covers the bottom of the map
+        Box(Modifier.fillMaxSize()) {
             MapPanel(
                 Modifier.fillMaxSize(),
                 markers = here?.let { listOf(MapMarker(it, MarkerKind.Pickup)) } ?: emptyList(),
@@ -131,11 +129,10 @@ fun HomeTab(vm: RiderViewModel) {
             ) { Icon24(Ic.Locate, C.GreenAccent, 24.dp) }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelH + overlap)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Surface)
-                .padding(top = 8.dp, bottom = 12.dp),
-            // Nothing scrolls: every section is sized to fit, and the space left over is shared out between them.
-            verticalArrangement = Arrangement.SpaceEvenly,
+                .padding(top = 8.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(C.Border))
             BookingBlock(vm, here != null)

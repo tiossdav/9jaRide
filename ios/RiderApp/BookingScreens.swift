@@ -23,11 +23,10 @@ struct HomeTab: View {
     var body: some View {
         let here = vm.location.point
         GeometryReader { geo in
-            let mapH = geo.size.height * 0.55
             ZStack(alignment: .top) {
                 MapPanel(center: here ?? nigeriaCentre, zoom: here != nil ? 15.5 : nigeriaZoom,
                          markers: here.map { [MapMarker(.pickup, $0)] } ?? [], focusTick: vm.focusTick, follow: false)
-                    .frame(height: mapH + 22).frame(maxHeight: .infinity, alignment: .top)
+                    .frame(maxHeight: .infinity, alignment: .top) // the whole area: the panel below is only as tall as what is in it, and covers the bottom of the map
                 HStack {
                     // the picture and greeting open Account, where the settings are
                     Button { vm.tab = 3 } label: {
@@ -49,9 +48,8 @@ struct HomeTab: View {
                         Capsule().fill(C.border).frame(width: 40, height: 4).padding(.top, 8)
                         bookingBlock(located: here != nil)
                         quickActions
-                        Spacer(minLength: 0)
                     }
-                    .frame(height: geo.size.height - mapH + 22)
+                    .padding(.bottom, 14)
                     .frame(maxWidth: .infinity)
                     .background(C.surface, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
                 }

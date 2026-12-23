@@ -88,7 +88,12 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(content:
 @Composable
 private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, onBannerClick: (() -> Unit)? = null, onNavigate: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (banner != null) Box(Modifier.let { if (onBannerClick != null) it.tap(onBannerClick, "Open navigation") else it }) { banner() }
+        // the banner is the way into full navigation (when there is somewhere to go): tapping anywhere on it opens it
+        val open = onNavigate ?: onBannerClick
+        if (banner != null) Box(Modifier.let { if (open != null) it.tap(open, "Open navigation") else it }) {
+            banner()
+            if (open != null) Box(Modifier.matchParentSize().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) { Icon24(Ic.Chevron, Color.White.copy(alpha = 0.85f), 18.dp) }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // said openly: the driver can always see whether this trip's audio is being recorded, and why not when it is not
             val note = com.ninejaride.driver.recording.RecordingStatus.note
@@ -98,10 +103,7 @@ private fun TopOverlay(vm: DriverViewModel, banner: (@Composable () -> Unit)?, o
                 }
             } else if (note != null) Txt(note, 12f, 500, C.Muted, modifier = Modifier.weight(1f), maxLines = 2)
             Box(Modifier.weight(1f))
-            // two round buttons: Google's turn-by-turn navigation (when there is somewhere to go) and SOS
-            if (onNavigate != null) Box(Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(C.Green).tap(onNavigate, "Navigate"), contentAlignment = Alignment.Center) {
-                Icon24(Ic.Navigate, Color.White, 24.dp)
-            }
+            // SOS stays on its own; navigation opens from the banner above
             Box(Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(C.Red).tap(vm::askSos, "SOS"), contentAlignment = Alignment.Center) {
                 Txt("SOS", 13f, 800, Color.White)
             }
@@ -509,7 +511,8 @@ fun CollectFareScreen(vm: DriverViewModel) {
                 Icon24(Ic.Wallet, C.Muted, 20.dp)
                 Txt(if (r.vehicleDeduction > 0) "The ${naira(r.serviceCharge, true)} service charge and ${naira(r.vehicleDeduction, true)} for your vehicle are taken from your wallet for cash trips." else "The ${naira(r.serviceCharge, true)} service charge is taken from your wallet for cash trips.", 12.5f, 500, C.Muted, Modifier.weight(1f))
             }
-            Btn("Cash collected", vm::cashCollected, Modifier.fillMaxWidth())
+            // the driver says in so many words that the cash is in their hand: Yes carries on, No opens Report a problem and leaves the screen as it is
+            Btn("Cash collected", { vm.askYesNo("Have you received payment?", "Tap Yes only when the rider has handed you ${naira(r.total)} in cash.", { vm.cashCollected() }, { vm.push(com.ninejaride.driver.state.Dest.Help) }) }, Modifier.fillMaxWidth())
         }
         Btn("Report a problem", { vm.push(com.ninejaride.driver.state.Dest.Help) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
     }

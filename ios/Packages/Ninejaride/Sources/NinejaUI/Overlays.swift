@@ -10,15 +10,16 @@ public struct ConfirmSheet: View {
     let danger: Bool
     let onConfirm: () -> Void
     let onCancel: () -> Void
-    public init(title: String, text: String, label: String, danger: Bool = false, onConfirm: @escaping () -> Void, onCancel: @escaping () -> Void) {
-        self.title = title; self.text = text; self.label = label; self.danger = danger; self.onConfirm = onConfirm; self.onCancel = onCancel
+    let cancelLabel: String
+    public init(title: String, text: String, label: String, danger: Bool = false, cancelLabel: String = "Not now", onConfirm: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        self.title = title; self.text = text; self.label = label; self.danger = danger; self.cancelLabel = cancelLabel; self.onConfirm = onConfirm; self.onCancel = onCancel
     }
     public var body: some View {
         VStack(spacing: 14) {
             Txt(title, 19, 800, align: .center)
             Txt(text, 14, 500, color: C.muted, align: .center)
             Btn(label, kind: danger ? .danger : .primary, action: onConfirm)
-            Btn("Not now", kind: .outline, action: onCancel)
+            Btn(cancelLabel, kind: .outline, action: onCancel)
         }
         .padding(22)
         .frame(maxWidth: .infinity)

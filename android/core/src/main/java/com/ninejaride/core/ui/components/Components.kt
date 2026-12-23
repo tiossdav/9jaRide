@@ -396,7 +396,7 @@ fun CarDot(size: Dp = 34.dp) {
 fun Gap(h: Dp) = Spacer(Modifier.height(h))
 
 /** What a "Are you sure?" sheet needs: what is about to happen, the button's words, and whether it is risky. */
-class ConfirmRequest(val title: String, val text: String, val label: String, val danger: Boolean = false, val action: () -> Unit)
+class ConfirmRequest(val title: String, val text: String, val label: String, val danger: Boolean = false, val action: () -> Unit, /** The other button, and what it does besides closing the question. */ val cancelLabel: String = "Go back", val onCancel: (() -> Unit)? = null)
 
 /** The second tap. Every action that sends, ends, accepts, declines or signs out goes through this before it happens. */
 @Composable
@@ -405,7 +405,7 @@ fun ConfirmSheet(request: ConfirmRequest, onDismiss: () -> Unit) {
         Txt(request.title, 18f, 800)
         Txt(request.text, 13.5f, 500, C.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn("Go back", onDismiss, Modifier.weight(1f), kind = BtnKind.Outline)
+            Btn(request.cancelLabel, { onDismiss(); request.onCancel?.invoke() }, Modifier.weight(1f), kind = BtnKind.Outline)
             Btn(request.label, { onDismiss(); request.action() }, Modifier.weight(1f), kind = if (request.danger) BtnKind.Danger else BtnKind.Primary)
         }
     }

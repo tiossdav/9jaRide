@@ -822,3 +822,16 @@ final class DriverViewModelTests: XCTestCase {
         await eventually("balance") { vm.walletKobo == 500_000 }
     }
 }
+
+// MARK: - changing the share of each trip
+
+final class VehicleShareTests: XCTestCase {
+    func testChangingTheShareSendsTheNewPercentAsBasisPointsWithAgreement() async throws {
+        let server = PretendServer(); let (client, _) = makeClient(server)
+        try await DriverApi(client).changeVehicleShare(bps: 2000)
+        let post = server.seen.first { $0.path == "/driver/vehicle-savings/share" }
+        XCTAssertEqual(post?.method, "POST")
+        XCTAssertTrue(post?.body.contains(#""bps":2000"#) == true)
+        XCTAssertTrue(post?.body.contains(#""agree":true"#) == true)
+    }
+}
