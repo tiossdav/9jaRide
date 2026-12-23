@@ -7,6 +7,8 @@ import { Request, Response } from 'express';
 import { CurrentUser, Principal, NoPartner, Roles } from '../auth/auth.types';
 import { StaffAuditInterceptor } from '../common/audit.interceptor';
 import { MAX_SEGMENT_BYTES, RecordingsService, storageFromEnv } from './recordings.service';
+import { Pool } from 'pg';
+import { PG_POOL } from '../common/infra.module';
 
 class AcceptDto { @IsString() @MaxLength(60) version!: string; }
 class SegmentDto {
@@ -82,7 +84,7 @@ export class RecordingsWorker {
 
 @Module({
   controllers: [DriverRecordingsController, AdminRecordingsController],
-  providers: [RecordingsService, RecordingsWorker, { provide: 'RECORDING_STORAGE', useFactory: () => storageFromEnv() }],
+  providers: [RecordingsService, RecordingsWorker, { provide: 'RECORDING_STORAGE', inject: [PG_POOL], useFactory: (pool: Pool) => storageFromEnv(process.env, pool) }],
   exports: [RecordingsService],
 })
 export class RecordingsModule {}

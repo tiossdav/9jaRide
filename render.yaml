@@ -52,6 +52,10 @@ services:
         value: "dpg-*,*.render.com"
       - key: FILE_STORAGE          # uploaded documents and photos are kept in the database (no disk needed)
         value: db
+      - key: RECORDINGS_STORAGE    # trip audio too: this service has no disk that survives a restart, so recordings are kept (encrypted) in the database
+        value: db
+      - key: RECORDINGS_ENCRYPTION_KEY  # 32 random bytes, base64 (openssl rand -base64 32); set it in the dashboard once, never in git. Without it nothing is recorded
+        sync: false
       # TEMPORARY, for testing only: every sign-in code is 0000. Remove both lines (or set OTP_MODE=live) once an SMS
       # provider is connected. Anyone who knows the address can sign up while this is on.
       - key: OTP_MODE

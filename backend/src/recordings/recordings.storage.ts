@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { promises as fs } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
+import { Pool } from 'pg';
 
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
@@ -71,5 +72,27 @@ export class EncryptedFolderStorage implements RecordingStorage {
     } catch (e: any) {
       if (e?.code !== 'ENOENT') throw e;
     }
+  }
+}
+
+/**
+ * Encrypted recordings kept in the database (RECORDINGS_STORAGE=db), for a host whose local files are wiped when it restarts. The bytes are encrypted
+ * exactly as in a file, with the same key, before they reach the database.
+ */
+export class EncryptedDbStorage implements RecordingStorage {
+  constructor(private readonly pool: Pick<Pool, 'query'>, private readonly key: Buffer) {}
+
+  async put(key: string, plain: Buffer): Promise<void> {
+    await this.pool.query(`INSERT INTO recording_blobs (storage_key, data) VALUES ($1, $2) ON CONFLICT (storage_key) DO UPDATE SET data = EXCLUDED.data`, [key, encrypt(plain, this.key)]);
+  }
+
+  async get(key: string): Promise<Buffer> {
+    const { rows } = await this.pool.query(`SELECT data FROM recording_blobs WHERE storage_key = $1`, [key]);
+    if (!rows[0]) throw new Error('the stored recording is missing');
+    return decrypt(rows[0].data as Buffer, this.key);
+  }
+
+  async destroy(key: string): Promise<void> {
+    await this.pool.query(`DELETE FROM recording_blobs WHERE storage_key = $1`, [key]);
   }
 }
