@@ -5,25 +5,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ninejaride.core.R
+import com.ninejaride.core.ui.theme.C
 
-/** The small 9 with "Powered by 9jaRidePro" under it, centred at the bottom of the sign-in and sign-up forms. It steps aside while the keyboard is open. */
+/**
+ * "POWERED BY" over the Rehoboth Technology and Inventions logo, centred at the bottom of the sign-in and sign-up forms. The words are spread across exactly the
+ * width of the logo. The logo comes in two colourings (white name for a dark screen, dark name for a light one) and follows the screen's appearance.
+ * It steps aside while the keyboard is open.
+ */
 @Composable
 fun PoweredBy(modifier: Modifier = Modifier) {
     if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) return
-    Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Image(painterResource(R.drawable.brand_mark_green), contentDescription = null, Modifier.size(width = 22.dp, height = 33.dp))
-        Txt("Powered by 9jaRidePro", 12.5f, 500, Color(0xFF8A9388))
+    val dark = C.Ink.luminance() > 0.5f
+    Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(122.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Txt("POWERED BY", 12f, 700, if (dark) Color(0xFFCFE3CB) else Color(0xFF0D520D), Modifier.padding(start = 2.dp), letterSpacing = 4.19f, maxLines = 1)
+            Image(
+                painterResource(if (dark) R.drawable.rehoboth_on_dark else R.drawable.rehoboth_on_light),
+                contentDescription = "Rehoboth Technology and Inventions Ltd", modifier = Modifier.width(122.dp).height(36.dp), contentScale = ContentScale.Fit,
+            )
+        }
     }
 }

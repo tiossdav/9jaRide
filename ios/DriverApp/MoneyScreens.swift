@@ -59,6 +59,7 @@ private struct VehicleSavingsCard: View {
         }
     }
     @State private var editingShare = false
+    @State private var tripsOpen = false
     @State private var shareText = ""
     /// The driver changes their own share: a whole percent, held to the approved limits by the server, which says so in plain words when it is outside them.
     @ViewBuilder private var shareEditor: some View {
@@ -111,11 +112,24 @@ private struct VehicleSavingsCard: View {
             }
             if !s.contributions.isEmpty {
                 DividerLine()
-                ForEach(Array(s.contributions.prefix(10).enumerated()), id: \.offset) { _, c in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 0) { Txt("Trip " + c.tripCode, 13, 600, maxLines: 1); Txt(c.at + " · " + pct(c.percent) + " · still to pay " + money(c.remainingAfterKobo), 11.5, 500, color: C.muted, maxLines: 1) }
-                        Spacer()
-                        Txt("+ " + money(c.amountKobo), 13, 700, color: C.green)
+                // the trips that added to the savings sit in a drop-down, closed to begin with, so the card stays short
+                Button { withAnimation(.easeInOut(duration: 0.2)) { tripsOpen.toggle() } } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Txt("Trips that added to your savings", 14, 700)
+                            Txt(s.contributions.count == 1 ? "1 trip" : "\(min(s.contributions.count, 10)) trips", 11.5, 500, color: C.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        Icon24(tripsOpen ? Ic.arrowUpIos : Ic.arrowDownIos, C.muted, 18, stroke: 2.4)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(C.raised, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain).accessibilityLabel(tripsOpen ? "Hide the trips that added to your savings" : "Show the trips that added to your savings")
+                if tripsOpen {
+                    ForEach(Array(s.contributions.prefix(10).enumerated()), id: \.offset) { _, c in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 0) { Txt("Trip " + c.tripCode, 13, 600, maxLines: 1); Txt(c.at + " · " + pct(c.percent) + " · still to pay " + money(c.remainingAfterKobo), 11.5, 500, color: C.muted, maxLines: 1) }
+                            Spacer()
+                            Txt("+ " + money(c.amountKobo), 13, 700, color: C.green)
+                        }
                     }
                 }
             }
