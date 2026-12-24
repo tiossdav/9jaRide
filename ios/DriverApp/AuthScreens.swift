@@ -6,11 +6,11 @@ import DriverKit
 struct SplashScreen: View {
     var body: some View {
         ZStack {
-            Color(hex: 0x0B7A0A).ignoresSafeArea()
-            // the 9 mark alone, white on the logo green
-            Image("brand_mark_white").resizable().scaledToFit().frame(width: 58, height: 87).accessibilityLabel("9jaRide Pro")
+            Color.white.ignoresSafeArea()
+            // the whole logo
+            Image("brand_logo").resizable().scaledToFit().frame(width: 240).accessibilityLabel("9jaRide Pro")
         }
-        .lightStatusBar()
+        .darkStatusBar()
     }
 }
 

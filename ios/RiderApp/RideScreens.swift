@@ -10,6 +10,23 @@ import RiderKit
     return ["REQUESTED", "SEARCHING_DRIVER", "DRIVER_ASSIGNED", "DRIVER_ARRIVED", "IN_TRANSIT"].contains(s)
 }
 
+/// The panel under the map while a ride is live: edge to edge, top corners rounded, its colour running down behind the home bar.
+private struct TripSheet<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
+                    .fill(C.surface)
+                    .shadow(color: .black.opacity(0.10), radius: 8, y: -2)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+    }
+}
+
 /// The height of the ride card's content, so the card is exactly as tall as what is in it (and scrolls only when that is more than the screen allows).
 private struct CardContentHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -60,7 +77,7 @@ struct RideOverlay: View {
                 case "DRIVER_ARRIVED": driverCard(r, "Your driver has arrived", "Meet them at the pickup point", canCancel: true, progress: nil)
                 default: driverCard(r, "In transit", vm.tripEtaMin.map { "About \($0) min to go" } ?? "Enjoy the ride", canCancel: false, progress: tripProgress)
                 }
-            }.padding(12)
+            }  // the panel sits flush: edge to edge, straight under the map, down to the bottom of the screen
             if vm.sosOpen { sosOverlay }
             if audioInfo, let notice = r.audioRecordingNotice { SheetOverlay(onDismiss: { audioInfo = false }) { audioInfoSheet(notice) } }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "rider") { vm.destination.dismiss() } } }
@@ -126,7 +143,7 @@ struct RideOverlay: View {
     // MARK: cards
 
     private func searchingCard(_ r: RideView) -> some View {
-        CardBox {
+        TripSheet {
             HStack(spacing: 12) {
                 RoundIconTile(Ic.car, tint: C.greenAccent, bg: C.greenTint, size: 44)
                 VStack(alignment: .leading, spacing: 1) { Txt("Finding your driver", 17, 800); Txt("\(vm.categoryLabel(r.category))  -  \(clock(vm.searchSeconds))", 13, 500, color: C.muted) }
@@ -229,7 +246,7 @@ struct RideOverlay: View {
                     if canCancel { Btn("Cancel ride", kind: .outline) { vm.askCancel() }.padding(.top, 12) }
         }
         // as tall as the content when it fits, and a scroll only when it does not
-        return CardBox {
+        return TripSheet {
             ScrollView {
                 content.background(GeometryReader { g in Color.clear.preference(key: CardContentHeightKey.self, value: g.size.height) })
             }

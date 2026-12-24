@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,7 +42,6 @@ import com.ninejaride.core.format.naira
 import com.ninejaride.core.ui.components.Avatar
 import com.ninejaride.core.ui.components.Btn
 import com.ninejaride.core.ui.components.BtnKind
-import com.ninejaride.core.ui.components.Card
 import com.ninejaride.core.ui.components.CircleIconButton
 import com.ninejaride.core.ui.components.Gap
 import com.ninejaride.core.ui.components.Ic
@@ -107,7 +107,7 @@ fun RideOverlay(vm: RiderViewModel) {
             Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 16.dp)) { AudioChip { audioInfo = true } }
             if (audioInfo) AudioInfoSheet(notice) { audioInfo = false }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp).navigationBarsPadding()) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { // the panel sits flush: edge to edge, straight under the map, down to the navigation bar
             when (r.status) {
                 "REQUESTED", "SEARCHING_DRIVER" -> SearchingCard(vm, r)
                 "DRIVER_ASSIGNED" -> DriverCard(vm, r, "Your driver is on the way", vm.driverEtaMin?.let { "Arriving in about $it min" } ?: "Arriving shortly", canCancel = true, progress = pickupProgress(vm))
@@ -185,9 +185,19 @@ private fun SosOverlay(vm: RiderViewModel) {
     }
 }
 
+/** The panel under the map while a ride is live: edge to edge, top corners rounded, its colour running down behind the navigation bar. */
+@Composable
+private fun TripSheet(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val top = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Column(
+        modifier.fillMaxWidth().clip(top).background(C.Surface).border(1.dp, C.Border, top).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+        content = content,
+    )
+}
+
 @Composable
 private fun SearchingCard(vm: RiderViewModel, r: RideView) {
-    Card {
+    TripSheet {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Car, C.GreenAccent, 24.dp) }
             Column(Modifier.weight(1f)) {
@@ -210,7 +220,7 @@ private fun DriverCard(vm: RiderViewModel, r: RideView, title: String, subtitle:
     val inTransit = r.status == "IN_TRANSIT"
     // what a rider wants at a glance sits on top; the route and the figures open under "Trip details"
     var open by remember { mutableStateOf(false) }
-    Card(Modifier.animateContentSize()) {
+    TripSheet(Modifier.animateContentSize()) {
         Column(Modifier.heightIn(max = 470.dp).softScroll()) {
             if (inTransit) {
                 Row(verticalAlignment = Alignment.Bottom) {

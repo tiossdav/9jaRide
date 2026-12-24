@@ -121,17 +121,24 @@ public struct BalanceCard: View {
     }
 }
 
-/// The small 9 with "Powered by 9jaRidePro" under it, centred at the bottom of the sign-in and sign-up forms. It steps aside while the keyboard is open.
+/// "POWERED BY" over the Rehoboth Technology and Inventions logo, centred at the bottom of the sign-in and sign-up forms. The words are spread across exactly the
+/// width of the logo. The logo comes in two colourings (white name for a dark screen, dark name for a light one) and follows the screen's appearance.
+/// It steps aside while the keyboard is open.
 public struct PoweredBy: View {
     @State private var keyboardUp = false
+    @Environment(\.colorScheme) private var scheme
     public init() {}
     public var body: some View {
         Group {
             if !keyboardUp {
-                VStack(spacing: 6) {
-                    Image("brand_mark_green").resizable().scaledToFit().frame(width: 22, height: 33).accessibilityHidden(true)
-                    Txt("Powered by 9jaRidePro", 12.5, 500, color: Color(hex: 0x8A9388), align: .center)
-                }.frame(maxWidth: .infinity).padding(.bottom, 24)
+                let dark = scheme == .dark
+                VStack(alignment: .leading, spacing: 7) {
+                    Txt("POWERED BY", 12, 700, color: dark ? Color(hex: 0xCFE3CB) : Color(hex: 0x0D520D), spacing: 4.19, maxLines: 1).padding(.leading, 2)
+                    Image(dark ? "rehoboth_on_dark" : "rehoboth_on_light").resizable().scaledToFit().frame(width: 122, height: 36)
+                        .accessibilityLabel("Rehoboth Technology and Inventions Ltd")
+                }
+                .frame(width: 122, alignment: .leading)
+                .frame(maxWidth: .infinity).padding(.bottom, 24)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }

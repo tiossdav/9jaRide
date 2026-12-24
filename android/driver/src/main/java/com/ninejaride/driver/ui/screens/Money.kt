@@ -158,7 +158,20 @@ private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.sta
         }
         if (s.contributions.isNotEmpty()) {
             Divider()
-            s.contributions.take(10).forEach { c ->
+            // the trips that added to the savings sit in a drop-down, closed to begin with, so the card stays short
+            var open by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Raised).tap({ open = !open }, if (open) "Hide the trips that added to your savings" else "Show the trips that added to your savings")
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Txt("Trips that added to your savings", 14f, 700)
+                    Txt(if (s.contributions.size == 1) "1 trip" else "${s.contributions.take(10).size} trips", 11.5f, 500, C.Muted)
+                }
+                Icon24(if (open) Ic.ArrowUpIos else Ic.ArrowDownIos, C.Muted, 18.dp, 2.4f)
+            }
+            if (open) s.contributions.take(10).forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Txt("Trip ${c.tripCode}", 13f, 600, maxLines = 1)

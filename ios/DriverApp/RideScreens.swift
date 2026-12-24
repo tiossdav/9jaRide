@@ -9,21 +9,29 @@ import DriverKit
 private struct BottomSheetCard<Content: View>: View {
     let content: Content
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Capsule().fill(C.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
+            content
+        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
+    }
     var body: some View {
         VStack {
             Spacer()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Capsule().fill(C.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
-                    content
-                }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
+            // as tall as what is in it (no empty band above or below), and a scroll only when it would pass 520
+            ViewThatFits(in: .vertical) {
+                sheet
+                ScrollView { sheet }.scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: false, vertical: true)
             .frame(maxHeight: 520)
-            .background(C.surface, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-            .overlay(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26).stroke(C.border))
-        }.ignoresSafeArea(edges: .bottom)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+                    .fill(C.surface)
+                    .overlay(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26).stroke(C.border))
+                    .ignoresSafeArea(edges: .bottom)
+            }
+        }
     }
 }
 
