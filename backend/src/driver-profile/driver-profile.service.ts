@@ -8,6 +8,7 @@ import { FilesService } from '../files/files.service';
 import { FleetService } from '../fleet/fleet.service';
 import { vehicleLines } from '../fare/vehicle-line';
 import { splitFare } from '../ledger/postings';
+import { DayTrip, summariseDay } from './day-earnings';
 import { SettingsService } from '../settings/settings.service';
 import { VehiclePlansService } from '../vehicle-plans/vehicle-plans.service';
 import { VehicleSavingsService } from '../vehicle-savings/vehicle-savings.service';
@@ -99,6 +100,36 @@ export class DriverProfileService {
         trips: today.length, earnedKobo: today.reduce((n, i) => n + i.earnedKobo, 0), vehicleDeductionKobo: today.reduce((n, i) => n + i.vehicleDeductionKobo, 0), keptKobo: today.reduce((n, i) => n + i.keptKobo, 0), distanceM: today.reduce((n, i) => n + i.distanceM, 0), durationS: today.reduce((n, i) => n + i.durationS, 0),
       },
     };
+  }
+
+  /** One calendar day (Nigeria time) of the driver's money, worked out here so the apps only show it. Defaults to today; a future day is refused. */
+  async dayEarnings(driverId: string, date?: string) {
+    const today: string = (await this.pool.query(`SELECT to_char((now() AT TIME ZONE 'Africa/Lagos')::date, 'YYYY-MM-DD') AS d`)).rows[0].d;
+    const day = date ?? today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new BadRequestException('date must be a real day written YYYY-MM-DD');
+    if (day > today) throw new BadRequestException('that day has not happened yet');
+    const { rows } = await this.pool.query(
+      `SELECT r.created_at, r.payment_method, COALESCE(r.promo_discount_kobo, 0)::bigint AS discount,
+              f.total_kobo, f.tax_kobo, f.toll_kobo, f.booking_kobo,
+              (COALESCE((SELECT x.amount_kobo FROM vehicle_deductions x WHERE x.ride_id = r.id), 0) + COALESCE((SELECT x.amount_kobo FROM vehicle_payment_contributions x WHERE x.ride_id = r.id), 0))::bigint AS vehicle_kobo
+         FROM rides r JOIN ride_fares f ON f.ride_id = r.id
+        WHERE r.driver_id = $1 AND r.status = 'TRIP_COMPLETED' AND (f.created_at AT TIME ZONE 'Africa/Lagos')::date = $2::date
+        ORDER BY f.created_at`,
+      [driverId, day],
+    );
+    const trips: DayTrip[] = [];
+    for (const t of rows) {
+      const rules = await this.settings.effective('revenue', t.created_at);
+      const { commission, booking, driverShare } = splitFare(Number(t.total_kobo), Number(t.tax_kobo), rules.commissionBps, rules.taxBase === 'included', Number(t.toll_kobo), Number(t.booking_kobo));
+      trips.push({
+        cash: t.payment_method === 'cash', totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), tollKobo: Number(t.toll_kobo), bookingKobo: booking,
+        commissionKobo: commission, driverShareKobo: driverShare, vehicleKobo: Number(t.vehicle_kobo), discountKobo: Number(t.discount), ratePercent: rules.commissionBps / 100,
+      });
+    }
+    const bonus = Number((await this.pool.query(
+      `SELECT COALESCE(sum(amount_kobo), 0)::bigint AS n FROM bonus_awards WHERE user_id = $1 AND status = 'PAID' AND (decided_at AT TIME ZONE 'Africa/Lagos')::date = $2::date`,
+      [driverId, day])).rows[0].n);
+    return summariseDay(day, trips, bonus);
   }
 
   // ------------------------------------------------------------------ settlement (the step after approval)

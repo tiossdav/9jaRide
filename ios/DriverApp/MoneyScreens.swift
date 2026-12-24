@@ -124,6 +124,7 @@ private struct VehicleSavingsCard: View {
                     .padding(.horizontal, 14).padding(.vertical, 10).background(C.raised, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain).accessibilityLabel(tripsOpen ? "Hide the trips that added to your savings" : "Show the trips that added to your savings")
                 if tripsOpen {
+                    Txt("Each trip used the share that was set when it was made, so it can differ from the share now.", 11.5, 500, color: C.muted)
                     ForEach(Array(s.contributions.prefix(10).enumerated()), id: \.offset) { _, c in
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 0) { Txt("Trip " + c.tripCode, 13, 600, maxLines: 1); Txt(c.at + " · " + pct(c.percent) + " · still to pay " + money(c.remainingAfterKobo), 11.5, 500, color: C.muted, maxLines: 1) }
@@ -311,42 +312,83 @@ struct DateFilterSheet: View {
     }
 }
 
-/// How today's money adds up. Cash and wallet are kept apart.
+/// One chosen day's money (Nigeria time), worked out by the server. The day is picked on a calendar.
 struct DailyEarningsScreen: View {
     @Bindable var vm: DriverViewModel
+    @State private var picking = false
+    @State private var picked = Date()
+    private func line(_ r: DayRow) -> String {
+        switch r.kind {
+        case "minus": return nairaMinus(r.amountKobo)
+        case "plus": return "+" + naira(r.amountKobo, forceDecimals: true)
+        default: return naira(r.amountKobo, forceDecimals: true)
+        }
+    }
     var body: some View {
-        let trips = vm.trips
-        let gross = trips.reduce(Kobo(0)) { $0 + $1.receipt.total }
-        let cash = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.total }
-        let wallet = gross - cash
-        let tax = trips.reduce(Kobo(0)) { $0 + $1.receipt.lines.filter { ($0.label == "LSG Tax" || $0.label == "Tax") }.reduce(Kobo(0)) { $0 + $1.amount } }
-        let service = trips.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
-        let earned = gross - service
-        let taken = trips.filter { $0.payment == "Cash" }.reduce(Kobo(0)) { $0 + $1.receipt.serviceCharge }
+        let today = nigeriaCalendar.startOfDay(for: Date())
+        let day = vm.earningsDay ?? today
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader("Daily earnings", onBack: { vm.pop() })
-                Txt(lagos(Date(), "EEE d MMM") + " · Nigeria time", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                Txt("Nigeria time", 13, 500, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
                 ScrollView {
                     VStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Txt("You earned", 13, 500, color: C.onGreenMuted); Txt(naira(earned), 38, 800, color: .white)
-                            Txt("\(trips.count) trip\(trips.count == 1 ? "" : "s") · Cash \(naira(cash)) · Wallet \(naira(wallet))", 12.5, 500, color: C.onGreenMuted)
-                        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
-                        CardBox {
-                            VStack(spacing: 18) {
-                                MoneyLine("Total gross", naira(gross, forceDecimals: true)); MoneyLine("Wallet trips", naira(wallet, forceDecimals: true)); MoneyLine("Cash trips", naira(cash, forceDecimals: true)); MoneyLine("LSG Tax", naira(tax, forceDecimals: true))
-                                MoneyLine("9jaRide service charge · 12%", naira(service, forceDecimals: true)); MoneyLine("Toll fee", naira(0, forceDecimals: true)); MoneyLine("Trip bonus", naira(vm.bonusKobo, forceDecimals: true))
-                                DividerLine()
-                                MoneyLine("You earned", naira(earned, forceDecimals: true), bold: true)
+                        Button { picked = day; picking = true } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Txt("Day", 11.5, 600, color: C.muted)
+                                    Txt((day == today ? "Today · " : "") + lagos(day, "EEE d MMM yyyy"), 15, 700)
+                                }
+                                Spacer()
+                                Icon24(Ic.calendar, C.greenAccent, 20)
                             }
-                        }
-                        CardBox {
-                            VStack(spacing: 12) { MoneyLine("Cash in your hand", naira(cash, forceDecimals: true)); MoneyLine("Taken from wallet", nairaMinus(taken), color: C.redText) }
+                            .padding(.horizontal, 16).padding(.vertical, 12).background(C.surface, in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border, lineWidth: 1))
+                        }.buttonStyle(.plain).accessibilityLabel("Choose a day")
+                        if vm.dayFailed {
+                            VStack(spacing: 10) {
+                                Txt("We could not load this day.", 14, 600, color: C.muted)
+                                Button("Try again") { vm.showEarningsDay(day) }
+                            }.padding(.top, 24)
+                        } else if let d = vm.dayEarnings {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Txt("You earned", 13, 500, color: C.onGreenMuted); Txt(naira(d.earnedKobo), 38, 800, color: .white)
+                                Txt("\(d.trips) trip\(d.trips == 1 ? "" : "s") · Cash \(naira(d.cashKobo)) · Wallet \(naira(d.walletKobo))", 12.5, 500, color: C.onGreenMuted)
+                            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
+                            if d.trips == 0 {
+                                Txt("No trips on this day.", 14, 600, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                            } else {
+                                CardBox {
+                                    VStack(spacing: 18) {
+                                        ForEach(d.breakdown) { r in
+                                            if r.kind == "total" { DividerLine() }
+                                            MoneyLine(r.label, line(r), bold: r.kind == "total")
+                                        }
+                                    }
+                                }
+                                CardBox {
+                                    VStack(spacing: 12) {
+                                        ForEach(d.hand) { r in MoneyLine(r.label, line(r), color: r.kind == "minus" ? C.redText : C.ink) }
+                                    }
+                                }
+                            }
+                        } else {
+                            Txt("Loading...", 14, 600, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24)
                         }
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
             }
+        }
+        .onAppear { if vm.earningsDay == nil { vm.showEarningsDay(today) } }
+        .sheet(isPresented: $picking) {
+            VStack(spacing: 8) {
+                Txt("Choose a day", 18, 800).frame(maxWidth: .infinity, alignment: .leading)
+                DatePicker("", selection: $picked, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical).labelsHidden()
+                    .environment(\.calendar, nigeriaCalendar).environment(\.timeZone, nigeriaTime)
+                    .onChange(of: picked) { _, new in picking = false; if nigeriaCalendar.startOfDay(for: new) != day { vm.showEarningsDay(new) } }
+            }
+            .padding(20).presentationDetents([.medium])
         }
     }
 }

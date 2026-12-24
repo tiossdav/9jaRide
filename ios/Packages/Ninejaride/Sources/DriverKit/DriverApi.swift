@@ -148,6 +148,14 @@ public final class DriverApi: @unchecked Sendable {
     public func setPhoto(_ fileId: String) async throws { try await client.call("POST", "/driver/profile/photo", body: ["fileId": .string(fileId)], auth: true) }
     public func fileBytes(_ fileId: String) async throws -> Data { try await client.download("/files/\(fileId)") }
 
+    /// One calendar day of earnings (Nigeria time, `date` is yyyy-MM-dd), worked out by the server.
+    public func dayEarnings(date: String) async throws -> DayEarnings {
+        let o = try await client.call("GET", "/driver/earnings?date=\(date)", auth: true)
+        func rows(_ k: String) -> [DayRow] { (o[k]?.array ?? []).map { DayRow(label: $0["label"]?.string ?? "", amountKobo: $0["amountKobo"]?.long ?? 0, kind: $0["kind"]?.string ?? "plain") } }
+        return DayEarnings(date: o["date"]?.string ?? date, trips: o["trips"]?.int ?? 0, earnedKobo: o["earnedKobo"]?.long ?? 0, keptKobo: o["keptKobo"]?.long ?? 0,
+                           cashKobo: o["cashKobo"]?.long ?? 0, walletKobo: o["walletKobo"]?.long ?? 0, breakdown: rows("breakdown"), hand: rows("hand"))
+    }
+
     /// Finished trips, newest first, and today's totals.
     public func trips() async throws -> (trips: [TripRecord], today: TodayTotals) {
         let o = try await client.call("GET", "/driver/trips", auth: true)

@@ -133,7 +133,14 @@ public struct PoweredBy: View {
             if !keyboardUp {
                 let dark = scheme == .dark
                 VStack(alignment: .leading, spacing: 7) {
-                    Txt("POWERED BY", 12, 700, color: dark ? Color(hex: 0xCFE3CB) : Color(hex: 0x0D520D), spacing: 4.19, maxLines: 1).padding(.leading, 2)
+                    // the letters are spread so the P starts where the logo's mark starts and the Y ends where the H ends (the picture has about 1pt of clear edge each side)
+                    HStack(spacing: 0) {
+                        ForEach(Array("POWERED BY".enumerated()), id: \.offset) { i, ch in
+                            if i > 0 { Spacer(minLength: 0) }
+                            if ch == " " { Color.clear.frame(width: 6, height: 1) }
+                            else { Txt(String(ch), 12, 700, color: dark ? Color(hex: 0xCFE3CB) : Color(hex: 0x0D520D), maxLines: 1) }
+                        }
+                    }.frame(width: 118).padding(.leading, 1)
                     Image(dark ? "rehoboth_on_dark" : "rehoboth_on_light").resizable().scaledToFit().frame(width: 122, height: 36)
                         .accessibilityLabel("Rehoboth Technology and Inventions Ltd")
                 }
