@@ -198,7 +198,6 @@ fun ProfileScreen(vm: DriverViewModel) {
                     MenuRow(Ic.Gift, "Bonus eligibility", "Daily bonus targets", { vm.push(Dest.Bonus) })
                     MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "dark" -> "Dark"; "system" -> "Match my phone"; else -> "Light" }, { vm.dialog = Dialog.Appearance })
                     MenuRow(Ic.ShieldCheck, "Privacy policy", "How we use your information", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY) })
-                    MenuRow(Ic.Info, "Terms of use", "The agreement for using the app", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.TERMS) })
                     Gap(6.dp)
                     MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
                 }

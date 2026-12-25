@@ -84,7 +84,6 @@ fun AccountTab(vm: RiderViewModel) {
                 MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
                 MenuRow(Ic.ShieldCheck, "Privacy policy", "How we use your information", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY) })
-                MenuRow(Ic.Info, "Terms of use", "The agreement for using the app", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.TERMS) })
                 Gap(6.dp)
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 Txt("9jaRide 0.1.0", 11.5f, 500, C.Faint, Modifier.padding(top = 8.dp))

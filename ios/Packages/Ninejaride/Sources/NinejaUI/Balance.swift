@@ -127,11 +127,12 @@ public struct BalanceCard: View {
 public struct PoweredBy: View {
     @State private var keyboardUp = false
     @Environment(\.colorScheme) private var scheme
-    public init() {}
+    private let onDark: Bool?
+    public init(onDark: Bool? = nil) { self.onDark = onDark }
     public var body: some View {
         Group {
             if !keyboardUp {
-                let dark = scheme == .dark
+                let dark = onDark ?? (scheme == .dark)
                 Image(dark ? "powered_on_dark" : "powered_on_light").resizable().scaledToFit().frame(width: 80)
                     .accessibilityLabel("Powered by Rehoboth Technology and Inventions Ltd")
                     .frame(maxWidth: .infinity).padding(.bottom, 24)

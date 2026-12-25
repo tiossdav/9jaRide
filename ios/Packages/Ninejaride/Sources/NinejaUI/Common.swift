@@ -28,15 +28,14 @@ public struct AuthFrame<Content: View>: View {
     }
 }
 
-/// Where the privacy policy and terms live: on the website, one policy for riders and one for drivers. The apps open them in the browser.
+/// Where the privacy policies live: on the website, one policy for riders and one for drivers. The apps open them in the browser.
 public enum Legal {
-    public static let terms = URL(string: "https://9jaridepro.com/terms/")!
     public static let riderPrivacy = URL(string: "https://9jaridepro.com/privacy/rider/")!
     public static let driverPrivacy = URL(string: "https://9jaridepro.com/privacy/driver/")!
 }
 
-/// The agreement box above Continue on the sign-in and sign-up screens: "I agree to the Terms of use and the Privacy policy", both tappable.
-/// Continue stays off until the box is ticked (the screen adds `agreed` to the button's `enabled`).
+/// The agreement box above Continue on the sign-up screens only: "I agree to the Privacy Policy", with the policy tappable.
+/// Continue stays off until the box is ticked (the screen adds `agreed` to the button's `enabled`). Signing in asks for nothing.
 public struct LegalAgree: View {
     @Binding var agreed: Bool
     let privacy: URL
@@ -50,10 +49,11 @@ public struct LegalAgree: View {
                     if agreed { Icon24(Ic.check, .white, 14, stroke: 3) }
                 }.frame(width: 20, height: 20)
             }
-            .buttonStyle(.plain).accessibilityLabel("Agree to the Terms of use and Privacy policy").accessibilityValue(agreed ? "ticked" : "not ticked")
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) { Txt("I agree to the ", 13, 500, color: C.muted); Link(destination: Legal.terms) { Txt("Terms of use", 13, 700, color: C.greenAccent) } }
-                HStack(spacing: 0) { Txt("and the ", 13, 500, color: C.muted); Link(destination: privacy) { Txt("Privacy policy", 13, 700, color: C.greenAccent) } }
+            .buttonStyle(.plain).accessibilityLabel("Agree to the Privacy Policy").accessibilityValue(agreed ? "ticked" : "not ticked")
+            // one flowing line; if the room runs out, "Privacy Policy" moves down as a whole phrase
+            FlowRow(spacing: 4) {
+                Txt("I agree to the", 13, 500, color: C.muted)
+                Link(destination: privacy) { Txt("Privacy Policy", 13, 700, color: C.greenAccent) }
             }
             Spacer(minLength: 0)
         }.padding(.vertical, 6)

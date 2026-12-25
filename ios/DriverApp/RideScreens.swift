@@ -5,25 +5,33 @@ import DriverKit
 
 @MainActor private func carMarkers(_ vm: DriverViewModel) -> [MapMarker] { vm.carPoint.map { [MapMarker(.car, $0)] } ?? [] }
 
+/// The measured height of what is in the sheet.
+private struct SheetContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// White sheet pinned to the bottom of a map screen, as in the design.
+/// Exactly as tall as what is in it: the content is measured and the sheet is given that height (no empty band above or below), and it scrolls only when the content passes 520.
 private struct BottomSheetCard<Content: View>: View {
     let content: Content
+    @State private var contentHeight: CGFloat = 0
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
-    private var sheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(C.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
-            content
-        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
-    }
     var body: some View {
-        VStack {
-            Spacer()
-            // as tall as what is in it (no empty band above or below), and a scroll only when it would pass 520
-            ViewThatFits(in: .vertical) {
-                sheet
-                ScrollView { sheet }.scrollBounceBehavior(.basedOnSize)
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Capsule().fill(C.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
+                    content
+                }
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+                .background(GeometryReader { Color.clear.preference(key: SheetContentHeightKey.self, value: $0.size.height) })
             }
-            .frame(maxHeight: 520)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: contentHeight > 0 ? min(contentHeight, 520) : nil)
+            .opacity(contentHeight > 0 ? 1 : 0) // not drawn until measured, so it never flashes tall
+            .onPreferenceChange(SheetContentHeightKey.self) { contentHeight = $0 }
             .frame(maxWidth: .infinity)
             .background(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)

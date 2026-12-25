@@ -30,7 +30,6 @@ struct AccountTab: View {
                     MenuRow(Ic.gift, "Refer a friend", detail: "Share 9jaRide") { vm.push(.refer) }
                     MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
                     MenuRow(Ic.shieldCheck, "Privacy policy", detail: "How we use your information") { UIApplication.shared.open(Legal.riderPrivacy) }
-                    MenuRow(Ic.info, "Terms of use", detail: "The agreement for using the app") { UIApplication.shared.open(Legal.terms) }
                     MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
                     Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
                 }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
