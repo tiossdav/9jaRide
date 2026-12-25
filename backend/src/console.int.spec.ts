@@ -121,6 +121,41 @@ suite('admin console endpoints', () => {
     expect(rider.id).toBeTruthy();
   });
 
+  it('keeps important notifications for everybody until they are resolved, and lets a new sign-in see them', async () => {
+    const support = await h.staff('support');
+    const finance = await h.staff('finance');
+    const center = async (who: { token: string }) => (await h.http().get('/admin/console/notification-center').set(h.auth(who.token)).expect(200)).body;
+
+    const driver = await h.login('driver', 'Center Driver');
+    await h.http().post('/sos').set(h.auth(driver.token)).set('Idempotency-Key', h.key()).send({ location: { lat: 6.5, lng: 3.4 } }).expect(200);
+
+    // an admin who comes online later (a different person, a different session) sees the open alert, however old
+    const late = await h.staff('support');
+    await h.pool.query(`UPDATE sos_events SET created_at = now() - interval '3 days' WHERE raised_by = $1`, [driver.id]);
+    const a = await center(late);
+    const mine = a.open.find((n: { text: string }) => n.text.includes('Center Driver'));
+    expect(mine).toMatchObject({ type: 'sos', state: 'open', severity: 'critical' });
+    expect(a.unread).toBeGreaterThanOrEqual(1);
+    expect((await center(support)).open.some((n: { text: string }) => n.text.includes('Center Driver'))).toBe(true);
+    // finance only sees the money kinds
+    expect((await center(finance)).open.some((n: { type: string }) => n.type === 'sos')).toBe(false);
+    // new bookings and sign-ups only slide in: they are never kept
+    expect([...a.open, ...a.resolved].some((n: { type: string }) => ['booking', 'rider', 'driver'].includes(n.type))).toBe(false);
+
+    // unread is per person: opening the bell clears it for that person only
+    await h.http().post('/admin/console/notification-center/seen').set(h.auth(late.token)).expect(200);
+    expect((await center(late)).unread).toBe(0);
+    expect((await center(support)).unread).toBeGreaterThanOrEqual(1);
+
+    // once resolved it leaves the open list and stays, labelled resolved
+    const id = String(mine.link).split('/').pop();
+    await h.pool.query(`UPDATE sos_events SET status = 'RESOLVED', resolved_at = now() WHERE id = $1`, [id]);
+    const b = await center(support);
+    expect(b.open.some((n: { id: string }) => n.id === mine.id)).toBe(false);
+    expect(b.resolved.find((n: { id: string }) => n.id === mine.id)).toMatchObject({ state: 'resolved' });
+    expect(b.resolved.find((n: { id: string }) => n.id === mine.id).resolvedAt).toBeTruthy();
+  });
+
   it('lists trips with search and shows the fare snapshot on one', async () => {
     const support = await h.staff('support');
     const rider = await h.login('rider', 'Consoletest Rider');

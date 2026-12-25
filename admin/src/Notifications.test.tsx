@@ -34,21 +34,40 @@ describe('admin pop-ups', () => {
     await waitFor(() => expect(screen.queryByText('SOS EMERGENCY')).not.toBeInTheDocument());
   });
 
-  it('does not replay old events on the first look, then pops up what is new and lists it in the bell', async () => {
-    vi.mocked(get)
-      .mockResolvedValueOnce({ now: '2026-10-05T10:00:00Z', items: [{ ...booking, id: 'ride:old', text: 'an old one' }], openSos: [] } as never)
-      .mockResolvedValue({ now: '2026-10-05T10:00:06Z', items: [booking], openSos: [] } as never);
+  it('does not replay old events on the first look, then slides in what is new and out again, without keeping it in the bell', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => (path.includes('notification-center')
+      ? { unread: 0, open: [], resolved: [] }
+      : (get as unknown as { calls: number }).calls++ === 0
+        ? { now: '2026-10-05T10:00:00Z', items: [{ ...booking, id: 'ride:old', text: 'an old one' }], openSos: [] }
+        : { now: '2026-10-05T10:00:06Z', items: [booking], openSos: [] }) as never);
+    (get as unknown as { calls: number }).calls = 0;
     render(<Host />);
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(screen.queryByText('an old one')).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(6_500); });
     expect(await screen.findByText(/Bayo requested/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Notifications')).toHaveTextContent('1');
-    // the pop-up fades; the bell keeps the record
+    // the pop-up slides out, and a booking is never kept in the bell
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByLabelText('Notifications'));
-    expect(screen.getByText(/Bayo requested/)).toBeInTheDocument();
+    expect(screen.queryByText(/Bayo requested/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Nothing needs you right now/)).toBeInTheDocument();
+  });
+
+  it('shows the server list in the bell from the first look: what is open first, then what was resolved, and counts what is new', async () => {
+    const open = { id: 'ticket:1', type: 'support', severity: 'critical', title: 'Urgent report: someone may be in danger', text: 'Ada: Safety (K1).', at: '2026-09-01T10:00:00Z', link: '/support/1', state: 'open', resolvedAt: null };
+    const done = { id: 'payout:9', type: 'payment', severity: 'info', title: 'Payout waiting for approval', text: 'Ben asked for ₦5,000.', at: '2026-09-02T10:00:00Z', link: '/finances/payouts', state: 'resolved', resolvedAt: '2026-09-03T10:00:00Z' };
+    vi.mocked(get).mockImplementation(async (path: string) => (path.includes('notification-center') ? { unread: 2, open: [open], resolved: [done] } : { now: new Date().toISOString(), items: [], openSos: [] }) as never);
+    render(<Host />);
+    await waitFor(() => expect(screen.getByLabelText('Notifications')).toHaveTextContent('2')); // an admin who was offline still has things to look at
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await u.click(screen.getByLabelText('Notifications'));
+    expect(screen.getByText('Urgent report: someone may be in danger')).toBeInTheDocument();
+    expect(screen.getByText('Payout waiting for approval')).toBeInTheDocument();
+    expect(screen.getByText(/· Resolved/)).toBeInTheDocument();
+    expect(screen.getByText('1 open')).toBeInTheDocument();
+    // opening the bell tells the server this person has looked
+    expect(post).toHaveBeenCalledWith('/admin/console/notification-center/seen');
   });
 
   it('keeps a count of unresolved SOS alerts in the corner, however old, and opens the Safety Center', async () => {

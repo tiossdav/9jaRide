@@ -4,6 +4,8 @@ import { get, post } from './api';
 import { dateTime, title } from './ui';
 
 export interface Notice { id: string; type: string; severity: 'critical' | 'warning' | 'info'; title: string; text: string; at: string; link: string }
+export interface KeptNotice extends Notice { state: 'open' | 'resolved'; resolvedAt: string | null }
+interface Center { unread: number; open: KeptNotice[]; resolved: KeptNotice[] }
 export interface OpenSos { id: string; at: string; role: string; person: string; phone: string; trip: string | null; tripId: string | null; location: { lat: number; lng: number } | null; escalated: boolean }
 interface Feed { now: string; items: Notice[]; openSos: OpenSos[]; unresolvedSos: number }
 
@@ -31,8 +33,7 @@ function beep() {
  */
 export function useNotifications(enabled: boolean) {
   const [toasts, setToasts] = useState<Notice[]>([]);
-  const [history, setHistory] = useState<Notice[]>([]);
-  const [unread, setUnread] = useState(0);
+  const [center, setCenter] = useState<Center>({ unread: 0, open: [], resolved: [] });
   const [sos, setSos] = useState<OpenSos[]>([]);
   const [unresolved, setUnresolved] = useState(0);
   const since = useRef<string | null>(null);
@@ -40,6 +41,11 @@ export function useNotifications(enabled: boolean) {
   const announced = useRef(new Set<string>());
 
   const poll = useCallback(async () => {
+    // The bell is the server's list, not something built in this browser: the same for everyone with the role, and complete from the first look.
+    try {
+      const c = await get<Partial<Center>>('/admin/console/notification-center');
+      setCenter({ unread: c.unread ?? 0, open: c.open ?? [], resolved: c.resolved ?? [] });
+    } catch { /* try again at the next beat */ }
     try {
       const q = since.current ? `?since=${encodeURIComponent(since.current)}` : '';
       const f = await get<Feed>(`/admin/console/notifications${q}`);
@@ -53,8 +59,6 @@ export function useNotifications(enabled: boolean) {
       if (!fresh.length) return;
       fresh.forEach((n) => seen.current.add(n.id));
       const quiet = fresh.filter((n) => n.type !== 'sos'); // SOS has its own sticky card
-      setHistory((h) => [...fresh, ...h].slice(0, 50));
-      setUnread((u) => u + fresh.length);
       if (quiet.length) {
         setToasts((t) => [...quiet, ...t].slice(0, 4));
         quiet.forEach((n) => setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), SHOW_MS));
@@ -70,10 +74,9 @@ export function useNotifications(enabled: boolean) {
   }, [enabled, poll]);
 
   return {
-    toasts, history, unread, sos, unresolved,
+    toasts, open: center.open, resolved: center.resolved, unread: center.unread, sos, unresolved,
     dismiss: (id: string) => setToasts((t) => t.filter((x) => x.id !== id)),
-    markRead: () => setUnread(0),
-    clear: () => { setHistory([]); setUnread(0); },
+    markRead: async () => { setCenter((c) => ({ ...c, unread: 0 })); try { await post('/admin/console/notification-center/seen'); } catch { /* the count comes back at the next beat */ } },
     acknowledge: async (id: string) => { await post(`/admin/sos/${id}/acknowledge`); setSos((s) => s.filter((x) => x.id !== id)); },
   };
 }
@@ -128,24 +131,37 @@ export function NotificationStack({ api }: { api: Api }) {
   );
 }
 
-/** The bell in the header: a count of what arrived, and the list. */
+/** The bell in the header: what is open (however old) and, below it, what was resolved lately. The same list for everyone with the role. */
 export function NotificationBell({ api }: { api: Api }) {
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const row = (n: KeptNotice) => (
+    <button key={n.id} className={'nt-row' + (n.state === 'resolved' ? ' resolved' : '')} onClick={() => { setOpen(false); nav(n.link); }}>
+      <span className={'nt-pip ' + (n.state === 'resolved' ? 'done' : n.severity)} />
+      <span style={{ flex: 1, textAlign: 'left' }}>
+        <b>{n.title}</b>{n.state === 'resolved' && <span className="nt-done"> · Resolved</span>}
+        <div className="note">{n.text}</div>
+      </span>
+      <span className="note">{dateTime(n.state === 'resolved' && n.resolvedAt ? n.resolvedAt : n.at)}</span>
+    </button>
+  );
+  const badge = api.sos.length > 0 ? '!' : api.unread > 9 ? '9+' : String(api.unread);
   return (
     <div style={{ position: 'relative' }}>
-      <button className="icon-btn" aria-label="Notifications" aria-expanded={open} onClick={() => { setOpen(!open); api.markRead(); }} style={{ position: 'relative' }}>
+      <button className="icon-btn" aria-label="Notifications" aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void api.markRead(); }} style={{ position: 'relative' }}>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
-        {(api.unread > 0 || api.sos.length > 0) && <span className="nt-badge">{api.sos.length || api.unread > 9 ? (api.sos.length ? '!' : '9+') : api.unread}</span>}
+        {(api.unread > 0 || api.sos.length > 0) && <span className="nt-badge">{badge}</span>}
       </button>
       {open && (
         <div className="nt-panel" role="dialog" aria-label="Notifications">
-          <div className="nt-head"><b>Notifications</b><span className="grow" />{api.history.length > 0 && <button className="nt-x" style={{ fontSize: 12 }} onClick={api.clear}>Clear</button>}</div>
-          {api.history.length === 0 ? <div className="note" style={{ padding: 16 }}>Nothing new yet. New bookings, sign-ups, verifications and alerts appear here as they happen.</div> : (
-            <div style={{ maxHeight: 380, overflowY: 'auto' }}>{api.history.map((n) => (
-              <button key={n.id} className="nt-row" onClick={() => { setOpen(false); nav(n.link); }}>
-                <span className={'nt-pip ' + n.severity} /><span style={{ flex: 1, textAlign: 'left' }}><b>{n.title}</b><div className="note">{n.text}</div></span><span className="note">{dateTime(n.at)}</span>
-              </button>))}</div>
+          <div className="nt-head"><b>Notifications</b><span className="grow" /><span className="note">{api.open.length} open</span></div>
+          {api.open.length === 0 && api.resolved.length === 0 ? <div className="note" style={{ padding: 16 }}>Nothing needs you right now. Alerts, complaints and approvals stay here until they are resolved.</div> : (
+            <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+              {api.open.length === 0 && <div className="note" style={{ padding: '12px 14px' }}>Nothing is open.</div>}
+              {api.open.map(row)}
+              {api.resolved.length > 0 && <div className="nt-sub">Resolved</div>}
+              {api.resolved.map(row)}
+            </div>
           )}
         </div>
       )}
