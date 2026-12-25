@@ -28,7 +28,7 @@ async function raw(method: string, path: string, body: unknown, token?: string, 
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'Cannot reach the server. Check your connection.');
+    throw new ApiError(0, 'We could not reach the server. Please refresh the page and try again.');
   }
 }
 
@@ -102,7 +102,7 @@ export function sendForm<T = any>(path: string, form: FormData): Promise<T> {
 
 async function sendFormNow<T = any>(path: string, form: FormData): Promise<T> {
   const go = async (token?: string) => {
-    try { return await fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form }); } catch { throw new ApiError(0, 'Cannot reach the server. Check your connection.'); }
+    try { return await fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form }); } catch { throw new ApiError(0, 'We could not reach the server. Please refresh the page and try again.'); }
   };
   let res = await go(read()?.accessToken);
   if (res.status === 401 && read()) {
@@ -153,17 +153,6 @@ export async function fetchFile(path: string): Promise<{ url: string; type: stri
   if (!res.ok) throw new ApiError(res.status, res.status === 403 ? 'You are not allowed to open this file.' : 'The file could not be opened.');
   const blob = await res.blob();
   return { url: URL.createObjectURL(blob), type: blob.type };
-}
-
-/** Asks a sleeping hosted server to start, and says when it answers. A free host can take a minute or two. */
-export async function wakeServer(): Promise<boolean> {
-  try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 110_000);
-    const res = await fetch(BASE + '/health', { signal: ctl.signal });
-    clearTimeout(timer);
-    return res.ok;
-  } catch { return false; }
 }
 
 export const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());

@@ -137,7 +137,6 @@ extension RiderViewModel {
 
     /// Start-up: wakes a sleeping server while the splash is showing, then decides where to go.
     public func boot() {
-        Task { [client] in _ = await client.wake() }
         Task { [weak self] in
             guard let self else { return }
             await self.pause(1.2)

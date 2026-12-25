@@ -144,25 +144,9 @@ class ApiClient(context: Context, private val baseUrl: String, private val appVe
         bytes
     }
 
-    private var lastWake = 0L
-
-    /**
-     * A hosted server on a free plan goes to sleep when idle and takes up to a minute or two to start again. This asks it
-     * to start and waits for it to answer. True when it did.
-     */
-    fun wake(): Boolean {
-        val patient = http.newBuilder().connectTimeout(40, TimeUnit.SECONDS).readTimeout(100, TimeUnit.SECONDS).build()
-        return try { patient.newCall(Request.Builder().url("$baseUrl/health").build()).execute().use { it.isSuccessful } } catch (e: IOException) { false }
-    }
-
-    /** One request; if the phone cannot reach the server it wakes it (at most once every two minutes) and tries again. */
+    /** One request. A phone that cannot reach the server gets one plain answer straight away. */
     private fun send(method: String, path: String, body: String?, token: String?, headers: Map<String, String>, patient: Boolean = false): Pair<Int, JsonObject> =
-        try { rawCall(method, path, body, token, headers, null, patient) } catch (e: ApiException) {
-            if (!e.isNetwork || System.currentTimeMillis() - lastWake < 120_000L) throw e
-            lastWake = System.currentTimeMillis()
-            if (!wake()) throw ApiException(0, null, "Cannot reach the server. Check your internet connection and try again.")
-            rawCall(method, path, body, token, headers, null, patient)
-        }
+        rawCall(method, path, body, token, headers, null, patient)
 
     /** Calls the API. With [auth], a 401 triggers one token refresh and one retry. */
     suspend fun call(method: String, path: String, body: String? = null, auth: Boolean = false, headers: Map<String, String> = emptyMap(), patient: Boolean = false): JsonObject =

@@ -437,4 +437,24 @@ final class RiderViewModelTests: XCTestCase {
         XCTAssertNil(storage.load())
         XCTAssertNil(vm.profile)
     }
+
+    func testComingBackToTheAppAsksForTheRideAgainAndAFinishedRideIsLeftAlone() async {
+        let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
+        server.handler = { s in
+            if s.path.hasPrefix("/rides/r1") { return (200, #"{"id":"r1","status":"SEARCHING_DRIVER","createdAt":"2026-10-14T10:00:00Z","pickup":{"lat":6.6,"lng":3.35},"dropoff":{"lat":6.45,"lng":3.5}}"#) }
+            return (200, "{}")
+        }
+        vm.startWatching("r1")
+        await eventually("first answer") { vm.ride?.status == "SEARCHING_DRIVER" }
+        let before = server.seen.filter { $0.path.hasPrefix("/rides/r1") }.count
+        vm.onVisible(false); vm.onVisible(true)
+        await eventually("asked again") { server.seen.filter { $0.path.hasPrefix("/rides/r1") }.count > before }
+        // a ride that is over is not watched again
+        vm.ride = vm.ride.map { var r = $0; r.status = "TRIP_COMPLETED"; return r }
+        vm.pollJob?.cancel()
+        let n = server.seen.count
+        vm.onVisible(true)
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertFalse(server.seen.dropFirst(n).contains { $0.path.hasPrefix("/rides/r1") })
+    }
 }

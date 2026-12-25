@@ -325,8 +325,6 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun boot() {
-        // a hosted server that went to sleep starts now, while the splash screen is showing
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { client.wake() } }
         viewModelScope.launch {
             delay(1200)
             if (api.session == null) { reset(Dest.Welcome); return@launch }
@@ -664,6 +662,17 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             if (!walletLoad.loaded) refreshWallet(); if (!tripsLoad.loaded) refreshTrips(); if (!inboxLoad.loaded) refreshInbox()
         }
         if (v) { if (api.session != null && location.hasPermission()) location.start() } else location.stop()
+        if (v) rewatchRide()
+    }
+
+    private val finishedStatuses = setOf("TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED_BY_RIDER", "CANCELLED_BY_DRIVER", "CANCELLED_BY_SYSTEM")
+    private var lastAnswerAt = 0L
+
+    /** The phone may have been asleep with the held request dead on the line: when the app comes back, the ride is asked for afresh at once. */
+    private fun rewatchRide() {
+        val r = ride ?: return
+        if (api.session == null || r.status in finishedStatuses) return
+        startWatching(r.id)
     }
 
     /**
@@ -677,6 +686,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     fun startWatching(id: String) {
         pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel()
         searchSeconds = 0
+        lastAnswerAt = System.currentTimeMillis()
         fun stopHelpers() { carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel(); fleet.stop() }
         pollJob = viewModelScope.launch {
             var seen: String? = null
@@ -685,6 +695,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val r = api.ride(id, waitFor = seen, waitSeconds = 20, dest = seenDest)
                     ride = r
+                    lastAnswerAt = System.currentTimeMillis()
                     seenDest = r.destinationVersion
                     destination.observe(r.destinationVersion, r.destinationChanges)
                     // chat is open from the moment a driver is on the way until the trip ends
@@ -699,9 +710,11 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                             endRide(); refreshTrips(); return@launch
                         }
                     }
-                } catch (e: ApiException) {
-                    if (e.status == 404) { stopHelpers(); endRide(); return@launch }
-                    delay(5_000) // a dropped connection is not the end of the ride: try again shortly
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e is ApiException && e.status == 404) { stopHelpers(); endRide(); return@launch }
+                    delay(5_000) // a dropped connection, or an answer that could not be read, is not the end of the ride: try again shortly
                 }
             }
         }
@@ -744,6 +757,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 if (visible && (r?.status == "SEARCHING_DRIVER" || r?.status == "REQUESTED")) {
                     searchSeconds = ((System.currentTimeMillis() - (r.createdAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: System.currentTimeMillis())) / 1000).toInt()
                 }
+                // A held request is answered at least every 20 s: no answer for 40 s means the line died (asleep, lost signal). Ask again.
+                if (visible && r != null && r.status !in finishedStatuses && System.currentTimeMillis() - lastAnswerAt > 40_000) { rewatchRide(); return@launch }
                 delay(1_000)
             }
         }

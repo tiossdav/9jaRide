@@ -20,6 +20,15 @@ extension RiderViewModel {
             if !walletLoad.loaded { refreshWallet() }; if !tripsLoad.loaded { refreshTrips() }; if !inboxLoad.loaded { refreshInbox() }
         }
         if v { if api.session != nil && location.hasPermission { location.start() } } else { location.stop() }
+        if v { rewatchRide() }
+    }
+
+    private static let finishedStatuses: Set<String> = ["TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED_BY_RIDER", "CANCELLED_BY_DRIVER", "CANCELLED_BY_SYSTEM"]
+
+    /// The phone may have been asleep with the held request dead on the line: when the app comes back, the ride is asked for afresh at once.
+    func rewatchRide() {
+        guard api.session != nil, let r = ride, !Self.finishedStatuses.contains(r.status) else { return }
+        startWatching(r.id)
     }
 
     /// The "For you" cards. Starts with a built-in set so the home screen is never bare, and is replaced by what staff have set up.
@@ -43,6 +52,7 @@ extension RiderViewModel {
     public func startWatching(_ id: String) {
         pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel()
         searchSeconds = 0
+        lastAnswerAt = Date()
         pollJob = Task { [weak self] in
             var seen: String?
             var seenDest: String?
@@ -52,6 +62,7 @@ extension RiderViewModel {
                     let r = try await self.api.ride(id, waitFor: seen, waitSeconds: 20, dest: seenDest)
                     if Task.isCancelled { return }
                     self.ride = r
+                    self.lastAnswerAt = Date()
                     seenDest = r.destinationVersion
                     self.destination.observe(version: r.destinationVersion, changes: r.destinationChanges)
                     // chat is open from the moment a driver is on the way until the trip ends
@@ -103,6 +114,8 @@ extension RiderViewModel {
                     let started = parseIso(r.createdAt) ?? Date()
                     self.searchSeconds = max(0, Int(Date().timeIntervalSince(started)))
                 }
+                // A held request is answered at least every 20 s: no answer for 40 s means the line died (asleep, lost signal). Ask again.
+                if self.visible, let r, !Self.finishedStatuses.contains(r.status), Date().timeIntervalSince(self.lastAnswerAt) > 40 { self.rewatchRide(); return }
                 await self.pause(1)
             }
         }

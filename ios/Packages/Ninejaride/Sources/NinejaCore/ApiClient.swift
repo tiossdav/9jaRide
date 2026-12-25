@@ -122,8 +122,6 @@ public final class ApiClient: @unchecked Sendable {
     private let transport: HTTPTransport
     public let deviceId: String
     private let refreshGate: AsyncMutex
-    private let wakeLock = NSLock()
-    private var lastWake = Date.distantPast
 
     public init(baseURL: String, appVersion: String, storage: SessionStorage, deviceId: String, lockKey: String = "session", transport: HTTPTransport = URLSessionTransport()) {
         self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
@@ -180,27 +178,9 @@ public final class ApiClient: @unchecked Sendable {
         return ApiException(status, o["code"]?.string, message, ticket: o["registrationTicket"]?.string, field: o["field"]?.string)
     }
 
-    // MARK: waking a sleeping server
-
-    /// A hosted server on a free plan goes to sleep when idle and takes up to a minute or two to start again. This asks it to start and waits for it
-    /// to answer. True when it did.
-    public func wake() async -> Bool {
-        guard let (status, _) = try? await raw("GET", "/health", body: nil, token: nil, timeout: 100) else { return false }
-        return (200..<300).contains(status)
-    }
-
-    /// One request; if the phone cannot reach the server it wakes it (at most once every two minutes) and tries again.
+    /// One request. A phone that cannot reach the server gets one plain answer straight away.
     private func send(_ method: String, _ path: String, body: Data?, token: String?, headers: [String: String], timeout: TimeInterval) async throws -> (Int, JSON) {
-        do { return try await raw(method, path, body: body, token: token, headers: headers, timeout: timeout) }
-        catch let e as ApiException {
-            wakeLock.lock()
-            let recently = Date().timeIntervalSince(lastWake) < 120
-            if e.isNetwork && !recently { lastWake = Date() }
-            wakeLock.unlock()
-            guard e.isNetwork, !recently else { throw e }
-            if !(await wake()) { throw ApiException(0, nil, "Cannot reach the server. Check your internet connection and try again.") }
-            return try await raw(method, path, body: body, token: token, headers: headers, timeout: timeout)
-        }
+        try await raw(method, path, body: body, token: token, headers: headers, timeout: timeout)
     }
 
     /// Calls the API. With `auth`, a 401 triggers one token refresh and one retry. `patient` is for requests the server holds open on purpose.

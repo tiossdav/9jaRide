@@ -140,17 +140,11 @@ final class ApiClientTests: XCTestCase {
         XCTAssertTrue(s.seen[1].body.contains(#""email":"ada@example.com""#))
     }
 
-    func testNoConnectionWakesTheServerOnceAndTriesAgain() async throws {
+    func testNoConnectionIsAnsweredAtOnceWithoutWaitingForTheServerToWake() async {
         let s = FakeServer(); let (api, _) = make(s)
-        var failures = 1
-        s.handler = { r in
-            if r.path == "/health" { return (200, "{}") }
-            if failures > 0 { failures -= 1; throw URLError(.notConnectedToInternet) }
-            return (200, #"{"ok":true}"#)
-        }
-        let o = try await api.call("GET", "/app/config")
-        XCTAssertEqual(o["ok"]?.bool, true)
-        XCTAssertEqual(s.seen.map(\.path), ["/app/config", "/health", "/app/config"])
+        s.handler = { _ in throw URLError(.notConnectedToInternet) }
+        do { _ = try await api.call("GET", "/app/config"); XCTFail("should throw") } catch let e as ApiException { XCTAssertTrue(e.isNetwork) } catch { XCTFail("\(error)") }
+        XCTAssertEqual(s.seen.map(\.path), ["/app/config"], "no health check and no second try")
     }
 
     func testNoConnectionAtAllIsReportedAsNoConnection() async {

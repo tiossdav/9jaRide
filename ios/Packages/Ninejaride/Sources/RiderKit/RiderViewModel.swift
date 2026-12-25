@@ -236,6 +236,7 @@ public final class RiderViewModel {
     public var cancelReason: String?
     @ObservationIgnored var tripRouteFor: String?
     @ObservationIgnored var pollJob: Task<Void, Never>?
+    @ObservationIgnored var lastAnswerAt = Date()
     @ObservationIgnored var carJob: Task<Void, Never>?
     @ObservationIgnored var clockJob: Task<Void, Never>?
     @ObservationIgnored var carAnim: Task<Void, Never>?
