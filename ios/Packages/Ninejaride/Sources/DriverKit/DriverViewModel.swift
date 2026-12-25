@@ -227,6 +227,8 @@ public final class DriverViewModel {
     public var termsBusy = false
     public var termsError: String?
     public var walletKobo: Kobo = 0
+    /// Nil until the server has answered; the Payout screen shows nothing payable until then.
+    public var payoutAvailable: PayoutAvailable?
     public var earningsKobo: Kobo = 0
     /// The day the Daily earnings screen shows (nil until it is opened) and that day's figures from the server.
     public var earningsDay: Date?

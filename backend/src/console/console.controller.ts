@@ -94,6 +94,14 @@ export class ConsoleController {
   @Roles('support', 'finance', 'admin') @Get('notifications')
   notifications(@CurrentUser() me: Principal, @Query() q: SinceQuery) { return this.notices.feed(me.role, q.since ?? new Date(Date.now() - 3_600_000)); }
 
+  /** The bell: everything open (however old) and what was resolved lately, for the caller's role. The same for everyone with the same role, signed in or not. */
+  @Roles('support', 'finance', 'admin') @Get('notification-center')
+  notificationCenter(@CurrentUser() me: Principal) { return this.notices.center(me.role, me.id); }
+
+  /** The caller has opened the bell. */
+  @Roles('support', 'finance', 'admin') @Post('notification-center/seen') @HttpCode(200)
+  async notificationsSeen(@CurrentUser() me: Principal) { await this.notices.markSeen(me.id); return { ok: true }; }
+
   @Get('dashboard') dashboard() { return this.console.dashboard(); }
   @Get('live') live() { return this.console.live(); }
   /** Live trip GPS monitoring: every trip in progress with its driver's position, and one trip in full. */

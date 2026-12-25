@@ -95,6 +95,12 @@ export class WalletController {
     });
   }
 
+  /** What can be paid out now, and why the rest cannot: only wallet-trip earnings count; top-ups are kept for cash-trip fees. */
+  @Roles('driver') @Get('payouts/available')
+  available(@CurrentUser() me: Principal) {
+    return this.payouts.payableFor(this.pool, me.id);
+  }
+
   @Roles('driver') @Get('payouts')
   mine(@CurrentUser() me: Principal) {
     return this.payouts.listForDriver(me.id);

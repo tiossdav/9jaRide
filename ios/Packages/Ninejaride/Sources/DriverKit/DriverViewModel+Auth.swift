@@ -199,7 +199,7 @@ extension DriverViewModel {
             await self.api.logout()
             self.online = false
             self.clearDraft(); self.phoneDigits = ""; self.otp = ""; self.fullName = ""; self.application = nil; self.form = ApplicationFields(); self.photo = nil
-            self.profile = .empty; self.trips = []; self.transactions = []; self.walletKobo = 0; self.earningsKobo = 0; self.tripsToday = 0; self.kmToday = 0; self.inbox = []
+            self.profile = .empty; self.trips = []; self.transactions = []; self.walletKobo = 0; self.payoutAvailable = nil; self.earningsKobo = 0; self.tripsToday = 0; self.kmToday = 0; self.inbox = []
             self.pollJob?.cancel(); self.rideJob?.cancel()
             self.tab = .home
             self.defaults.removeObject(forKey: Self.approvedKey)

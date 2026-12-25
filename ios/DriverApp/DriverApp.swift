@@ -56,7 +56,7 @@ struct RootView: View {
         ZStack {
             C.bg.ignoresSafeArea()
             screen
-            if vm.phase != .none { RideFlow(vm: vm).background(C.bg.ignoresSafeArea()).transition(.opacity) }
+            if vm.phase != .none, vm.current != .help { RideFlow(vm: vm).background(C.bg.ignoresSafeArea()).transition(.opacity) }
             dialogs
             if let t = vm.toast { VStack { TopToast(title: t.title, text: t.text).padding(.top, 8); Spacer() }.transition(.move(edge: .top).combined(with: .opacity)) }
             if let c = vm.pendingConfirm {
@@ -70,7 +70,7 @@ struct RootView: View {
         .task { vm.boot() }
         .onReceive(NotificationCenter.default.publisher(for: .rideDestinationChanged)) { _ in vm.rideEventArrived() }
         .task(id: vm.toast) { if vm.toast != nil { try? await Task.sleep(nanoseconds: 3_000_000_000); vm.toast = nil } }
-        .onChange(of: vm.phase) { _, _ in vm.pendingConfirm = nil } // an offer that times out takes its question with it
+        .onChange(of: vm.phase) { _, p in vm.pendingConfirm = nil; if p == .offer, vm.current == .help { vm.pop() } } // a new offer must never wait behind the report form // an offer that times out takes its question with it
         .onChange(of: vm.dialog) { _, d in if d != nil { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
         .task(id: vm.profile.name) { if !vm.profile.name.isEmpty { await Push.requestPermission() } }
     }

@@ -824,7 +824,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (!demo) LocationService.stop(getApplication())
             api.logout()
             wentOnline(false)
-            clearDraft(); phoneDigits = ""; otp = ""; fullName = ""; application = null; arrangementCode = ""; uploads.clear(); photo = null; profile = if (demo) DEMO_PROFILE else EMPTY_PROFILE; trips.clear(); transactions.clear(); walletKobo = 0; earningsKobo = 0; tripsToday = 0; kmToday = 0.0
+            clearDraft(); phoneDigits = ""; otp = ""; fullName = ""; application = null; arrangementCode = ""; uploads.clear(); photo = null; profile = if (demo) DEMO_PROFILE else EMPTY_PROFILE; trips.clear(); transactions.clear(); walletKobo = 0; payoutAvailable = null; earningsKobo = 0; tripsToday = 0; kmToday = 0.0
             reset(Dest.SignIn)
         }
     }
@@ -878,7 +878,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             }
             vehicleTerms = runCatching { api.vehicleTerms() }.getOrNull()
             if (vehicleTerms?.accepted == false && current == Dest.Main && phase == Phase.None) openSettlement()
-            runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }
+            runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }; payoutAvailable = runCatching { api.payoutAvailable() }.getOrNull()
             runCatching { api.walletTransactions() }.getOrNull()?.let { transactions.clear(); transactions.addAll(it) }
             debt = runCatching { api.debt() }.getOrNull()
             vehicleSavings = runCatching { api.vehicleSavings() }.getOrNull()
@@ -913,6 +913,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     var profile by mutableStateOf(if (demo) DEMO_PROFILE else EMPTY_PROFILE)
     var walletKobo by mutableLongStateOf(0L)
+    /** Null until the server has answered; the Payout screen shows nothing payable until then. */
+    var payoutAvailable by mutableStateOf<com.ninejaride.driver.data.PayoutAvailable?>(null)
     var earningsKobo by mutableLongStateOf(if (demo) 226_000L else 0L)
     var tripsToday by mutableIntStateOf(if (demo) 1 else 0)
     var kmToday by mutableStateOf(if (demo) 0.65 else 0.0)
@@ -1103,7 +1105,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (com.ninejaride.core.data.TopUps.isFinal(o)) pendingTopUp.reference = null
             val (title, text) = com.ninejaride.core.data.TopUps.message(o)
             if (o.state == com.ninejaride.core.data.TopUpState.Success) {
-                runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }
+                runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }; payoutAvailable = runCatching { api.payoutAvailable() }.getOrNull()
                 runCatching { api.walletTransactions() }.getOrNull()?.let { transactions.clear(); transactions.addAll(it) }
                 toastWarn = false; toast = title to text
                 if (current == Dest.FundWallet) pop() // paid: leave the fund-wallet screen too

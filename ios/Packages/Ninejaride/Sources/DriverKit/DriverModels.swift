@@ -398,3 +398,9 @@ public struct DayEarnings: Equatable, Sendable {
         self.date = date; self.trips = trips; self.earnedKobo = earnedKobo; self.keptKobo = keptKobo; self.cashKobo = cashKobo; self.walletKobo = walletKobo; self.breakdown = breakdown; self.hand = hand
     }
 }
+
+/// What a driver can be paid out: wallet-trip earnings less the fees of cash trips. Top-ups are kept for those fees and never paid out.
+public struct PayoutAvailable: Equatable, Sendable {
+    public var payable: Kobo; public var keptForFees: Kobo; public var owed: Kobo
+    public init(payable: Kobo = 0, keptForFees: Kobo = 0, owed: Kobo = 0) { self.payable = payable; self.keptForFees = keptForFees; self.owed = owed }
+}

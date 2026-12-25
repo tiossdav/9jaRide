@@ -404,8 +404,10 @@ struct PayoutScreen: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Txt("Next payout balance", 13, 500, color: C.onGreenMuted); Txt(naira(max(0, vm.walletKobo)), 38, 800, color: .white)
+                            Txt("Next payout balance", 13, 500, color: C.onGreenMuted); Txt(naira(vm.payoutAvailable?.payable ?? 0), 38, 800, color: .white)
                             Txt("Paid out automatically once wallet earnings reach ₦5,000", 12.5, 500, color: C.onGreenMuted)
+                            if let a = vm.payoutAvailable, a.keptForFees > 0 { Txt("\(naira(a.keptForFees)) you topped up stays in your wallet for cash-trip fees", 12.5, 500, color: C.onGreenMuted) }
+                            if let a = vm.payoutAvailable, a.owed > 0 { Txt("You owe \(naira(a.owed)) in cash-trip fees. Top up to clear it.", 12.5, 600, color: .white) }
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(C.green, in: RoundedRectangle(cornerRadius: 22))
                         HStack(spacing: 10) { StatTile(value: naira(0), label: "IN PROGRESS"); StatTile(value: naira(vm.payouts.reduce(Kobo(0)) { $0 + $1.amount }), label: "TOTAL PAID") }
                         HStack(spacing: 12) {

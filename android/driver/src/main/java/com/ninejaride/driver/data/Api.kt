@@ -281,6 +281,10 @@ class Api(context: Context) {
 
     suspend fun acceptRecordingPolicy(version: String) { client.call("POST", "/driver/recording/consent", buildJsonObject { put("version", version) }.toString(), auth = true) }
 
+    suspend fun payoutAvailable(): PayoutAvailable? {
+        val j = client.call("GET", "/payouts/available", auth = true)
+        return PayoutAvailable(j.lng("payableKobo") ?: 0, j.lng("keptForFeesKobo") ?: 0, j.lng("owedKobo") ?: 0)
+    }
     suspend fun walletBalance(): Long = client.call("GET", "/wallet", auth = true).lng("balanceKobo") ?: 0
 
     suspend fun walletTransactions(): List<com.ninejaride.driver.state.WalletTx> = client.call("GET", "/wallet/transactions", auth = true)["items"]?.jsonArray?.map {
@@ -430,3 +434,6 @@ fun parseOffer(json: JsonObject): ServerOffer? {
     )
 }
 
+
+/** What a driver can be paid out: wallet-trip earnings less the fees of cash trips. Top-ups are kept for those fees and never paid out. */
+data class PayoutAvailable(val payable: Long = 0, val keptForFees: Long = 0, val owed: Long = 0)
