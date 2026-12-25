@@ -219,6 +219,10 @@ public final class DriverApi: @unchecked Sendable {
 
     public func acceptRecordingPolicy(version: String) async throws { try await client.call("POST", "/driver/recording/consent", body: ["version": .string(version)], auth: true) }
 
+    public func payoutAvailable() async throws -> PayoutAvailable {
+        let j = try await client.call("GET", "/payouts/available", auth: true)
+        return PayoutAvailable(payable: j["payableKobo"]?.long ?? 0, keptForFees: j["keptForFeesKobo"]?.long ?? 0, owed: j["owedKobo"]?.long ?? 0)
+    }
     public func walletBalance() async throws -> Kobo { try await client.call("GET", "/wallet", auth: true)["balanceKobo"]?.long ?? 0 }
 
     public func walletTransactions() async throws -> [WalletTx] {
