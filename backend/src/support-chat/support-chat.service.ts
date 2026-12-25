@@ -6,7 +6,7 @@ import { SupportService, Topic } from '../support/support.service';
 import { ACCOUNT_REPLY, ARTICLES, HelpArticle, NOT_SURE_REPLY, PAYMENT_REPLY, SAFETY_REPLY, STATUS_NONE } from './help-articles';
 
 export const chatEnabled = () => process.env.SUPPORT_BOT === 'rules';
-export const RETENTION_DAYS = 90;
+export const RETENTION_DAYS = 30; // the privacy policy says 30 days
 
 export type Intent = 'safety' | 'account_compromise' | 'payment_dispute' | 'trip_status' | 'article' | 'unsure';
 export interface ChatReply {

@@ -84,9 +84,9 @@ suite('help chat', () => {
     expect(t[0].raised_role).toBe('driver');
   });
 
-  it('deletes conversations older than 90 days', async () => {
+  it('deletes conversations older than 30 days', async () => {
     const rider = await h.login('rider');
-    await h.pool.query(`INSERT INTO support_chat_messages (user_id, sender, body, created_at) VALUES ($1, 'user', 'old', now() - interval '91 days'), ($1, 'user', 'new', now())`, [rider.id]);
+    await h.pool.query(`INSERT INTO support_chat_messages (user_id, sender, body, created_at) VALUES ($1, 'user', 'old', now() - interval '31 days'), ($1, 'user', 'new', now())`, [rider.id]);
     await h.app.get(SupportChatService).purgeOld();
     expect((await h.pool.query(`SELECT body FROM support_chat_messages WHERE user_id = $1`, [rider.id])).rows.map((r) => r.body)).toEqual(['new']);
   });

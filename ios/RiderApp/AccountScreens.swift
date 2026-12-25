@@ -29,8 +29,9 @@ struct AccountTab: View {
                     MenuRow(Ic.wallet, "Wallet", detail: vm.wallet.map { privacy.shown(naira($0.availableKobo)) + " available" } ?? "Top up and pay for trips") { vm.refreshWallet(); vm.push(.wallet) }
                     MenuRow(Ic.gift, "Refer a friend", detail: "Share 9jaRide") { vm.push(.refer) }
                     MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
+                    MenuRow(Ic.shieldCheck, "Privacy policy", detail: "How we use your information") { UIApplication.shared.open(Legal.riderPrivacy) }
+                    MenuRow(Ic.info, "Terms of use", detail: "The agreement for using the app") { UIApplication.shared.open(Legal.terms) }
                     MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
-                    MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
                     Txt("9jaRide \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", 11.5, 500, color: C.faint).padding(.top, 8)
                 }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
             })
@@ -97,6 +98,7 @@ struct PersonalDetailsScreen: View {
                 readOnly("Full name", name)
                 readOnly("Mobile number", vm.profile?.phone ?? "")
                 Txt("To change your name or number, contact support.", 12.5, 500, color: C.muted)
+                Button { vm.push(.deleteAccount) } label: { Txt("Delete account", 12, 500, color: C.faint).frame(maxWidth: .infinity).padding(.top, 18) }.buttonStyle(.plain)
                 Spacer()
             }.padding(20)
         }
@@ -253,6 +255,7 @@ struct HelpScreen: View {
 struct DeleteAccountScreen: View {
     @Bindable var vm: RiderViewModel
     @Environment(\.openURL) private var openURL
+    @State private var confirming = false
     var body: some View {
         ScreenPage {
             VStack(alignment: .leading, spacing: 14) {
@@ -260,9 +263,13 @@ struct DeleteAccountScreen: View {
                 Txt("Deleting your account removes your profile and trip history. Money left in your wallet must be withdrawn or used first, and any ride in progress must finish.", 14, 500, color: C.muted)
                 Txt("To start, contact support from the number on your account. We will confirm it is you before anything is deleted.", 14, 500, color: C.muted)
                 Spacer()
-                Btn("Contact support") { if let u = URL(string: "mailto:\(supportEmail)?subject=Delete%20my%20account") { openURL(u) } }
+                Btn("Contact support") { confirming = true }
             }.padding(20)
         }
+        .alert("Delete your account?", isPresented: $confirming) {
+            Button("Yes, contact support", role: .destructive) { if let u = URL(string: "mailto:\(supportEmail)?subject=Delete%20my%20account") { openURL(u) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("This cannot be undone. Your profile is removed. Trip and payment records we must keep are kept without your personal details.") }
     }
 }
 

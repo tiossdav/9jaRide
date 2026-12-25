@@ -28,6 +28,38 @@ public struct AuthFrame<Content: View>: View {
     }
 }
 
+/// Where the privacy policy and terms live: on the website, one policy for riders and one for drivers. The apps open them in the browser.
+public enum Legal {
+    public static let terms = URL(string: "https://9jaridepro.com/terms/")!
+    public static let riderPrivacy = URL(string: "https://9jaridepro.com/privacy/rider/")!
+    public static let driverPrivacy = URL(string: "https://9jaridepro.com/privacy/driver/")!
+}
+
+/// The agreement box above Continue on the sign-in and sign-up screens: "I agree to the Terms of use and the Privacy policy", both tappable.
+/// Continue stays off until the box is ticked (the screen adds `agreed` to the button's `enabled`).
+public struct LegalAgree: View {
+    @Binding var agreed: Bool
+    let privacy: URL
+    public init(agreed: Binding<Bool>, privacy: URL) { self._agreed = agreed; self.privacy = privacy }
+    public var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button { agreed.toggle() } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(agreed ? C.greenAccent : Color.clear)
+                    RoundedRectangle(cornerRadius: 6).stroke(C.greenAccent, lineWidth: 2)
+                    if agreed { Icon24(Ic.check, .white, 14, stroke: 3) }
+                }.frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain).accessibilityLabel("Agree to the Terms of use and Privacy policy").accessibilityValue(agreed ? "ticked" : "not ticked")
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) { Txt("I agree to the ", 13, 500, color: C.muted); Link(destination: Legal.terms) { Txt("Terms of use", 13, 700, color: C.greenAccent) } }
+                HStack(spacing: 0) { Txt("and the ", 13, 500, color: C.muted); Link(destination: privacy) { Txt("Privacy policy", 13, 700, color: C.greenAccent) } }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 
 public struct EmptyState: View {
     let icon: [String]

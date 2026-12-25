@@ -214,7 +214,7 @@ extension DriverViewModel {
         else { out.append(Check(false, "No vehicle on your account", "Contact support")) }
         out.append(walletKobo >= 0 ? Check(true, "Wallet is clear", "Balance \(naira(walletKobo))") : Check(false, "Wallet balance is \(naira(walletKobo))", "Top up at least \(naira(-walletKobo)) to continue", action: "Top up"))
         if let p = recordingPolicy, p.enabled, !p.accepted {
-            out.append(Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when you confirm arrival. Read it and agree to go online.", action: "Review", fix: "recording"))
+            out.append(Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when the trip begins. Read it and agree to go online.", action: "Review", fix: "recording"))
         }
         if vehicleTerms?.accepted == false { out.append(Check(false, "Agree to your vehicle arrangement", "You pay a share of your earnings toward this vehicle", action: "Review", fix: "agreement")) }
         // Advice. These do not stop you going online, but without them a booking can be missed.

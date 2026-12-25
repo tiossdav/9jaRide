@@ -52,6 +52,7 @@ import com.ninejaride.driver.state.documentLabel
 /** Name and number for a new driver; the code and everything after it work as in sign-in. */
 @Composable
 fun SignUpScreen(vm: DriverViewModel) {
+    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader("Create your account", "Drive with 9jaRide Pro and earn on your own time.", onBack = { vm.message = null; vm.pop() })
@@ -60,7 +61,8 @@ fun SignUpScreen(vm: DriverViewModel) {
             InputField("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "As on your driver's licence")
             InputField("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true)
             Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.Red else C.Muted)
-            Btn("Continue", vm::startSignUp, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && !vm.busy)
+            com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
+            Btn("Continue", vm::startSignUp, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && vm.fullName.trim().length >= 2 && !vm.busy)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Txt("Already have an account?  ", 13f, 500, C.Muted)
                 Txt("Sign in", 13f, 700, C.GreenAccent, Modifier.tap({ vm.message = null; vm.pop() }, "Sign in"))

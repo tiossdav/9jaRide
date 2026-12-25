@@ -57,6 +57,7 @@ private const val SUPPORT_EMAIL = "support@9jaridepro.com"
 /** The rider's Account, laid out as the driver's Profile is: the picture, the name and what they are, three small figures, then the menu. */
 @Composable
 fun AccountTab(vm: RiderViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val privacy = com.ninejaride.core.ui.components.AmountPrivacy
     val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
     val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
@@ -81,9 +82,10 @@ fun AccountTab(vm: RiderViewModel) {
                 MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { privacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
                 MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
+                MenuRow(Ic.ShieldCheck, "Privacy policy", "How we use your information", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY) })
+                MenuRow(Ic.Info, "Terms of use", "The agreement for using the app", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.TERMS) })
                 Gap(6.dp)
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
-                MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 Txt("9jaRide 0.1.0", 11.5f, 500, C.Faint, Modifier.padding(top = 8.dp))
             }
         },
@@ -145,6 +147,7 @@ fun PersonalDetailsScreen(vm: RiderViewModel) {
             LabeledBox("Full name", vm.profile?.name ?: "")
             LabeledBox("Mobile number", vm.profile?.phone ?: "")
             Txt("To change your name or number, contact support.", 12.5f, 500, C.Muted)
+            Txt("Delete account", 12f, 500, C.Faint, Modifier.fillMaxWidth().padding(top = 18.dp).tap({ vm.push(Dest.DeleteAccount) }, "Delete account"), align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -278,13 +281,22 @@ fun HelpScreen(vm: RiderViewModel) {
 @Composable
 fun DeleteAccountScreen(vm: RiderViewModel) {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
+    var confirming by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize()) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Delete account", onBack = vm::pop) }
         Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Txt("Deleting your account removes your profile and trip history. Money left in your wallet must be withdrawn or used first, and any ride in progress must finish.", 14f, 500, C.Muted)
             Txt("To start, contact support from the number on your account. We will confirm it is you before anything is deleted.", 14f, 500, C.Muted)
         }
-        Box(Modifier.navigationBarsPadding().padding(20.dp)) { Btn("Contact support", { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL?subject=Delete my account"))) }, Modifier.fillMaxWidth()) }
+        Box(Modifier.navigationBarsPadding().padding(20.dp)) { Btn("Contact support", { confirming = true }, Modifier.fillMaxWidth()) }
+    }
+    if (confirming) com.ninejaride.core.ui.components.SheetOverlay(onDismiss = { confirming = false }) {
+        Txt("Delete your account?", 20f, 800)
+        Txt("This cannot be undone. Your profile is removed. Trip and payment records we must keep are kept without your personal details.", 14f, 500, C.Muted)
+        Btn("Yes, contact support", { confirming = false; ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL?subject=Delete my account"))) }, Modifier.fillMaxWidth())
+        Btn("Cancel", { confirming = false }, Modifier.fillMaxWidth(), kind = com.ninejaride.core.ui.components.BtnKind.Outline)
+    }
     }
 }
 

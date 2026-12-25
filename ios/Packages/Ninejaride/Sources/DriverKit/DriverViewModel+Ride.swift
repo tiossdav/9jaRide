@@ -224,7 +224,7 @@ extension DriverViewModel {
         }
         switch r.status {
         case "DRIVER_ASSIGNED": beginPickupLeg()
-        case "DRIVER_ARRIVED": beginWaiting(); recorder.startIfAllowed(rideId: r.rideId)
+        case "DRIVER_ARRIVED": beginWaiting() // nothing is recorded while waiting at the pickup: recording starts when the trip begins
         default: beginTripLeg(); recorder.startIfAllowed(rideId: r.rideId)
         }
     }
@@ -417,7 +417,7 @@ extension DriverViewModel {
         server("Could not update") { [weak self] in
             guard let self else { return }
             try await self.api.arrive(id)
-            await MainActor.run { self.beginWaiting(); self.recorder.startIfAllowed(rideId: id) }
+            await MainActor.run { self.beginWaiting() }
         }
     }
 
@@ -438,7 +438,7 @@ extension DriverViewModel {
         server("Could not start", wait: "Please wait while the trip is being started...") { [weak self] in
             guard let self else { return }
             try await self.api.startTrip(id)
-            await MainActor.run { self.beginTripLeg() }
+            await MainActor.run { self.beginTripLeg(); self.recorder.startIfAllowed(rideId: id) }
         }
     }
 

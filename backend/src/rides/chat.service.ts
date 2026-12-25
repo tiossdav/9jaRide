@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
@@ -17,6 +18,9 @@ export interface ChatView { messages: ChatMessage[]; open: boolean; unread: numb
  * as the ride status (one request about every 20 seconds, answered the moment a message arrives), so no second real-time system
  * is needed. A phone that is not looking gets a push notification instead.
  */
+/** How many days a trip's chat is kept (the privacy policy says 30). */
+export const CHAT_RETENTION_DAYS = 30;
+
 @Injectable()
 export class ChatService {
   private readonly waiting = new Map<string, Set<() => void>>();
@@ -117,4 +121,11 @@ export class ChatService {
        ON CONFLICT (ride_id, user_id) DO UPDATE SET last_read_id = GREATEST(ride_chat_reads.last_read_id, EXCLUDED.last_read_id)`,
       [rideId, userId, upTo]);
   }
+
+  /** Once a day: chat between a rider and driver older than 30 days is deleted (a trip with an SOS or a staff hold keeps its messages). */
+  @Cron('45 3 * * *', { timeZone: 'Africa/Lagos' })
+  async purgeOld(days = CHAT_RETENTION_DAYS): Promise<number> {
+    return Number((await this.pool.query('SELECT retire_ride_messages($1) AS n', [days])).rows[0].n);
+  }
 }
+

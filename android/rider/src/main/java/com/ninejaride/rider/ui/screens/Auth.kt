@@ -24,6 +24,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -135,12 +138,14 @@ private fun AuthFrame(title: String, subtitle: String, powered: Boolean = true, 
 
 @Composable
 fun SignUpScreen(vm: RiderViewModel) {
+    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     AuthFrame("Create account.", "Tell us who you are, then confirm your number.", powered = false) {
         Field("Full name", vm.fullName, { vm.fullName = it; vm.message = null }, "Olaoluwa Taiwo")
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
         Field("Email (optional)", vm.email, { vm.email = it; vm.message = null }, "you@example.com", KeyboardType.Email)
         Txt(vm.message ?: if (!vm.emailOk) "That email address does not look right." else "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null || !vm.emailOk) C.RedText else C.Muted)
-        Btn("Continue", { vm.sendCode(needName = true) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && vm.emailOk && !vm.busy)
+        com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY)
+        Btn("Continue", { vm.sendCode(needName = true) }, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && vm.fullName.trim().length >= 2 && vm.emailOk && !vm.busy)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("Already have an account?  ", 13f, 500, C.Muted)
@@ -152,10 +157,12 @@ fun SignUpScreen(vm: RiderViewModel) {
 
 @Composable
 fun SignInScreen(vm: RiderViewModel) {
+    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     AuthFrame("Sign in.", "Welcome back. Where to today?") {
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
         Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.RedText else C.Muted)
-        Btn("Continue", { vm.sendCode(needName = false) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
+        com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY)
+        Btn("Continue", { vm.sendCode(needName = false) }, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && !vm.busy)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("New to 9jaRide?  ", 13f, 500, C.Muted)

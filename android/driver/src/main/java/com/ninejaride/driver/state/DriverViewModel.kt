@@ -1130,7 +1130,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             out += if (walletKobo >= 0) Check(true, "Wallet is clear", "Balance ${naira(walletKobo)}")
             else Check(false, "Wallet balance is ${naira(walletKobo)}", "Top up at least ${naira(-walletKobo)} to continue", "Top up")
             if (demo && walletKobo < 0 && !profile.emailVerified) out += Check(false, "Email not verified", "Needed to fund your wallet", "Verify")
-            if (!demo && recordingPolicy?.let { it.enabled && !it.accepted } == true) out += Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when you confirm arrival. Read it and agree to go online.", "Review", fix = "recording")
+            if (!demo && recordingPolicy?.let { it.enabled && !it.accepted } == true) out += Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when the trip begins. Read it and agree to go online.", "Review", fix = "recording")
             if (vehicleTerms?.accepted == false) out += Check(false, "Agree to your vehicle arrangement", "You pay a share of your earnings toward this vehicle", "Review", fix = "agreement")
             // Booking alerts. These do not stop you going online, but without them a booking can be missed.
             checksTick
@@ -1558,7 +1558,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { routeTrip = Routing.route(r.pickup, r.dropoff) }
         when (r.status) {
             "DRIVER_ASSIGNED" -> beginPickupLeg()
-            "DRIVER_ARRIVED" -> { beginWaiting(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), r.rideId) }
+            "DRIVER_ARRIVED" -> beginWaiting() // nothing is recorded while waiting at the pickup: recording starts when the trip begins
             else -> { beginTripLeg(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), r.rideId) }
         }
     }
@@ -1752,7 +1752,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun arrived() {
-        if (!demo) { val id = realRideId ?: return; server("Could not update", "Please wait...") { api.arrive(id); beginWaiting(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), id) }; return }
+        if (!demo) { val id = realRideId ?: return; server("Could not update", "Please wait...") { api.arrive(id); beginWaiting() }; return }
         waitingSeconds = 0
         carPoint = demoPickup
         phase = Phase.Waiting
@@ -1771,7 +1771,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startTrip() {
-        if (!demo) { val id = realRideId ?: return; server("Could not start", "Please wait while the trip is being started...") { api.startTrip(id); beginTripLeg() }; return }
+        if (!demo) { val id = realRideId ?: return; server("Could not start", "Please wait while the trip is being started...") { api.startTrip(id); beginTripLeg(); com.ninejaride.driver.recording.TripRecorder.startIfAllowed(getApplication(), id) }; return }
         tripSeconds = 0; tripKm = 0.0; stopReason = null
         phase = Phase.InTrip
         rideJob?.cancel()
