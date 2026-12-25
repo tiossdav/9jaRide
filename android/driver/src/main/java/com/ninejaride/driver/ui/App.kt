@@ -73,14 +73,14 @@ fun App(vm: DriverViewModel = viewModel()) {
         val bar = if (C.dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         activity?.enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
     }
-    LaunchedEffect(vm.phase) { vm.pendingConfirm = null } // an offer that times out takes its question with it
+    LaunchedEffect(vm.phase) { vm.pendingConfirm = null; if (vm.phase == Phase.Offer && vm.current == Dest.Help) vm.pop() } // an offer that times out takes its question with it
 
     // A sheet opening over a text field must not stay hidden behind the keyboard.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     LaunchedEffect(vm.dialog) { if (vm.dialog != null) { focus.clearFocus(); keyboard?.hide() } }
 
-    BackHandler(enabled = vm.phase == Phase.None && (vm.dialog != null || vm.stack.size > 1 || vm.tab != Tab.Home)) {
+    BackHandler(enabled = (vm.phase == Phase.None || vm.current == Dest.Help) && (vm.dialog != null || vm.stack.size > 1 || vm.tab != Tab.Home)) {
         when {
             vm.dialog != null && vm.dialog != Dialog.SignedIn -> vm.dialog = null
             vm.dialog != null -> {}
@@ -144,7 +144,7 @@ fun App(vm: DriverViewModel = viewModel()) {
             is Dest.TripDetails -> TripDetailsScreen(vm, d.code)
         }
         // The live ride covers everything else until it ends.
-        if (vm.phase != Phase.None) {
+        if (vm.phase != Phase.None && vm.current != Dest.Help) {
             Box(Modifier.fillMaxSize().background(C.Bg)) { RideFlow(vm) }
         }
         vm.toast?.let { com.ninejaride.core.ui.components.TopToast(it.first, it.second, warning = vm.toastWarn) }
