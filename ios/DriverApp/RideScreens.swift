@@ -109,8 +109,8 @@ struct OfferScreen: View {
         ZStack(alignment: .top) {
             C.bg.ignoresSafeArea()
             GeometryReader { geo in
-                MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint), MapMarker(.dropoff, vm.dropoffPoint)], lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], fit: vm.routeTrip.isEmpty ? [vm.pickupPoint, vm.dropoffPoint] : vm.routeTrip, interactive: false)
-                    .frame(height: geo.size.height * 0.42)
+                MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint), MapMarker(.dropoff, vm.dropoffPoint)], lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], fit: vm.routeTrip.isEmpty ? [vm.pickupPoint, vm.dropoffPoint] : vm.routeTrip, bottomInset: geo.size.height * 0.58, interactive: false)
+                    .frame(height: geo.size.height)
             }.ignoresSafeArea()
             BottomSheetCard {
                 HStack {
@@ -153,8 +153,8 @@ struct ToPickupScreen: View {
             GeometryReader { geo in
                 // the car known: the map follows it; not yet: the road to the pickup is shown whole
                 MapPanel(center: vm.carPoint, zoom: 15, markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), lines: vm.routeToPickup.isEmpty ? [] : [MapLine(vm.routeToPickup)],
-                         follow: true, fit: vm.carPoint == nil ? (vm.routeToPickup.isEmpty ? [vm.pickupPoint] : vm.routeToPickup) : [], interactive: false)
-                    .frame(height: geo.size.height * 0.52)
+                         follow: true, fit: vm.carPoint == nil ? (vm.routeToPickup.isEmpty ? [vm.pickupPoint] : vm.routeToPickup) : [], bottomInset: geo.size.height * 0.48, interactive: false)
+                    .frame(height: geo.size.height)
             }.ignoresSafeArea()
             TopOverlay(vm: vm, onNavigate: { guiding = true }, banner: { NavBanner(vm: vm, heading: "Go to \(firstPart(o.pickup))") })
             BottomSheetCard {
@@ -190,7 +190,7 @@ struct WaitingScreen: View {
         ZStack {
             C.bg.ignoresSafeArea()
             GeometryReader { geo in
-                MapPanel(center: vm.pickupPoint, zoom: 17, markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), interactive: false).frame(height: geo.size.height * 0.56)
+                MapPanel(center: vm.pickupPoint, zoom: 17, markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), bottomInset: geo.size.height * 0.44, interactive: false).frame(height: geo.size.height)
             }.ignoresSafeArea()
             TopOverlay(vm: vm, banner: { EmptyView() })
             BottomSheetCard {
@@ -227,7 +227,7 @@ struct InTripScreen: View {
             C.bg.ignoresSafeArea().fullScreenCover(isPresented: $guiding) { GuidanceScreen(destination: vm.dropoffPoint, title: firstPart(o.dropoff)) { guiding = false } }
             GeometryReader { geo in
                 MapPanel(center: vm.carPoint, zoom: 15, markers: [MapMarker(.dropoff, vm.dropoffPoint)] + carMarkers(vm), lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], follow: true,
-                         fit: vm.carPoint == nil ? (vm.routeTrip.isEmpty ? [vm.dropoffPoint] : vm.routeTrip) : [], interactive: false).frame(height: geo.size.height * 0.56)
+                         fit: vm.carPoint == nil ? (vm.routeTrip.isEmpty ? [vm.dropoffPoint] : vm.routeTrip) : [], bottomInset: geo.size.height * 0.44, interactive: false).frame(height: geo.size.height)
             }.ignoresSafeArea()
             TopOverlay(vm: vm, onNavigate: vm.atDestination ? nil : { guiding = true }, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
             BottomSheetCard {
