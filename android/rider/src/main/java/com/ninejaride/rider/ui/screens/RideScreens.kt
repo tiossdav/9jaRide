@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,7 +109,13 @@ fun RideOverlay(vm: RiderViewModel) {
             Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 16.dp)) { AudioChip { audioInfo = true } }
             if (audioInfo) AudioInfoSheet(notice) { audioInfo = false }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { // the panel sits flush: edge to edge, straight under the map, down to the navigation bar
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {
+                var pulled = 0f
+                detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled > 120f) vm.refreshRide() }) { _, dy -> pulled += dy }
+            },
+        ) { // the panel sits flush: edge to edge, straight under the map, down to the navigation bar
+            if (vm.rideStale) Txt("Your trip may be out of date. Pull down to refresh.", 12.5f, 600, C.Muted, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp))
             when (r.status) {
                 "REQUESTED", "SEARCHING_DRIVER" -> SearchingCard(vm, r)
                 "DRIVER_ASSIGNED" -> DriverCard(vm, r, "Your driver is on the way", vm.driverEtaMin?.let { "Arriving in about $it min" } ?: "Arriving shortly", canCancel = true, progress = pickupProgress(vm))

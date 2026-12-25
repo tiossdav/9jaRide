@@ -59,7 +59,7 @@ describe('api client', () => {
 
   it('reports an unreachable server as such', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(call('GET', '/x')).rejects.toMatchObject({ status: 0, message: expect.stringContaining('Cannot reach') });
+    await expect(call('GET', '/x')).rejects.toMatchObject({ status: 0, message: expect.stringContaining('could not reach') });
   });
 
   it('returns nothing for a 204', async () => {

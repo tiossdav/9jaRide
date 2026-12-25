@@ -124,7 +124,6 @@ extension DriverViewModel {
     static let approvedKey = "driver_approved_before"
 
     public func boot() {
-        Task { [client] in _ = await client.wake() } // a hosted server that went to sleep starts now, while the splash screen is showing
         Task { [weak self] in
             guard let self else { return }
             // A driver already approved on this phone goes straight to Home: the server is asked in the background, and only an

@@ -78,6 +78,15 @@ struct RideOverlay: View {
                 default: driverCard(r, "In transit", vm.tripEtaMin.map { "About \($0) min to go" } ?? "Enjoy the ride", canCancel: false, progress: tripProgress)
                 }
             }  // the panel sits flush: edge to edge, straight under the map, down to the bottom of the screen
+            .overlay(alignment: .top) {
+                if vm.rideStale {
+                    Txt("Your trip may be out of date. Pull down to refresh.", 12.5, 600, color: C.muted)
+                        .padding(.horizontal, 14).padding(.vertical, 7).background(C.surface, in: Capsule()).overlay(Capsule().stroke(C.border))
+                        .offset(y: -40).transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: vm.rideStale)
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 60 { vm.refreshRide() } })
             if vm.sosOpen { sosOverlay }
             if audioInfo, let notice = r.audioRecordingNotice { SheetOverlay(onDismiss: { audioInfo = false }) { audioInfoSheet(notice) } }
             if let c = vm.destination.notice { SheetOverlay(onDismiss: { vm.destination.dismiss() }) { DestinationNotice(change: c, audience: "rider") { vm.destination.dismiss() } } }
