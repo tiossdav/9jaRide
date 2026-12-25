@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +45,7 @@ import com.ninejaride.core.format.Kobo
 import com.ninejaride.driver.state.TxDirection
 import com.ninejaride.core.format.naira
 import com.ninejaride.core.format.nairaMinus
+import com.ninejaride.core.ui.components.CircleIconButton
 import com.ninejaride.core.ui.components.Btn
 import com.ninejaride.core.ui.components.BtnKind
 import com.ninejaride.core.ui.components.Chip
@@ -171,6 +173,7 @@ private fun VehicleSavingsCard(vm: DriverViewModel, s: com.ninejaride.driver.sta
                 }
                 Icon24(if (open) Ic.ArrowUpIos else Ic.ArrowDownIos, C.Muted, 18.dp, 2.4f)
             }
+            if (open) Txt("Each trip used the share that was set when it was made, so it can differ from the share now.", 11.5f, 500, C.Muted)
             if (open) s.contributions.take(10).forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
@@ -361,41 +364,98 @@ private fun DateBox(label: String, value: String, modifier: Modifier, active: Bo
     }
 }
 
-/** D10: how today's money adds up. Cash and wallet are kept apart. */
+/** D10: one chosen day's money (Nigeria time), worked out by the server. The day is picked on a calendar. */
 @Composable
 fun DailyEarningsScreen(vm: DriverViewModel) {
     val today = LocalDate.now(NIGERIA_TIME)
-    val trips = vm.trips
-    val gross = trips.sumOf { it.receipt.total }
-    val cash = trips.filter { it.payment == "Cash" }.sumOf { it.receipt.total }
-    val wallet = gross - cash
-    val tax = trips.sumOf { t -> t.receipt.lines.filter { (it.label == "LSG Tax" || it.label == "Tax") }.sumOf { it.amount } }
-    val service = trips.sumOf { it.receipt.serviceCharge }
-    val earned = gross - service
-    val takenFromWallet = trips.filter { it.payment == "Cash" }.sumOf { it.receipt.serviceCharge }
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
-        ScreenHeader("Daily earnings", today.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) + " · Nigeria time", vm::pop)
-        Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Txt("You earned", 13f, 500, C.OnGreenMuted)
-                Txt(naira(earned), 38f, 800, Color.White)
-                Txt("${trips.size} trip${if (trips.size == 1) "" else "s"} · Cash ${naira(cash)} · Wallet ${naira(wallet)}", 12.5f, 500, C.OnGreenMuted)
+    var picking by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (vm.earningsDay == null) vm.showEarningsDay(today) }
+    val day = vm.earningsDay ?: today
+    val d = vm.dayEarnings
+    fun line(r: com.ninejaride.driver.state.DayRow): String = when (r.kind) {
+        "minus" -> nairaMinus(r.amountKobo)
+        "plus" -> "+" + naira(r.amountKobo, true)
+        else -> naira(r.amountKobo, true)
+    }
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader("Daily earnings", "Nigeria time", vm::pop)
+            Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(14.dp)).tap({ picking = true }, "Choose a day").padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Txt("Day", 11.5f, 600, C.Muted)
+                        Txt((if (day == today) "Today · " else "") + day.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)), 15f, 700)
+                    }
+                    Icon24(Ic.Calendar, C.GreenAccent, 20.dp)
+                }
+                when {
+                    vm.dayFailed -> Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Txt("We could not load this day.", 14f, 600, C.Muted)
+                        Btn("Try again", { vm.showEarningsDay(day) }, Modifier.width(160.dp), height = 44.dp)
+                    }
+                    d == null -> Txt("Loading...", 14f, 600, C.Muted, Modifier.padding(top = 24.dp))
+                    else -> {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Txt("You earned", 13f, 500, C.OnGreenMuted)
+                            Txt(naira(d.earnedKobo), 38f, 800, Color.White)
+                            Txt("${d.trips} trip${if (d.trips == 1) "" else "s"} · Cash ${naira(d.cashKobo)} · Wallet ${naira(d.walletKobo)}", 12.5f, 500, C.OnGreenMuted)
+                        }
+                        if (d.trips == 0) Txt("No trips on this day.", 14f, 600, C.Muted, Modifier.padding(top = 4.dp))
+                        else {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                                d.breakdown.forEach { r ->
+                                    if (r.kind == "total") Divider()
+                                    Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(r.label, line(r), bold = r.kind == "total", labelColor = C.Ink) }
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                                d.hand.forEach { r ->
+                                    val red = r.kind == "minus"
+                                    Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(r.label, line(r), amountColor = if (red) C.RedText else C.Ink, labelColor = if (red) C.RedText else C.Ink) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
-                listOf(
-                    "Total gross" to naira(gross, true),
-                    "Wallet trips" to naira(wallet, true),
-                    "Cash trips" to naira(cash, true),
-                    "LSG Tax" to naira(tax, true),
-                ).forEach { (l, v) -> Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(l, v, labelColor = C.Ink) } }
-                Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("9jaRide service charge · 12%", naira(service, true), labelColor = C.Ink) }
-                listOf("Toll fee" to naira(0, true), "Trip bonus" to naira(vm.bonusKobo, true)).forEach { (l, v) -> Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(l, v, labelColor = C.Ink) } }
-                Divider()
-                Box(Modifier.padding(vertical = 9.dp)) { MoneyLine("You earned", naira(earned, true), bold = true) }
-            }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
-                Box(Modifier.padding(vertical = 6.dp)) { MoneyLine("Cash in your hand", naira(cash, true), labelColor = C.Ink) }
-                Box(Modifier.padding(vertical = 6.dp)) { MoneyLine("Taken from wallet", nairaMinus(takenFromWallet), amountColor = C.RedText, labelColor = C.RedText) }
+        }
+        if (picking) DayCalendarSheet(day, today, onPick = { picking = false; if (it != day) vm.showEarningsDay(it) }, onDismiss = { picking = false })
+    }
+}
+
+/** A month calendar for choosing the day. Days that have not happened yet cannot be chosen. */
+@Composable
+private fun DayCalendarSheet(selected: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    var month by remember { mutableStateOf(java.time.YearMonth.from(selected)) }
+    val thisMonth = java.time.YearMonth.from(today)
+    SheetOverlay(onDismiss = onDismiss) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Ic.Back, "Previous month", { month = month.minusMonths(1) }, 38.dp)
+            Txt(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)), 16f, 800, modifier = Modifier.weight(1f), align = TextAlign.Center)
+            Box(Modifier.alpha(if (month < thisMonth) 1f else 0.3f)) { CircleIconButton(Ic.Chevron, "Next month", { if (month < thisMonth) month = month.plusMonths(1) }, 38.dp) }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach { Txt(it, 12f, 700, C.Muted, Modifier.weight(1f), align = TextAlign.Center) }
+        }
+        val blanks = month.atDay(1).dayOfWeek.value - 1
+        val cells: List<LocalDate?> = List(blanks) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (week + List(7 - week.size) { null }).forEach { c ->
+                    if (c == null) Box(Modifier.weight(1f).aspectRatio(1f)) else {
+                        val future = c.isAfter(today)
+                        val on = c == selected
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(if (on) C.Green else Color.Transparent)
+                                .border(if (c == today && !on) 1.5.dp else 0.dp, if (c == today && !on) C.GreenAccent else Color.Transparent, CircleShape)
+                                .let { if (future) it else it.tap({ onPick(c) }, c.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH))) },
+                            contentAlignment = Alignment.Center,
+                        ) { Txt(c.dayOfMonth.toString(), 14f, if (on) 800 else 600, if (on) Color.White else if (future) C.Faint else C.Ink, align = TextAlign.Center) }
+                    }
+                }
             }
         }
     }

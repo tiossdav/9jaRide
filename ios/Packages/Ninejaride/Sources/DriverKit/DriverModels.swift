@@ -364,3 +364,19 @@ public struct ServerSettlement: Equatable, Sendable {
 public struct AppConfig: Equatable, Sendable { public var forceUpdate: Bool; public var updateUrl: String? }
 
 public struct TodayTotals: Equatable, Sendable { public var trips: Int; public var earnedKobo: Kobo; public var distanceM: Int64; public var durationS: Int64; public var keptKobo: Kobo = 0; public var vehicleKobo: Kobo = 0 }
+
+/// One line of a day's money as the server worked it out; kind is plain, minus, plus or total.
+public struct DayRow: Equatable, Sendable, Identifiable {
+    public var id: String { label }
+    public var label: String; public var amountKobo: Kobo; public var kind: String
+    public init(label: String, amountKobo: Kobo, kind: String) { self.label = label; self.amountKobo = amountKobo; self.kind = kind }
+}
+
+/// One calendar day (Nigeria time) of the driver's earnings, every figure already worked out by the server.
+public struct DayEarnings: Equatable, Sendable {
+    public var date: String; public var trips: Int; public var earnedKobo: Kobo; public var keptKobo: Kobo; public var cashKobo: Kobo; public var walletKobo: Kobo
+    public var breakdown: [DayRow]; public var hand: [DayRow]
+    public init(date: String, trips: Int, earnedKobo: Kobo, keptKobo: Kobo, cashKobo: Kobo, walletKobo: Kobo, breakdown: [DayRow], hand: [DayRow]) {
+        self.date = date; self.trips = trips; self.earnedKobo = earnedKobo; self.keptKobo = keptKobo; self.cashKobo = cashKobo; self.walletKobo = walletKobo; self.breakdown = breakdown; self.hand = hand
+    }
+}

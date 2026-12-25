@@ -228,6 +228,10 @@ public final class DriverViewModel {
     public var termsError: String?
     public var walletKobo: Kobo = 0
     public var earningsKobo: Kobo = 0
+    /// The day the Daily earnings screen shows (nil until it is opened) and that day's figures from the server.
+    public var earningsDay: Date?
+    public var dayEarnings: DayEarnings?
+    public var dayFailed = false
     public var tripsToday = 0
     public var kmToday = 0.0
     public var hoursToday = 0.0

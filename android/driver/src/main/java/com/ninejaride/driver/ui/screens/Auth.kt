@@ -62,10 +62,10 @@ import com.ninejaride.core.ui.theme.type
 
 @Composable
 fun SplashScreen() {
-    // the complete official logo on white, the same as the rider app
-    Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+    // the complete logo in white (gold Pro) on the logo green
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B7A0A)), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.ninejaride.driver.R.drawable.brand_logo), contentDescription = "9jaRide Pro",
+            androidx.compose.ui.res.painterResource(com.ninejaride.driver.R.drawable.brand_logo_white), contentDescription = "9jaRide Pro",
             Modifier.fillMaxWidth(0.6f),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
