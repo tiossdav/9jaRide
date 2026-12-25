@@ -25,9 +25,9 @@ import com.ninejaride.core.ui.theme.C
  * It steps aside while the keyboard is open.
  */
 @Composable
-fun PoweredBy(modifier: Modifier = Modifier) {
+fun PoweredBy(modifier: Modifier = Modifier, onDark: Boolean? = null) {
     if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) return
-    val dark = C.Ink.luminance() > 0.5f
+    val dark = onDark ?: (C.Ink.luminance() > 0.5f)
     Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
             painterResource(if (dark) R.drawable.powered_on_dark else R.drawable.powered_on_light),

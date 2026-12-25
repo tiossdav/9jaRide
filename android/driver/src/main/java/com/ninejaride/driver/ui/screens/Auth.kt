@@ -69,6 +69,7 @@ fun SplashScreen() {
             Modifier.fillMaxWidth(0.6f),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
+        com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter), onDark = true) // light lettering on the green
     }
 }
 
@@ -78,7 +79,6 @@ private fun formatPhone(d: String): String = buildString {
 
 @Composable
 fun SignInScreen(vm: DriverViewModel) {
-    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 26.dp)) {
@@ -123,8 +123,7 @@ fun SignInScreen(vm: DriverViewModel) {
                 )
             }
             Txt(vm.message ?: "We'll send a one-time code to confirm it's you.", 12.5f, 500, if (vm.message != null) C.Red else C.Muted)
-            com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
-            Btn("Continue", vm::startSignIn, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && !vm.busy)
+            Btn("Continue", vm::startSignIn, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
             Gap(18.dp)
             if (!vm.demo) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Txt("New to 9jaRide Pro?  ", 13f, 500, C.Muted)

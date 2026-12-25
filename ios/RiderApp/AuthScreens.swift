@@ -9,6 +9,7 @@ struct SplashScreen: View {
             Color.white.ignoresSafeArea()
             // the whole logo
             Image("brand_logo").resizable().scaledToFit().frame(width: 240).accessibilityLabel("9jaRide Pro")
+            VStack { Spacer(); PoweredBy(onDark: false) } // dark lettering on the white
         }
         .darkStatusBar() // white whatever the app's appearance, so the status bar and the launch screen agree with it
     }
@@ -54,13 +55,11 @@ struct SignUpScreen: View {
 
 struct SignInScreen: View {
     @Bindable var vm: RiderViewModel
-    @State private var agreed = false
     var body: some View {
         AuthFrame("Sign in.", "Welcome back. Where to today?") {
             PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
             Txt(vm.message ?? "We will send a one-time code to confirm it is you.", 12.5, 500, color: vm.message != nil ? C.redText : C.muted)
-            LegalAgree(agreed: $agreed, privacy: Legal.riderPrivacy)
-            Btn("Continue", enabled: agreed && vm.phoneValid && !vm.busy) { vm.sendCode(needName: false) }
+            Btn("Continue", enabled: vm.phoneValid && !vm.busy) { vm.sendCode(needName: false) }
             HStack(spacing: 0) {
                 Txt("New to 9jaRide?  ", 13, 500, color: C.muted)
                 Button { vm.message = nil; vm.pop(); vm.push(.signUp) } label: { Txt("Create account", 13, 700, color: C.greenAccent) }

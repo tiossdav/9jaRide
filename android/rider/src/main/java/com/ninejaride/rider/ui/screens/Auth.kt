@@ -75,6 +75,7 @@ fun SplashScreen() {
             Modifier.fillMaxWidth(0.6f), // the whole logo, wordmark included, never cropped: it keeps its own proportions
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
+        com.ninejaride.core.ui.components.PoweredBy(Modifier.align(Alignment.BottomCenter), onDark = false) // dark lettering on the white
     }
 }
 
@@ -157,12 +158,10 @@ fun SignUpScreen(vm: RiderViewModel) {
 
 @Composable
 fun SignInScreen(vm: RiderViewModel) {
-    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     AuthFrame("Sign in.", "Welcome back. Where to today?") {
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
         Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.RedText else C.Muted)
-        com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY)
-        Btn("Continue", { vm.sendCode(needName = false) }, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && !vm.busy)
+        Btn("Continue", { vm.sendCode(needName = false) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("New to 9jaRide?  ", 13f, 500, C.Muted)
