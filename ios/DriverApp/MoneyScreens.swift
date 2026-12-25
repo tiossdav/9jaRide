@@ -366,11 +366,11 @@ struct DailyEarningsScreen: View {
                                         }
                                     }
                                 }
-                                CardBox {
+                                if !d.hand.isEmpty { CardBox {
                                     VStack(spacing: 12) {
                                         ForEach(d.hand) { r in MoneyLine(r.label, line(r), color: r.kind == "minus" ? C.redText : C.ink) }
                                     }
-                                }
+                                } }
                             }
                         } else {
                             Txt("Loading...", 14, 600, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24)

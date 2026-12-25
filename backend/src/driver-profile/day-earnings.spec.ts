@@ -12,28 +12,19 @@ describe('summariseDay', () => {
     expect(d.breakdown.find((r) => r.label === 'You earned')!.amountKobo).toBe(0);
   });
 
-  it('You earned is exactly gross - tax - booking fee - service charge', () => {
+  it('adds up only the driver\'s earnings, with no gross, tax, booking fee or service charge shown', () => {
     const d = summariseDay('2026-12-24', [trip({ bookingKobo: 5_000, commissionKobo: 11_040, driverShareKobo: 80_960 }), trip({ cash: true })], 0);
     const get = (l: string) => d.breakdown.find((r) => r.label.startsWith(l))!.amountKobo;
-    expect(get('You earned')).toBe(get('Total gross') - get('LSG Tax') - get('Booking fee') - get('9jaRide service charge'));
-    expect(get('Wallet trips') + get('Cash trips')).toBe(get('Total gross'));
+    expect(get('You earned')).toBe(get('Wallet trips earned') + get('Cash trips earned'));
+    expect(get('Wallet trips earned')).toBe(80_960); expect(get('Cash trips earned')).toBe(85_360);
+    expect(d.breakdown.map((r) => r.label).join('|')).not.toMatch(/gross|tax|Booking|service charge/i);
+    expect(d.hand).toEqual([]); // no cash-in-hand or wallet-deduction lines
   });
 
   it('the vehicle share comes off after You earned', () => {
     const d = summariseDay('2026-12-24', [trip({ vehicleKobo: 17_072 })], 0);
     expect(d.keptKobo).toBe(85_360 - 17_072);
     expect(d.breakdown.map((r) => r.label)).toEqual(expect.arrayContaining(['Set aside for your vehicle', 'You keep']));
-  });
-
-  it('what is taken from the wallet is what the ledger takes on a cash trip (service charge + tax + booking - promo + owner)', () => {
-    const d = summariseDay('2026-12-24', [trip({ cash: true, bookingKobo: 2_000, discountKobo: 1_000, vehicleKobo: 500 }), trip()], 0);
-    expect(d.hand.find((r) => r.label === 'Taken from wallet')!.amountKobo).toBe(11_640 + 2_000 + 3_000 - 1_000 + 500); // the wallet trip adds nothing
-    expect(d.hand.find((r) => r.label === 'Cash in your hand')!.amountKobo).toBe(100_000 - 1_000);
-  });
-
-  it('shows the rate only when every trip of the day used the same one', () => {
-    expect(summariseDay('d', [trip(), trip()], 0).breakdown.some((r) => r.label.endsWith('· 12%'))).toBe(true);
-    expect(summariseDay('d', [trip(), trip({ ratePercent: 10 })], 0).breakdown.some((r) => r.label === '9jaRide service charge')).toBe(true);
   });
 
   it('the bonus appears only when there is one', () => {

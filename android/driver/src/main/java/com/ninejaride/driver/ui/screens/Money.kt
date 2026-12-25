@@ -411,7 +411,7 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
                                     Box(Modifier.padding(vertical = 9.dp)) { MoneyLine(r.label, line(r), bold = r.kind == "total", labelColor = C.Ink) }
                                 }
                             }
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                            if (d.hand.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp)) {
                                 d.hand.forEach { r ->
                                     val red = r.kind == "minus"
                                     Box(Modifier.padding(vertical = 6.dp)) { MoneyLine(r.label, line(r), amountColor = if (red) C.RedText else C.Ink, labelColor = if (red) C.RedText else C.Ink) }
