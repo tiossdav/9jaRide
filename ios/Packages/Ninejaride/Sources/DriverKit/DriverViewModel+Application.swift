@@ -36,7 +36,7 @@ extension DriverViewModel {
         application = app
         if app == nil { await openApplication() }
         else if app?.status == "APPROVED" {
-            if await settlementDone() { loadAccount(); reset(destination) } else { reset(.applicationStatus); dialog = .approved }
+            if await settlementDone() { defaults.set(true, forKey: Self.approvedKey); loadAccount(); reset(destination) } else { reset(.applicationStatus); dialog = .approved }
         } else { reset(.applicationStatus) }
         return true
     }

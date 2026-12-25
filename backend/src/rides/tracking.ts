@@ -12,8 +12,6 @@ export interface TrackingConfig {
   maxSpeedMps: number;
   /** After this many jumps in a row the new place is accepted as real (the old reading was the bad one) without adding the gap. */
   jumpsBeforeReset: number;
-  /** How close to the pickup counts as arrived. */
-  arriveRadiusM: number;
   /** How close to the destination counts as arrived. */
   destinationRadiusM: number;
 }
@@ -26,7 +24,6 @@ export function trackingConfig(env: NodeJS.ProcessEnv = process.env): TrackingCo
     minMoveM: num(env.TRACK_MIN_MOVE_M, 8),
     maxSpeedMps: num(env.TRACK_MAX_SPEED_KMH, 160) / 3.6,
     jumpsBeforeReset: num(env.TRACK_JUMPS_BEFORE_RESET, 3),
-    arriveRadiusM: num(env.TRACK_ARRIVE_RADIUS_M, 60),
     destinationRadiusM: num(env.TRACK_DESTINATION_RADIUS_M, 80),
   };
 }

@@ -215,7 +215,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onPhoneChange(v: String) { phoneDigits = v.filter { it.isDigit() }.take(11); message = null }
     fun onOtpChange(v: String) {
-        otp = v.filter { it.isDigit() }.take(otpLength); message = null
+        val code = v.filter { it.isDigit() }.take(otpLength)
+        if (code == otp) return // the box can hand back the same code when it redraws: that must not send it a second time
+        otp = code; message = null
         if (otp.length == otpLength && !busy) verify() // no button to press once the code is complete
     }
 
@@ -299,6 +301,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finishSignIn() {
         dialog = null
+        tab = 0 // a new sign-in always starts on Home, whatever tab the last account was on
         reset(if (location.hasPermission()) Dest.Main else Dest.LocationPermission)
         afterSignIn()
     }
@@ -347,6 +350,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             api.logout()
             profile = null; photo = null; phoneDigits = ""; otp = ""; fullName = ""
             history.clear(); schedules.clear(); wallet = null
+            tab = 0
             reset(Dest.Welcome)
         }
     }

@@ -110,6 +110,24 @@ public struct FareReceipt: Equatable, Sendable {
     public static let empty = FareReceipt(lines: [], total: 0, serviceCharge: 0, earn: 0)
 }
 
+extension FareReceipt {
+    /// What the driver keeps from this trip, after the part set aside for their vehicle.
+    public var keep: Kobo { earn - vehicleDeduction }
+    /// On a cash trip the driver is handed the whole fare; this much of it is then taken from their wallet (booking fee, tax, service charge,
+    /// the vehicle's share). Below zero when the platform owes them, for example on a promo trip.
+    public var cashTakenFromWallet: Kobo { total - keep }
+    /// The line under a cash trip's receipt: the full amount taken from the wallet, not just the service charge.
+    public var cashWalletNote: String {
+        let taken = cashTakenFromWallet
+        if taken <= 0 {
+            return "You keep the \(naira(total, forceDecimals: true)) you collect" + (taken < 0 ? ", and \(naira(-taken, forceDecimals: true)) is added to your wallet." : ".")
+        }
+        let parts = vehicleDeduction > 0 ? "the booking fee, tax, the \(naira(serviceCharge, forceDecimals: true)) service charge and \(naira(vehicleDeduction, forceDecimals: true)) for your vehicle"
+                                          : "the booking fee, tax and the \(naira(serviceCharge, forceDecimals: true)) service charge"
+        return "Of the \(naira(total, forceDecimals: true)) you collect, \(naira(taken, forceDecimals: true)) is taken from your wallet: \(parts). You keep \(naira(keep, forceDecimals: true))."
+    }
+}
+
 public struct TripRecord: Equatable, Identifiable, Sendable {
     public var code: String
     public var whenText: String

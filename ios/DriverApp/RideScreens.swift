@@ -143,7 +143,8 @@ struct ToPickupScreen: View {
         ZStack {
             C.bg.ignoresSafeArea().fullScreenCover(isPresented: $guiding) { GuidanceScreen(destination: vm.pickupPoint, title: firstPart(o.pickup)) { guiding = false } }
             GeometryReader { geo in
-                MapPanel(markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), lines: vm.routeToPickup.isEmpty ? [] : [MapLine(vm.routeToPickup)],
+                // the car known: the map follows it; not yet: the road to the pickup is shown whole
+                MapPanel(center: vm.carPoint, zoom: 15, markers: [MapMarker(.pickup, vm.pickupPoint)] + carMarkers(vm), lines: vm.routeToPickup.isEmpty ? [] : [MapLine(vm.routeToPickup)],
                          follow: true, fit: vm.carPoint == nil ? (vm.routeToPickup.isEmpty ? [vm.pickupPoint] : vm.routeToPickup) : [], interactive: false)
                     .frame(height: geo.size.height * 0.52)
             }.ignoresSafeArea()
@@ -217,7 +218,7 @@ struct InTripScreen: View {
         ZStack {
             C.bg.ignoresSafeArea().fullScreenCover(isPresented: $guiding) { GuidanceScreen(destination: vm.dropoffPoint, title: firstPart(o.dropoff)) { guiding = false } }
             GeometryReader { geo in
-                MapPanel(markers: [MapMarker(.dropoff, vm.dropoffPoint)] + carMarkers(vm), lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], follow: true,
+                MapPanel(center: vm.carPoint, zoom: 15, markers: [MapMarker(.dropoff, vm.dropoffPoint)] + carMarkers(vm), lines: vm.routeTrip.isEmpty ? [] : [MapLine(vm.routeTrip)], follow: true,
                          fit: vm.carPoint == nil ? (vm.routeTrip.isEmpty ? [vm.dropoffPoint] : vm.routeTrip) : [], interactive: false).frame(height: geo.size.height * 0.56)
             }.ignoresSafeArea()
             TopOverlay(vm: vm, onNavigate: vm.atDestination ? nil : { guiding = true }, banner: { NavBanner(vm: vm, heading: "Continue to \(firstPart(o.dropoff))") })
@@ -411,7 +412,7 @@ struct CollectFareScreen: View {
                     HStack(spacing: 10) {
                         Icon24(Ic.wallet, C.muted, 20)
                         Txt(wallet ? (vm.paymentConfirmed ? "The rider paid from their wallet. Your earnings are in your wallet; you have nothing to collect." : "The rider chose to pay from their wallet. The payment is being confirmed; you do not collect anything.")
-                                   : (r.vehicleDeduction > 0 ? "The \(naira(r.serviceCharge, forceDecimals: true)) service charge and \(naira(r.vehicleDeduction, forceDecimals: true)) for your vehicle are taken from your wallet for cash trips." : "The \(naira(r.serviceCharge, forceDecimals: true)) service charge is taken from your wallet for cash trips."), 12.5, 500, color: C.muted)
+                                   : r.cashWalletNote, 12.5, 500, color: C.muted)
                     }.padding(14).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                     Btn(wallet ? "Continue" : "Cash collected") {
                         if wallet { vm.cashCollected() } else {

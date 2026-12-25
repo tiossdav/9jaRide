@@ -5,6 +5,7 @@ import { TrendChart } from '../charts';
 import { APPROVAL_OPTIONS, DateFilter, FilterMenu, FilterSelect, NO_RANGE, NumberedPager, PAYMENT_OPTIONS, Range } from '../filters';
 import { Icon, Loading, Pill, Stat, dateTime, initials, naira, title, useLoad } from '../ui';
 import { Adjustments, PaymentProblems, Payouts, PlatformAccounts } from './Finance';
+import type { AdjustPrefill } from './Finance';
 import { StakeholderPayouts } from './Catalog';
 
 /** A date like "Oct 03, 2026" from a YYYY-MM-DD day. */
@@ -27,7 +28,29 @@ interface RevSummary {
 }
 interface RevDays { total: number; page: number; pageSize: number; items: { day: string; trips: number; successKobo: number; successTrips: number; failedKobo: number; failedTrips: number; promoKobo: number }[] }
 
+/** Finances → Revenue: the trip revenue figures, and refunds and adjustments. ?tab=adjustments&trip=<id> opens a refund for that trip. */
 export function Revenue() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'adjustments' ? 'adjustments' : 'revenue';
+  const trip = params.get('trip');
+  return (
+    <>
+      <div className="head"><div><h1>Revenue</h1><div className="sub">Trip revenue across the platform, and refunds and adjustments</div></div></div>
+      <Tabs tabs={[['revenue', 'Trip revenue'], ['adjustments', 'Refunds and adjustments']] as const} value={tab} onChange={(t) => setParams(t === 'revenue' ? {} : { tab: t }, { replace: true })} />
+      {tab === 'revenue' ? <TripRevenue /> : trip ? <RefundForTrip tripId={trip} /> : <Adjustments />}
+    </>
+  );
+}
+
+/** Loads the trip staff came from, then opens a refund for it with the rider and the trip filled in. */
+function RefundForTrip({ tripId }: { tripId: string }) {
+  const { data, error, reload } = useLoad<{ id: string; code: string; rider: { id: string } }>(`/admin/console/trips/${tripId}`);
+  if (!data) return <Loading error={error} retry={reload} />;
+  const prefill: AdjustPrefill = { userId: data.rider.id, rideId: data.id, who: `trip ${data.code}` };
+  return <Adjustments prefill={prefill} />;
+}
+
+function TripRevenue() {
   const nav = useNavigate();
   const canTrips = useCanOpenTrips();
   const [year, setYear] = useState<number | null>(null);
@@ -39,7 +62,6 @@ export function Revenue() {
   const open = (day: string, charge?: 'failed') => nav(`/trips/logs?from=${day}&to=${day}${charge ? `&charge=${charge}` : ''}`);
   return (
     <>
-      <div className="head"><div><h1>Revenue</h1><div className="sub">Track trip revenue across the platform</div></div></div>
       {!d ? <Loading error={sum.error} retry={sum.reload} /> : (
         <>
           <div className="stats five">
@@ -142,12 +164,12 @@ export function WalletTransactions({ userId }: { userId?: string }) {
 }
 
 export function Wallet() {
-  const [tab, setTab] = useState<'transactions' | 'refunds' | 'accounts'>('transactions');
+  const [tab, setTab] = useState<'transactions' | 'accounts'>('transactions');
   return (
     <>
       <div className="head"><div><h1>Wallet</h1><div className="sub">Credits, debits and balances across driver and customer wallets</div></div></div>
-      <Tabs tabs={[['transactions', 'Transactions'], ['refunds', 'Refund requests'], ['accounts', 'Platform accounts']] as const} value={tab} onChange={setTab} />
-      {tab === 'transactions' ? <WalletTransactions /> : tab === 'refunds' ? <Adjustments refundsOnly /> : <PlatformAccounts />}
+      <Tabs tabs={[['transactions', 'Transactions'], ['accounts', 'Platform accounts']] as const} value={tab} onChange={setTab} />
+      {tab === 'transactions' ? <WalletTransactions /> : <PlatformAccounts />}
     </>
   );
 }

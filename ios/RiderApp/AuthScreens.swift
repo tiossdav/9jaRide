@@ -8,7 +8,7 @@ struct SplashScreen: View {
         ZStack {
             Color.white.ignoresSafeArea()
             // the whole logo
-            Image("brand_logo").resizable().scaledToFit().frame(width: 240).accessibilityLabel("9jaRide Go")
+            Image("brand_logo").resizable().scaledToFit().frame(width: 240).accessibilityLabel("9jaRide Pro")
         }
         .darkStatusBar() // white whatever the app's appearance, so the status bar and the launch screen agree with it
     }
@@ -18,7 +18,7 @@ struct WelcomeScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image("brand_mark_white").resizable().scaledToFit().frame(width: 24, height: 36).accessibilityLabel("9jaRide Go")
+            Image("brand_mark_white").resizable().scaledToFit().frame(width: 24, height: 36).accessibilityLabel("9jaRide Pro")
             Spacer()
             Txt("Get there,\nsafely and on time.", 34, 800, color: .white)
             Txt("Book a ride in a few taps, pay with cash or your wallet, and share your trip with people you trust.", 14.5, 500, color: C.onGreenMuted).padding(.top, 10)

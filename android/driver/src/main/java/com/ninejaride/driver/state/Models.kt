@@ -1,6 +1,7 @@
 package com.ninejaride.driver.state
 
 import com.ninejaride.core.format.Kobo
+import com.ninejaride.core.format.naira
 
 data class Vehicle(
     val make: String, val model: String, val year: Int, val plate: String, val colour: String,
@@ -83,7 +84,21 @@ data class FareLine(val label: String, val amount: Kobo, val signed: Boolean = f
  */
 data class VehicleLineInfo(val kind: String, val label: String, val percent: Double, val amountKobo: Kobo, val cumulativeKobo: Kobo, val outstandingKobo: Kobo?)
 
-data class FareReceipt(val lines: List<FareLine>, val total: Kobo, val serviceCharge: Kobo, val earn: Kobo, val serviceRatePercent: Int = 12, val vehicleDeduction: Kobo = 0, val vehicleSharePercent: Int = 0, val vehicle: VehicleLineInfo? = null)
+data class FareReceipt(val lines: List<FareLine>, val total: Kobo, val serviceCharge: Kobo, val earn: Kobo, val serviceRatePercent: Int = 12, val vehicleDeduction: Kobo = 0, val vehicleSharePercent: Int = 0, val vehicle: VehicleLineInfo? = null) {
+    /** What the driver keeps from this trip, after the part set aside for their vehicle. */
+    val keep: Kobo get() = earn - vehicleDeduction
+    /** On a cash trip the driver is handed the whole fare; this much of it is then taken from their wallet (booking fee, tax, service charge,
+     *  the vehicle's share). Below zero when the platform owes them, for example on a promo trip. */
+    val cashTakenFromWallet: Kobo get() = total - keep
+    /** The line under a cash trip's receipt: the full amount taken from the wallet, not just the service charge. */
+    val cashWalletNote: String get() {
+        val taken = cashTakenFromWallet
+        if (taken <= 0) return "You keep the ${naira(total, true)} you collect" + (if (taken < 0) ", and ${naira(-taken, true)} is added to your wallet." else ".")
+        val parts = if (vehicleDeduction > 0) "the booking fee, tax, the ${naira(serviceCharge, true)} service charge and ${naira(vehicleDeduction, true)} for your vehicle"
+        else "the booking fee, tax and the ${naira(serviceCharge, true)} service charge"
+        return "Of the ${naira(total, true)} you collect, ${naira(taken, true)} is taken from your wallet: $parts. You keep ${naira(keep, true)}."
+    }
+}
 
 data class TripRecord(
     val code: String,

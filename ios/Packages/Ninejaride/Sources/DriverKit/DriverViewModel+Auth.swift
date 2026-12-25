@@ -55,7 +55,9 @@ extension DriverViewModel {
     public func resend() { if resendSeconds == 0 { sendCode() } }
 
     public func onOtpChange(_ v: String) {
-        otp = onlyDigits(v, max: otpLength); message = nil
+        let code = onlyDigits(v, max: otpLength)
+        if code == otp { return } // the box can hand back the same code when it redraws: that must not send it a second time
+        otp = code; message = nil
         if otp.count == otpLength && !busy { verify() } // no button to press once the code is complete
     }
 
@@ -118,29 +120,65 @@ extension DriverViewModel {
 
     // MARK: start-up
 
+    /// Set once this phone has seen the driver approved, so the next start can open Home at once instead of waiting on the server.
+    static let approvedKey = "driver_approved_before"
+
     public func boot() {
         Task { [client] in _ = await client.wake() } // a hosted server that went to sleep starts now, while the splash screen is showing
         Task { [weak self] in
             guard let self else { return }
+            // A driver already approved on this phone goes straight to Home: the server is asked in the background, and only an
+            // update that is required, a signed-out session or an application no longer approved moves them on from there.
+            if self.api.session != nil && self.defaults.bool(forKey: Self.approvedKey) {
+                await self.pause(0.3)
+                self.openHome()
+                Task { [weak self] in await self?.checkInBackground() }
+                return
+            }
             await self.pause(1.2)
-            if let cfg = try? await self.api.appConfig(), cfg.forceUpdate { self.updateUrl = cfg.updateUrl; self.reset(.updateRequired); return }
-            guard self.api.session != nil else { self.reset(.signIn); return }
-            // A restarted app picks up where it was: sharing may still be meant to be on.
-            self.online = self.sharing.isOnline
-            if self.online && !self.beginSharing() { self.online = false; self.sharing.stop() }
+            async let config = try? self.api.appConfig() // both questions at once, not one after the other
+            guard self.api.session != nil else {
+                if let cfg = await config, cfg.forceUpdate { self.updateUrl = cfg.updateUrl; self.reset(.updateRequired) } else { self.reset(.signIn) }
+                return
+            }
             do {
                 let app = try await self.api.application()
+                if let cfg = await config, cfg.forceUpdate { self.updateUrl = cfg.updateUrl; self.reset(.updateRequired); return }
                 self.application = app
                 if app?.status != "APPROVED" { _ = await self.routeByApplication(then: .main); return }
+                self.defaults.set(true, forKey: Self.approvedKey)
             } catch let e as ApiException {
                 if e.status == 401 || e.status == 403 { self.reset(.signIn); return }
                 // offline: carry on with the screens as they were
             } catch {}
-            self.loadAccount()
-            self.reset(.main)
-            self.startMapLocation()
-            self.startRideLoop() // pick up a ride that was already in progress, and watch for new offers
+            self.openHome()
         }
+    }
+
+    /// Home, with sharing picked up where it was (a restarted app may still be meant to be online) and the ride loop watching for offers.
+    private func openHome() {
+        online = sharing.isOnline
+        if online && !beginSharing() { online = false; sharing.stop() }
+        loadAccount()
+        reset(.main)
+        startMapLocation()
+        startRideLoop() // pick up a ride that was already in progress, and watch for new offers
+    }
+
+    /// The questions start-up used to wait for, asked after Home is already showing.
+    private func checkInBackground() async {
+        if let cfg = try? await api.appConfig(), cfg.forceUpdate { updateUrl = cfg.updateUrl; reset(.updateRequired); return }
+        do {
+            let app = try await api.application()
+            application = app
+            if app?.status != "APPROVED" {
+                defaults.removeObject(forKey: Self.approvedKey)
+                stopSharingNow(); online = false
+                _ = await routeByApplication(then: .main)
+            }
+        } catch let e as ApiException {
+            if e.status == 401 || e.status == 403 { defaults.removeObject(forKey: Self.approvedKey); stopSharingNow(); online = false; reset(.signIn) }
+        } catch {}
     }
 
     /// The app came to the front or went behind another. Nothing here needs the GPS while the screen is not being looked at.
@@ -163,6 +201,8 @@ extension DriverViewModel {
             self.clearDraft(); self.phoneDigits = ""; self.otp = ""; self.fullName = ""; self.application = nil; self.form = ApplicationFields(); self.photo = nil
             self.profile = .empty; self.trips = []; self.transactions = []; self.walletKobo = 0; self.earningsKobo = 0; self.tripsToday = 0; self.kmToday = 0; self.inbox = []
             self.pollJob?.cancel(); self.rideJob?.cancel()
+            self.tab = .home
+            self.defaults.removeObject(forKey: Self.approvedKey)
             self.reset(.signIn)
         }
     }

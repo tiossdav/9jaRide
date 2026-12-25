@@ -10,7 +10,9 @@ extension RiderViewModel {
     public func onPhoneChange(_ v: String) { phoneDigits = onlyDigits(v, max: 11); message = nil }
 
     public func onOtpChange(_ v: String) {
-        otp = onlyDigits(v, max: otpLength); message = nil
+        let code = onlyDigits(v, max: otpLength)
+        if code == otp { return } // the box can hand back the same code when it redraws: that must not send it a second time
+        otp = code; message = nil
         if otp.count == otpLength && !busy { verify() } // no button to press once the code is complete
     }
 
@@ -104,6 +106,7 @@ extension RiderViewModel {
 
     public func finishSignIn() {
         dialog = nil
+        tab = 0 // a new sign-in always starts on Home, whatever tab the last account was on
         reset(location.hasPermission ? .main : .locationPermission)
         afterSignIn()
     }
@@ -159,6 +162,7 @@ extension RiderViewModel {
             await self.api.logout()
             self.profile = nil; self.photo = nil; self.phoneDigits = ""; self.otp = ""; self.fullName = ""
             self.history = []; self.schedules = []; self.wallet = nil; self.inbox = []
+            self.tab = 0
             self.reset(.welcome)
         }
     }
