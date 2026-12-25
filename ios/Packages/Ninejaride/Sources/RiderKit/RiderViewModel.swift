@@ -223,6 +223,8 @@ public final class RiderViewModel {
     public var nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     public var carLive: Bool { carAtMs > 0 && nowMs - carAtMs <= 30_000 }
     public var searchSeconds = 0
+    /// True when the ride has not been heard about for a while: the screen says so quietly and a pull down asks again.
+    public var rideStale = false
     public var rating = 5
     public var ratingTags: Set<String> = []
     public var ratingSent = false

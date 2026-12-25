@@ -621,6 +621,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     private var carAnim: Job? = null
     private var tripRouteFor: String? = null
     var searchSeconds by mutableIntStateOf(0)
+    /** True when the ride has not been heard about for a while: the screen says so quietly and a pull down asks again. */
+    var rideStale by mutableStateOf(false)
     var rating by mutableIntStateOf(5)
     var ratingTags by mutableStateOf(setOf<String>())
     var ratingSent by mutableStateOf(false)
@@ -669,6 +671,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     private var lastAnswerAt = 0L
 
     /** The phone may have been asleep with the held request dead on the line: when the app comes back, the ride is asked for afresh at once. */
+    /** A pull down on the trip screen: ask for the ride afresh now. */
+    fun refreshRide() = rewatchRide()
+
     private fun rewatchRide() {
         val r = ride ?: return
         if (api.session == null || r.status in finishedStatuses) return
@@ -686,7 +691,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     fun startWatching(id: String) {
         pollJob?.cancel(); carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel()
         searchSeconds = 0
-        lastAnswerAt = System.currentTimeMillis()
+        lastAnswerAt = System.currentTimeMillis(); rideStale = false
         fun stopHelpers() { carJob?.cancel(); clockJob?.cancel(); fleetJob?.cancel(); fleet.stop() }
         pollJob = viewModelScope.launch {
             var seen: String? = null
@@ -695,7 +700,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val r = api.ride(id, waitFor = seen, waitSeconds = 20, dest = seenDest)
                     ride = r
-                    lastAnswerAt = System.currentTimeMillis()
+                    lastAnswerAt = System.currentTimeMillis(); rideStale = false
                     seenDest = r.destinationVersion
                     destination.observe(r.destinationVersion, r.destinationChanges)
                     // chat is open from the moment a driver is on the way until the trip ends
@@ -757,6 +762,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
                 if (visible && (r?.status == "SEARCHING_DRIVER" || r?.status == "REQUESTED")) {
                     searchSeconds = ((System.currentTimeMillis() - (r.createdAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: System.currentTimeMillis())) / 1000).toInt()
                 }
+                rideStale = visible && r != null && r.status !in finishedStatuses && System.currentTimeMillis() - lastAnswerAt > 25_000
                 // A held request is answered at least every 20 s: no answer for 40 s means the line died (asleep, lost signal). Ask again.
                 if (visible && r != null && r.status !in finishedStatuses && System.currentTimeMillis() - lastAnswerAt > 40_000) { rewatchRide(); return@launch }
                 delay(1_000)
