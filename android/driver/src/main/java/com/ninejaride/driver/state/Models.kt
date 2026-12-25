@@ -171,3 +171,9 @@ data class DestinationModeState(val active: PreferredRoute? = null, val usesToda
 
 /** The trip audio notice the driver agrees to. [enabled] is false when the server has recording switched off (then nothing is recorded and nothing is asked). */
 data class RecordingPolicy(val enabled: Boolean, val version: String, val text: String, val accepted: Boolean)
+
+/** One line of a day's money as the server worked it out; kind is plain, minus, plus or total. */
+data class DayRow(val label: String, val amountKobo: Long, val kind: String)
+
+/** One calendar day (Nigeria time) of the driver's earnings, every figure already worked out by the server. */
+data class DayEarnings(val date: String, val trips: Int, val earnedKobo: Long, val keptKobo: Long, val cashKobo: Long, val walletKobo: Long, val breakdown: List<DayRow>, val hand: List<DayRow>)

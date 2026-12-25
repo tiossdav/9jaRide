@@ -916,6 +916,20 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var kmToday by mutableStateOf(if (demo) 0.65 else 0.0)
     var hoursToday by mutableStateOf(0.0)
     var emailSent by mutableStateOf(false)
+    /** The day the Daily earnings screen shows, and that day's figures from the server. */
+    var earningsDay by mutableStateOf<java.time.LocalDate?>(null)
+    var dayEarnings by mutableStateOf<DayEarnings?>(null)
+    var dayLoading by mutableStateOf(false)
+    var dayFailed by mutableStateOf(false)
+    fun showEarningsDay(d: java.time.LocalDate) {
+        earningsDay = d; dayEarnings = null; dayFailed = false
+        if (demo) { dayEarnings = DayEarnings(d.toString(), 0, 0, 0, 0, 0, emptyList(), emptyList()); return }
+        dayLoading = true
+        viewModelScope.launch {
+            val r = runCatching { api.dayEarnings(d.toString()) }
+            if (earningsDay == d) { r.onSuccess { dayEarnings = it }.onFailure { dayFailed = true }; dayLoading = false } // an answer for a day the driver has already left is ignored
+        }
+    }
     var bonusKobo by mutableLongStateOf(0L)
 
     val trips = mutableStateListOf<TripRecord>().apply {

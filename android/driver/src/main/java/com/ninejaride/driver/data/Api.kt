@@ -209,6 +209,13 @@ class Api(context: Context) {
 
     class Today(val trips: Int, val earnedKobo: Long, val distanceM: Long, val durationS: Long, val keptKobo: Long = 0, val vehicleKobo: Long = 0)
 
+    /** One calendar day of earnings (Nigeria time), worked out by the server. */
+    suspend fun dayEarnings(date: String): com.ninejaride.driver.state.DayEarnings {
+        val o = client.call("GET", "/driver/earnings?date=$date", auth = true)
+        fun rows(k: String) = o[k]?.jsonArray?.map { r -> r.jsonObject.let { com.ninejaride.driver.state.DayRow(it.str("label") ?: "", it.lng("amountKobo") ?: 0, it.str("kind") ?: "plain") } } ?: emptyList()
+        return com.ninejaride.driver.state.DayEarnings(o.str("date") ?: date, (o.lng("trips") ?: 0).toInt(), o.lng("earnedKobo") ?: 0, o.lng("keptKobo") ?: 0, o.lng("cashKobo") ?: 0, o.lng("walletKobo") ?: 0, rows("breakdown"), rows("hand"))
+    }
+
     /** Finished trips, newest first, and today's totals. */
     suspend fun trips(): Pair<List<com.ninejaride.driver.state.TripRecord>, Today> {
         val o = client.call("GET", "/driver/trips", auth = true)
