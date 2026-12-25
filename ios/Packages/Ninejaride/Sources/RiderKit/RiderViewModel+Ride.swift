@@ -16,6 +16,9 @@ extension RiderViewModel {
         visibleBox.value = v
         if v { loadHomeCards() }
         if v && api.session != nil { checkTopUp() }
+        if v && api.session != nil { // a list that stopped trying while the app was away starts again
+            if !walletLoad.loaded { refreshWallet() }; if !tripsLoad.loaded { refreshTrips() }; if !inboxLoad.loaded { refreshInbox() }
+        }
         if v { if api.session != nil && location.hasPermission { location.start() } } else { location.stop() }
     }
 
@@ -240,9 +243,10 @@ extension RiderViewModel {
 
     /// Leave the "trip complete" screen.
     public func finishTrip(showReceipt: Bool) {
-        let id = tripDone?.id
+        let done = tripDone
+        let id = done?.id
         endRide()
-        if showReceipt, let id { tab = 0; push(.receipt(id)) }
+        if showReceipt, let id { tab = 0; push(.receipt(id)); loadReceipt(id, known: done) } // the trip is already here: only the receipt is fetched
     }
 
     public func endRide() {

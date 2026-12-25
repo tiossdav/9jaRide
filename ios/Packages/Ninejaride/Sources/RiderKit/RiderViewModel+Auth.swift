@@ -161,7 +161,8 @@ extension RiderViewModel {
             self.pollJob?.cancel(); self.carJob?.cancel(); self.clockJob?.cancel(); self.ride = nil
             await self.api.logout()
             self.profile = nil; self.photo = nil; self.phoneDigits = ""; self.otp = ""; self.fullName = ""
-            self.history = []; self.schedules = []; self.wallet = nil; self.inbox = []
+            self.history = []; self.schedules = []; self.wallet = nil; self.walletTx = []; self.inbox = []
+            self.tripsLoad.reset(); self.walletLoad.reset(); self.inboxLoad.reset()
             self.tab = 0
             self.reset(.welcome)
         }

@@ -153,13 +153,14 @@ private struct WalletBody: View {
         let last = vm.walletTx.first
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                BalanceCard(
+                if vm.wallet == nil { SkeletonBox(height: 168, radius: 24) } else { BalanceCard(
                     label: "Available", amount: naira(vm.wallet?.availableKobo ?? 0, forceDecimals: true), actionLabel: "Add money", onAction: { vm.push(.topUp) },
                     metaLabel: held > 0 ? "Held for rides" : nil, metaValue: held > 0 ? naira(held) : nil,
                     strip: last.map { t in BalanceStrip(title: (t.memo).flatMap { $0.isEmpty ? nil : $0 } ?? t.kind.replacingOccurrences(of: "_", with: " ").capitalized, amount: nairaSigned(t.amountKobo)) { vm.push(.wallet) } }
-                )
+                ) }
                 Txt("ACTIVITY", 11, 500, color: C.muted, spacing: 1)
-                if vm.walletTx.isEmpty { EmptyState(icon: Ic.wallet, title: "No activity yet", sub: "Top-ups and ride payments will show here.") }
+                if vm.walletTx.isEmpty && !vm.walletLoad.loaded { SkeletonList(rows: 5) }
+                else if vm.walletTx.isEmpty { EmptyState(icon: Ic.wallet, title: "No activity yet", sub: "Top-ups and ride payments will show here.") }
                 ForEach(vm.walletTx) { t in
                     HStack(spacing: 12) {
                         RoundIconTile(t.amountKobo >= 0 ? Ic.arrowDown : Ic.arrowUp, tint: t.amountKobo >= 0 ? C.greenAccent : C.redText, bg: t.amountKobo >= 0 ? C.greenTint : C.redCard, size: 40, iconSize: 20)
@@ -276,6 +277,6 @@ struct DeleteAccountScreen: View {
 struct InboxScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
-        InboxList(messages: vm.inbox, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
+        InboxList(messages: vm.inbox, loaded: vm.inboxLoad.loaded, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
     }
 }

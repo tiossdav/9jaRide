@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -180,7 +181,8 @@ private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
     val last = vm.walletTx.firstOrNull()
     com.ninejaride.core.ui.components.PullRefresh({ vm.refreshWallet() }, modifier) {
 Column(Modifier.fillMaxSize().softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        com.ninejaride.core.ui.components.BalanceCard(
+        if (vm.wallet == null) com.ninejaride.core.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(24.dp))
+        else com.ninejaride.core.ui.components.BalanceCard(
             label = "Available",
             amount = naira(vm.wallet?.availableKobo ?: 0, true),
             actionLabel = "Add money",
@@ -194,7 +196,8 @@ Column(Modifier.fillMaxSize().softScroll().padding(start = 18.dp, end = 18.dp, t
             },
         )
         Txt("ACTIVITY", 11f, 500, C.Muted, letterSpacing = 1f)
-        if (vm.walletTx.isEmpty()) EmptyState(Ic.Wallet, "No activity yet", "Top-ups and ride payments will show here.")
+        if (vm.walletTx.isEmpty() && !vm.walletLoad.loaded) com.ninejaride.core.ui.components.SkeletonList(rows = 5)
+        else if (vm.walletTx.isEmpty()) EmptyState(Ic.Wallet, "No activity yet", "Top-ups and ride payments will show here.")
         vm.walletTx.forEach { t ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(if (t.amountKobo >= 0) C.GreenTint else C.RedCard), contentAlignment = Alignment.Center) {
@@ -305,7 +308,8 @@ fun InboxScreen(vm: RiderViewModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshInbox() }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Inbox", onBack = vm::pop) }
-        if (vm.inbox.isEmpty()) EmptyState(Ic.Bell, "You are all caught up", "Messages from 9jaRide will show here.")
+        if (vm.inbox.isEmpty() && !vm.inboxLoad.loaded) com.ninejaride.core.ui.components.SkeletonList(rows = 4, modifier = Modifier.padding(20.dp), trailing = false)
+        else if (vm.inbox.isEmpty()) EmptyState(Ic.Bell, "You are all caught up", "Messages from 9jaRide will show here.")
         else com.ninejaride.core.ui.components.InboxList(vm.inbox, vm::readMessage)
     }
 }

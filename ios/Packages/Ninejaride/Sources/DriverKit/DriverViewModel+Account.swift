@@ -17,23 +17,33 @@ extension DriverViewModel {
         Task { [weak self] in if let self { await self.registerPush(self.client) } } // so bookings reach this phone when the app is closed
         Task { [weak self] in
             guard let self else { return }
-            if let p = try? await self.api.profile() {
+            if let p = await loadUntilDone(wanted: { [weak self] in self?.shown ?? false }, { try await self.api.profile() }) {
                 self.profile = p
                 if let id = p.photoId { await self.loadPhoto(id) }
             }
-            if let (list, today) = try? await self.api.trips() {
-                self.trips = list
-                self.tripsToday = today.trips
-                self.earningsKobo = today.vehicleKobo > 0 ? today.keptKobo : today.earnedKobo
-                self.vehicleSharedToday = today.vehicleKobo
-                self.kmToday = Double(today.distanceM) / 1000.0
-                self.hoursToday = Double(today.durationS) / 3600.0
-            }
+        }
+        // The trips and the wallet are what the screens wait for: they load side by side, and each one that fails is asked again by
+        // itself while the app is on screen (the screens show skeletons meanwhile).
+        tripsLoad.load { [weak self] in
+            guard let self else { return }
+            let (list, today) = try await self.api.trips()
+            self.trips = list
+            self.tripsToday = today.trips
+            self.earningsKobo = today.vehicleKobo > 0 ? today.keptKobo : today.earnedKobo
+            self.vehicleSharedToday = today.vehicleKobo
+            self.kmToday = Double(today.distanceM) / 1000.0
+            self.hoursToday = Double(today.durationS) / 3600.0
+        }
+        moneyLoad.load { [weak self] in
+            guard let self else { return }
+            self.walletKobo = try await self.api.walletBalance()
+            self.transactions = try await self.api.walletTransactions()
+            self.payoutAvailable = try? await self.api.payoutAvailable()
+        }
+        Task { [weak self] in
+            guard let self else { return }
             self.vehicleTerms = try? await self.api.vehicleTerms()
             if self.vehicleTerms?.accepted == false && self.current == .main && self.phase == .none { await self.openSettlement() }
-            if let w = try? await self.api.walletBalance() { self.walletKobo = w }
-            self.payoutAvailable = try? await self.api.payoutAvailable()
-            if let tx = try? await self.api.walletTransactions() { self.transactions = tx }
             self.debt = try? await self.api.debt()
             self.vehicleSavings = (try? await self.api.vehicleSavings()) ?? nil
             self.refreshInbox()
@@ -82,9 +92,9 @@ extension DriverViewModel {
     // MARK: inbox
 
     public func refreshInbox() {
-        Task { [weak self] in
-            guard let self, let list = try? await Inbox.load(self.client) else { return }
-            self.inbox = list
+        inboxLoad.load { [weak self] in
+            guard let self else { return }
+            self.inbox = try await Inbox.load(self.client)
         }
     }
 

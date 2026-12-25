@@ -11,6 +11,7 @@ import { Done, Status, WrongKind } from "./Finish";
 import { CATEGORIES } from "@/lib/applyRules";
 import { AboutStep, ArrangementStep, KinStep, VehicleStep } from "./Steps";
 import { VERIFY_MESSAGES } from "@/lib/messages";
+import { SkeletonForm } from "./Skeleton";
 import { AutofillForm, Btn, Buttons, Card, CardHead, Notice, StepList } from "./ui";
 import { clearLegacyDraft, EMPTY_DRAFT, fromStored, KEPT_OFF_DEVICE, TakenContext } from "./draft";
 import type { Draft } from "./draft";
@@ -25,11 +26,17 @@ import { usePictures } from "./usePictures";
 import { aboutProblems, arrangementProblems, documentProblems, kinProblems, stepOfField, vehicleProblems } from "./validate";
 import type { Problems } from "./validate";
 
-/** "Loading..." that says more when it is taking long, so a slow connection or a waking database is never a silent wait. It keeps its own clock so the page around it is not redrawn every second. */
+/** A skeleton of the form while it loads, with a line that says more when it is taking long, so a slow connection or a waking database is never a
+ *  silent wait. It keeps its own clock so the page around it is not redrawn every second. */
 function Waiting() {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t); }, []);
-  return <p className="text-[14px] text-soft" role="status">{slow ? "Still loading. Your connection looks slow; this can take a few more seconds." : "Loading..."}</p>;
+  return (
+    <>
+      <SkeletonForm />
+      {slow ? <p className="text-[14px] text-soft" role="status">Still loading. Your connection looks slow; we keep trying by ourselves.</p> : null}
+    </>
+  );
 }
 
 const s2c = (s: DraftSync | null) => s?.pendingConflict() ?? null;
@@ -75,6 +82,10 @@ export function ApplyFlow() {
   const sync = useRef<DraftSync | null>(null);
   const [status] = useState(createStatusStore);
   const entering = useRef(false);
+  /** A load that failed because the connection or the server was away is tried again by itself, a little later each time (never more than 15 s apart). */
+  const retryWait = useRef(1500);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enterRef = useRef<() => Promise<void>>(async () => {});
   const [syncReady, setSyncReady] = useState(false);
   const [conflict, setConflict] = useState<Versions | null>(null);
 
@@ -120,6 +131,7 @@ export function ApplyFlow() {
       // all three at once (a driver who is signed in waits for the slowest, not the sum), and each is tried again by itself if the connection or the
       // database was only briefly away: one request that hiccups is not a reason to send the other two again
       const [who, opts, existing] = await Promise.all([withRetry(() => me()), withRetry(() => signupOptions()), withRetry(() => existingApplication())]);
+      retryWait.current = 1500;
       if (who.role !== "driver") { await endSession(); setStage("wrong"); return; }
       setOptions(opts.arrangements);
       if (opts.categories.length) setTypes(opts.categories);
@@ -148,10 +160,22 @@ export function ApplyFlow() {
       setStage("steps");
     } catch (e) {
       if (e instanceof ApiError && e.code === "session_ended") { setAccountMode("signin"); setNotice("Your sign-in expired. Sign in again to carry on; your progress is kept."); setStage("account"); return; }
-      // anything else is a problem reaching us, not a sign-out: say so, and let them try again without starting over
+      // the connection or the server was away: keep the skeleton on screen and ask again by itself (while the page is being looked at)
+      if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+        const wait = retryWait.current; retryWait.current = Math.min(wait * 2, 15_000);
+        const again = () => {
+          if (document.visibilityState === "visible") void enterRef.current();
+          else document.addEventListener("visibilitychange", again, { once: true });
+        };
+        retryTimer.current = setTimeout(again, wait);
+        return;
+      }
+      // anything else is a real answer from us, not a lost connection: say so; nothing entered is lost
       setProblem((e as Error).message || "Something went wrong while loading your application."); setStage("problem");
     } finally { entering.current = false; }
   }, [applyLoad, status]);
+  useEffect(() => { enterRef.current = enter; }, [enter]);
+  useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
 
   // already signed in on this device: carry on from where they were; otherwise start at the account step
   useEffect(() => {
@@ -256,8 +280,7 @@ export function ApplyFlow() {
         <Card>
           <CardHead title="We could not load your application" intro={<>{problem} Nothing you entered is lost.</>} />
           <Buttons>
-            <Btn kind="ghost" onClick={signInAgain}>Sign in again</Btn>
-            <Btn onClick={() => void enter()}>Try again</Btn>
+            <Btn onClick={signInAgain}>Sign in again</Btn>
           </Buttons>
         </Card>
       );

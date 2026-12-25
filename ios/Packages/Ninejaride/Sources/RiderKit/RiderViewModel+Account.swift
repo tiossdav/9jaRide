@@ -6,9 +6,9 @@ extension RiderViewModel {
     // MARK: inbox
 
     public func refreshInbox() {
-        Task { [weak self] in
-            guard let self, let list = try? await Inbox.load(self.client) else { return }
-            self.inbox = list
+        inboxLoad.load { [weak self] in
+            guard let self else { return }
+            self.inbox = try await Inbox.load(self.client)
         }
     }
 
@@ -20,10 +20,10 @@ extension RiderViewModel {
     // MARK: wallet
 
     public func refreshWallet() {
-        Task { [weak self] in
+        walletLoad.load { [weak self] in
             guard let self else { return }
-            if let w = try? await self.api.wallet() { self.wallet = w }
-            if let tx = try? await self.api.walletTransactions() { self.walletTx = tx }
+            self.wallet = try await self.api.wallet()
+            self.walletTx = try await self.api.walletTransactions()
         }
     }
 
@@ -109,35 +109,41 @@ extension RiderViewModel {
     public var tripCount: Int { history.filter { $0.status == "TRIP_COMPLETED" }.count }
 
     public func refreshTrips() {
-        Task { [weak self] in
+        tripsLoad.load { [weak self] in
             guard let self else { return }
-            if let h = try? await self.api.rides(scope: "history") { self.history = h; self.historyLoaded = true }
-            if let s = try? await self.api.schedules() { self.schedules = s.filter { $0.status == "ACTIVE" } }
+            self.history = try await self.api.rides(scope: "history")
+            self.schedules = try await self.api.schedules().filter { $0.status == "ACTIVE" }
         }
     }
+
+    /// True while the rider is looking at this trip's details or its receipt: loading for it stops once they leave.
+    func onTrip(_ id: String) -> Bool { visible && (current == .tripDetails(id) || current == .receipt(id)) }
 
     public func openTrip(_ id: String) {
-        detailRide = nil; receipt = nil
+        detailRide = nil
         push(.tripDetails(id))
         Task { [weak self] in
-            guard let self else { return }
-            self.detailRide = try? await self.api.ride(id)
+            guard let self, let trip = await loadUntilDone(wanted: { [weak self] in self?.onTrip(id) ?? false }, { try await self.api.ride(id) }) else { return }
+            self.detailRide = trip
+            if trip.status == "TRIP_COMPLETED" { self.loadReceipt(id, known: trip) } // fetched now, so "View receipt" opens it at once
         }
     }
 
-    /// A trip that has only just finished can take a moment to have its receipt, so this tries a few times before it gives up and says so.
-    public func loadReceipt(_ id: String) {
-        receipt = nil; receiptRide = nil; receiptFailed = false
-        Task { [weak self] in
+    /// The receipt is saved together with the finished trip, so it is there at once: only the receipt is asked for, the trip itself is
+    /// the one already on screen when there is one. A failed request is asked again by itself while the receipt is wanted.
+    public func loadReceipt(_ id: String, known: RideView? = nil) {
+        if receiptFor != id { receiptTask?.cancel(); receiptTask = nil; receipt = nil; receiptRide = nil; receiptFor = id }
+        if let known { receiptRide = known }
+        if (receipt != nil && receiptRide != nil) || receiptTask != nil { return } // already here, or already on its way
+        let trip = receiptRide ?? (detailRide?.id == id ? detailRide : nil)
+        receiptTask = Task { [weak self] in
             guard let self else { return }
-            for attempt in 0..<4 {
-                if attempt > 0 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
-                async let r = try? self.api.receipt(id)
-                async let ride = try? self.api.ride(id)
-                let (got, trip) = (await r, await ride)
-                if let got, let trip { self.receipt = got; self.receiptRide = trip; return }
-            }
-            self.receiptFailed = true
+            let wanted: @MainActor () -> Bool = { [weak self] in self?.onTrip(id) ?? false }
+            async let ride: RideView? = trip == nil ? loadUntilDone(wanted: wanted, { try await self.api.ride(id) }) : trip
+            let got = self.receipt == nil ? await loadUntilDone(wanted: wanted, { try await self.api.receipt(id) }) : self.receipt
+            let t = await ride
+            if self.receiptFor == id && !Task.isCancelled { if let got { self.receipt = got }; if let t { self.receiptRide = t } }
+            if self.receiptFor == id { self.receiptTask = nil }
         }
     }
 

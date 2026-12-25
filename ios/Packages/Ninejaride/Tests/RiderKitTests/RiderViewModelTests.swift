@@ -256,9 +256,25 @@ final class RiderViewModelTests: XCTestCase {
         XCTAssertNotEqual(vm.selectedCategory, "regular")
     }
 
-    func testAnUnreachableFareServiceSaysSoInsteadOfShowingNothing() async {
+    func testABusyFareServiceIsAskedAgainByItselfUntilTheFaresArrive() async {
         let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
-        server.handler = { r in r.path == "/rides/quote" ? (503, "{}") : (200, "{}") }
+        final class Count: @unchecked Sendable { var n = 0 }
+        let asked = Count()
+        server.handler = { r in
+            guard r.path == "/rides/quote" else { return (200, "{}") }
+            asked.n += 1
+            return asked.n <= 3 ? (503, "{}") : (200, #"{"quoteId":"q","expectedKobo":250000,"lowKobo":200000,"highKobo":300000}"#) // the first round fails
+        }
+        vm.pickup = a; vm.dropoff = b
+        vm.goToRideSelection()
+        await eventually("fares after asking again") { !vm.quotes.isEmpty }
+        XCTAssertNil(vm.quotesError) // no error and no Try again: the skeleton stayed until the fares came
+        XCTAssertFalse(vm.quotesLoading)
+    }
+
+    func testAFareTheServerRefusesSaysSoAtOnce() async {
+        let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
+        server.handler = { r in r.path == "/rides/quote" ? (400, #"{"message":"outside the service area"}"#) : (200, "{}") }
         vm.pickup = a; vm.dropoff = b
         vm.goToRideSelection()
         await eventually("error") { vm.quotesError != nil }

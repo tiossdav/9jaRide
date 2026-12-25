@@ -7,6 +7,7 @@ import { AgreementBlock } from "./Agreement";
 import { VERIFY_MESSAGES } from "@/lib/messages";
 import { CameraButton } from "./Camera";
 import { EmailVerify } from "./EmailVerify";
+import { SkeletonChoices } from "./Skeleton";
 import { availabilityStatus, ChoiceCard, ErrorText, Field, Notice, Pills } from "./ui";
 import type { Draft } from "./draft";
 import { useAvailability } from "./draft";
@@ -15,7 +16,7 @@ import type { Problems } from "./validate";
 export interface StepProps { d: Draft; set: (p: Partial<Draft>) => void; problems: Problems; arr: Arrangement | null }
 
 export function ArrangementStep({ d, set, problems, options }: Omit<StepProps, "arr"> & { options: Arrangement[] | null }) {
-  if (options === null) return <Notice tone="info">Loading the options...</Notice>;
+  if (options === null) return <SkeletonChoices />;
   if (options.length === 0) return <Notice>We could not load the options. Check your connection and refresh the page.</Notice>;
   return (
     <div role="radiogroup" aria-label="How will you drive with us?" className="flex flex-col gap-2.5">

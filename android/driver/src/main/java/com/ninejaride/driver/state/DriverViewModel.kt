@@ -447,15 +447,20 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (!restored) applyStep = if (updateMode) applySteps.first() else 0
         watchDraft()
         viewModelScope.launch {
-            if (arrangements.isEmpty()) runCatching { api.signupOptions() }.getOrNull()?.let { (ways, types) ->
-                arrangements.addAll(ways)
+            fun useOptions(o: Pair<List<Arrangement>, List<Pair<String, String>>>) {
+                val (ways, types) = o
+                arrangements.clear(); arrangements.addAll(ways)
                 if (types.isNotEmpty()) { rideTypes.clear(); rideTypes.addAll(types) }
+                // a saved or earlier form may hold a type or a way of driving that is no longer offered
+                if (rideTypes.none { it.first == vehicleCategory }) vehicleCategory = rideTypes.first().first
+                if (arrangementCode !in arrangements.map { it.code } && arrangements.isNotEmpty()) arrangementCode = arrangements.first().code
             }
-            // a saved or earlier form may hold a type that is no longer offered
+            if (arrangements.isEmpty()) runCatching { api.signupOptions() }.getOrNull()?.let(::useOptions)
             if (rideTypes.none { it.first == vehicleCategory }) vehicleCategory = rideTypes.first().first
             if (arrangementCode.isEmpty()) arrangementCode = arrangements.firstOrNull()?.code ?: "own"
-            if (arrangementCode !in arrangements.map { it.code } && arrangements.isNotEmpty()) arrangementCode = arrangements.first().code
             reset(Dest.Apply)
+            // no connection: the first step shows skeleton options and they are asked for again by itself until they arrive
+            if (arrangements.isEmpty()) com.ninejaride.core.data.loadUntilDone({ shown && current == Dest.Apply && arrangements.isEmpty() }) { api.signupOptions() }?.let(::useOptions)
         }
     }
 
@@ -824,7 +829,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             if (!demo) LocationService.stop(getApplication())
             api.logout()
             wentOnline(false)
-            clearDraft(); phoneDigits = ""; otp = ""; fullName = ""; application = null; arrangementCode = ""; uploads.clear(); photo = null; profile = if (demo) DEMO_PROFILE else EMPTY_PROFILE; trips.clear(); transactions.clear(); walletKobo = 0; payoutAvailable = null; earningsKobo = 0; tripsToday = 0; kmToday = 0.0
+            clearDraft(); phoneDigits = ""; otp = ""; fullName = ""; application = null; arrangementCode = ""; uploads.clear(); photo = null; profile = if (demo) DEMO_PROFILE else EMPTY_PROFILE; trips.clear(); transactions.clear(); inbox.clear(); tripsLoad.reset(); moneyLoad.reset(); inboxLoad.reset(); walletKobo = 0; payoutAvailable = null; earningsKobo = 0; tripsToday = 0; kmToday = 0.0
             reset(Dest.SignIn)
         }
     }
@@ -864,22 +869,37 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Pulls everything the screens show from the server: profile, photo, trips, today's earnings and the wallet. */
+    /** True while the app is on screen: loads that keep trying stop when it goes to the background, and start again when it comes back. */
+    private var shown = true
+    /** True once each has arrived: until then the screens show skeletons, not "No trips yet" or "No transactions yet". */
+    val tripsLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { shown }
+    val moneyLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { shown }
+    val inboxLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { shown }
+
     fun loadAccount() {
         if (!demo) viewModelScope.launch { com.ninejaride.core.data.Push.register(getApplication(), api.client) } // so bookings reach this phone when the app is closed
         if (demo) return
+        // The profile, the trips and the wallet are what the screens wait for: they load side by side, and each one that fails is
+        // asked again by itself while the app is on screen (the screens show skeletons meanwhile).
         viewModelScope.launch {
-            runCatching { api.profile() }.getOrNull()?.let { p ->
+            com.ninejaride.core.data.loadUntilDone({ shown }) { api.profile() }?.let { p ->
                 profile = p
                 if (p.photoId != null) loadPhoto(p.photoId)
             }
-            runCatching { api.trips() }.getOrNull()?.let { (list, today) ->
-                trips.clear(); trips.addAll(list)
-                tripsToday = today.trips; earningsKobo = if (today.vehicleKobo > 0) today.keptKobo else today.earnedKobo; vehicleSharedToday = today.vehicleKobo; kmToday = today.distanceM / 1000.0; hoursToday = today.durationS / 3600.0
-            }
+        }
+        tripsLoad.load {
+            val (list, today) = api.trips()
+            trips.clear(); trips.addAll(list)
+            tripsToday = today.trips; earningsKobo = if (today.vehicleKobo > 0) today.keptKobo else today.earnedKobo; vehicleSharedToday = today.vehicleKobo; kmToday = today.distanceM / 1000.0; hoursToday = today.durationS / 3600.0
+        }
+        moneyLoad.load {
+            walletKobo = api.walletBalance()
+            val tx = api.walletTransactions(); transactions.clear(); transactions.addAll(tx)
+            payoutAvailable = runCatching { api.payoutAvailable() }.getOrNull()
+        }
+        viewModelScope.launch {
             vehicleTerms = runCatching { api.vehicleTerms() }.getOrNull()
             if (vehicleTerms?.accepted == false && current == Dest.Main && phase == Phase.None) openSettlement()
-            runCatching { api.walletBalance() }.getOrNull()?.let { walletKobo = it }; payoutAvailable = runCatching { api.payoutAvailable() }.getOrNull()
-            runCatching { api.walletTransactions() }.getOrNull()?.let { transactions.clear(); transactions.addAll(it) }
             debt = runCatching { api.debt() }.getOrNull()
             vehicleSavings = runCatching { api.vehicleSavings() }.getOrNull()
             refreshInbox()
@@ -924,14 +944,14 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     var earningsDay by mutableStateOf<java.time.LocalDate?>(null)
     var dayEarnings by mutableStateOf<DayEarnings?>(null)
     var dayLoading by mutableStateOf(false)
-    var dayFailed by mutableStateOf(false)
     fun showEarningsDay(d: java.time.LocalDate) {
-        earningsDay = d; dayEarnings = null; dayFailed = false
+        earningsDay = d; dayEarnings = null
         if (demo) { dayEarnings = DayEarnings(d.toString(), 0, 0, 0, 0, 0, emptyList(), emptyList()); return }
         dayLoading = true
         viewModelScope.launch {
-            val r = runCatching { api.dayEarnings(d.toString()) }
-            if (earningsDay == d) { r.onSuccess { dayEarnings = it }.onFailure { dayFailed = true }; dayLoading = false } // an answer for a day the driver has already left is ignored
+            // asked again by itself until it arrives, while the driver is still on that day; an answer for a day they have left is ignored
+            val got = com.ninejaride.core.data.loadUntilDone({ earningsDay == d && shown }) { api.dayEarnings(d.toString()) }
+            if (earningsDay == d) { if (got != null) dayEarnings = got; dayLoading = false }
         }
     }
     var bonusKobo by mutableLongStateOf(0L)
@@ -1013,7 +1033,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshInbox() {
         if (demo) return
-        viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.load(api.client) }.getOrNull()?.let { inbox.clear(); inbox.addAll(it) } }
+        inboxLoad.load { val got = com.ninejaride.core.data.Inbox.load(api.client); inbox.clear(); inbox.addAll(got) }
     }
 
     fun readMessage(id: String) {
@@ -1331,6 +1351,9 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app came to the front or went behind another. Nothing here needs the GPS while the screen is not being looked at. */
     fun setVisible(visible: Boolean) {
+        shown = visible
+        if (visible && !demo && api.session != null && current == Dest.Main && (!tripsLoad.loaded || !moneyLoad.loaded)) loadAccount() // it stopped trying while the app was away
+        if (visible && !demo && api.session != null && earningsDay != null && dayEarnings == null) earningsDay?.let { showEarningsDay(it) }
         if (visible && !demo && api.session != null) checkTopUp()
         if (visible) { if (!online && current == Dest.Main) startDeviceLocation() } else stopDeviceLocation()
     }

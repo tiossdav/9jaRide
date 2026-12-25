@@ -183,6 +183,9 @@ extension DriverViewModel {
 
     /// The app came to the front or went behind another. Nothing here needs the GPS while the screen is not being looked at.
     public func setVisible(_ visible: Bool) {
+        shown = visible
+        if visible && api.session != nil && current == .main && (!tripsLoad.loaded || !moneyLoad.loaded) { loadAccount() } // it stopped trying while the app was away
+        if visible && api.session != nil, let day = earningsDay, dayEarnings == nil { showEarningsDay(day) }
         if visible && api.session != nil { checkTopUp() }
         if visible { checksTick += 1; if !online && current == .main { startMapLocation() } } else if !online { location.stop() }
     }
@@ -200,6 +203,7 @@ extension DriverViewModel {
             self.online = false
             self.clearDraft(); self.phoneDigits = ""; self.otp = ""; self.fullName = ""; self.application = nil; self.form = ApplicationFields(); self.photo = nil
             self.profile = .empty; self.trips = []; self.transactions = []; self.walletKobo = 0; self.payoutAvailable = nil; self.earningsKobo = 0; self.tripsToday = 0; self.kmToday = 0; self.inbox = []
+            self.tripsLoad.reset(); self.moneyLoad.reset(); self.inboxLoad.reset()
             self.pollJob?.cancel(); self.rideJob?.cancel()
             self.tab = .home
             self.defaults.removeObject(forKey: Self.approvedKey)

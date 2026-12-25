@@ -22,6 +22,7 @@ public struct ChatScreen: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 8) {
+                            if !chat.loaded { SkeletonChat() } // the chat keeps asking by itself until it arrives
                             if chat.loaded && chat.messages.isEmpty {
                                 Txt("No messages yet. Say hello or use a quick reply.", 13.5, 500, color: C.muted, align: .center).padding(.top, 40)
                             }
@@ -185,13 +186,18 @@ public struct InboxList: View {
     let messages: [InboxMessage]
     let onOpen: (InboxMessage) -> Void
     let onBack: () -> Void
+    /// False until the messages have arrived: a skeleton shows until then, not "No messages yet".
+    let loaded: Bool
     @State private var openId: String?
-    public init(messages: [InboxMessage], onOpen: @escaping (InboxMessage) -> Void, onBack: @escaping () -> Void) { self.messages = messages; self.onOpen = onOpen; self.onBack = onBack }
+    public init(messages: [InboxMessage], loaded: Bool = true, onOpen: @escaping (InboxMessage) -> Void, onBack: @escaping () -> Void) { self.messages = messages; self.loaded = loaded; self.onOpen = onOpen; self.onBack = onBack }
     public var body: some View {
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader("Inbox", onBack: onBack)
-                if messages.isEmpty {
+                if messages.isEmpty && !loaded {
+                    SkeletonList(rows: 4, trailing: false).padding(20)
+                    Spacer()
+                } else if messages.isEmpty {
                     Txt("No messages yet.", 14, 500, color: C.muted, align: .center).frame(maxWidth: .infinity).padding(.top, 60)
                     Spacer()
                 } else {

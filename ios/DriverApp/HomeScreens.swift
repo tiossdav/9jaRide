@@ -356,7 +356,7 @@ private struct CheckRow: View {
 struct InboxScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
-        InboxList(messages: vm.inbox, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
+        InboxList(messages: vm.inbox, loaded: vm.inboxLoad.loaded, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
     }
 }
 

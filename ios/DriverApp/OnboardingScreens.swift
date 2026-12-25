@@ -80,7 +80,7 @@ struct ApplyScreen: View {
     // 0
     @ViewBuilder private var arrangementStep: some View {
         Txt("Pick the one that fits you.", 13.5, 500, color: C.muted)
-        if vm.arrangements.isEmpty { Txt("Could not load the options. Check your connection and go back to try again.", 13, 600, color: C.red) }
+        if vm.arrangements.isEmpty { ForEach(0..<3, id: \.self) { _ in SkeletonCard(lines: 2) } } // asked again by itself until they arrive
         ForEach(vm.arrangements) { a in ArrangementCard(title: a.name, info: a.description, selected: vm.form.arrangementCode == a.code) { vm.form.arrangementCode = a.code; vm.form.agreedSig = ""; vm.saveDraft() } }
     }
 
