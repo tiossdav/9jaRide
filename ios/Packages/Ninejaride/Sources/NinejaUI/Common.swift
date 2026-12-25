@@ -42,13 +42,13 @@ public struct LegalAgree: View {
     let privacy: URL
     public init(agreed: Binding<Bool>, privacy: URL) { self._agreed = agreed; self.privacy = privacy }
     public var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Button { agreed.toggle() } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 6).fill(agreed ? C.greenAccent : Color.clear)
                     RoundedRectangle(cornerRadius: 6).stroke(C.greenAccent, lineWidth: 2)
                     if agreed { Icon24(Ic.check, .white, 14, stroke: 3) }
-                }.frame(width: 22, height: 22)
+                }.frame(width: 20, height: 20)
             }
             .buttonStyle(.plain).accessibilityLabel("Agree to the Terms of use and Privacy policy").accessibilityValue(agreed ? "ticked" : "not ticked")
             VStack(alignment: .leading, spacing: 0) {
@@ -56,7 +56,7 @@ public struct LegalAgree: View {
                 HStack(spacing: 0) { Txt("and the ", 13, 500, color: C.muted); Link(destination: privacy) { Txt("Privacy policy", 13, 700, color: C.greenAccent) } }
             }
             Spacer(minLength: 0)
-        }
+        }.padding(.vertical, 6)
     }
 }
 
