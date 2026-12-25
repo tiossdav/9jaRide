@@ -31,7 +31,7 @@ fun PoweredBy(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
             painterResource(if (dark) R.drawable.powered_on_dark else R.drawable.powered_on_light),
-            contentDescription = "Powered by Rehoboth Technology and Inventions Ltd", modifier = Modifier.width(150.dp), contentScale = ContentScale.FillWidth,
+            contentDescription = "Powered by Rehoboth Technology and Inventions Ltd", modifier = Modifier.width(80.dp), contentScale = ContentScale.FillWidth,
         )
     }
 }

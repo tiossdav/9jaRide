@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -42,9 +43,9 @@ object Legal {
 @Composable
 fun LegalAgree(agreed: Boolean, onChange: (Boolean) -> Unit, privacyUrl: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (agreed) C.GreenAccent else Color.Transparent).border(2.dp, C.GreenAccent, RoundedCornerShape(6.dp))
+            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(if (agreed) C.GreenAccent else Color.Transparent).border(2.dp, C.GreenAccent, RoundedCornerShape(6.dp))
                 .tap({ onChange(!agreed) }, if (agreed) "Untick the agreement" else "Tick to agree to the Terms of use and Privacy policy", role = Role.Checkbox),
             contentAlignment = Alignment.Center,
         ) { if (agreed) Icon24(Ic.Check, Color.White, 14.dp, 3f) }
