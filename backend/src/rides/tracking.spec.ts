@@ -60,8 +60,8 @@ describe('distance from GPS readings', () => {
   });
 
   it('takes its limits from the environment', () => {
-    const c = trackingConfig({ TRACK_MAX_ACCURACY_M: '10', TRACK_MIN_MOVE_M: '1', TRACK_MAX_SPEED_KMH: '36', TRACK_ARRIVE_RADIUS_M: '100' } as never);
-    expect(c).toMatchObject({ maxAccuracyM: 10, minMoveM: 1, arriveRadiusM: 100 });
+    const c = trackingConfig({ TRACK_MAX_ACCURACY_M: '10', TRACK_MIN_MOVE_M: '1', TRACK_MAX_SPEED_KMH: '36', TRACK_DESTINATION_RADIUS_M: '100' } as never);
+    expect(c).toMatchObject({ maxAccuracyM: 10, minMoveM: 1, destinationRadiusM: 100 });
     expect(c.maxSpeedMps).toBe(10);
   });
 });

@@ -169,7 +169,9 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     fun resend() { if (resendSeconds == 0) sendCode() }
 
     fun onOtpChange(v: String) {
-        otp = v.filter { it.isDigit() }.take(otpLength); message = null
+        val code = v.filter { it.isDigit() }.take(otpLength)
+        if (code == otp) return // the box can hand back the same code when it redraws: that must not send it a second time
+        otp = code; message = null
         if (otp.length == otpLength && !busy) verify() // no button to press once the code is complete
     }
 

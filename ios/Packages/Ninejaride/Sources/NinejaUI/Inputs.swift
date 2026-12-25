@@ -114,6 +114,9 @@ public struct PhoneField: View {
                 TextField("0803 000 0010", text: Binding(get: { Self.grouped(digits) }, set: { digits = onlyDigits($0, max: 11) }))
                     .focused($focused).keyboardType(.numberPad).textContentType(.telephoneNumber)
                     .font(appFont(15, 500)).foregroundStyle(C.ink)
+                    // the number pad has no return key and would sit over Continue: it goes away once the number is complete, or with Done
+                    .onChange(of: digits) { _, d in if d.count == 11 { focused = false } }
+                    .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focused = false }.font(appFont(15, 700)) } }
             }
             .padding(.horizontal, 14).padding(.vertical, 13)
             .background(C.raised, in: RoundedRectangle(cornerRadius: 14))

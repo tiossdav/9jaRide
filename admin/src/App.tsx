@@ -8,7 +8,7 @@ import Dashboard from './pages/Dashboard';
 import PartnerOverview from './pages/PartnerOverview';
 import Drivers from './pages/Drivers';
 import Recordings from './pages/Recordings';
-import { Adjustments, Debts } from './pages/Finance';
+import { Debts } from './pages/Finance';
 import { Payout, Reconciliation, Revenue, Wallet } from './pages/FinanceScreens';
 import OnboardingDetail from './pages/OnboardingDetail';
 import Person from './pages/Person';
@@ -89,7 +89,7 @@ export default function App() {
         <Route path="finances/payout" element={<Payout />} />
         <Route path="finances/payouts" element={<Navigate to="/finances/payout?tab=drivers" replace />} />
         <Route path="finances/debts" element={<Debts />} />
-        <Route path="finances/adjustments" element={<Adjustments />} />
+        <Route path="finances/adjustments" element={<Navigate to="/finances/revenue?tab=adjustments" replace />} />
         <Route path="finances/reconciliation" element={<Reconciliation />} />
         <Route path="finances/revenue" element={<Revenue />} />
         <Route path="finances/ledger" element={<LedgerPage />} />

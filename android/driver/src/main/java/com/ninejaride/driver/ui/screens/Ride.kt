@@ -509,7 +509,7 @@ fun CollectFareScreen(vm: DriverViewModel) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon24(Ic.Wallet, C.Muted, 20.dp)
-                Txt(if (r.vehicleDeduction > 0) "The ${naira(r.serviceCharge, true)} service charge and ${naira(r.vehicleDeduction, true)} for your vehicle are taken from your wallet for cash trips." else "The ${naira(r.serviceCharge, true)} service charge is taken from your wallet for cash trips.", 12.5f, 500, C.Muted, Modifier.weight(1f))
+                Txt(r.cashWalletNote, 12.5f, 500, C.Muted, Modifier.weight(1f))
             }
             // the driver says in so many words that the cash is in their hand: Yes carries on, No opens Report a problem and leaves the screen as it is
             Btn("Cash collected", { vm.askYesNo("Have you received payment?", "Tap Yes only when the rider has handed you ${naira(r.total)} in cash.", { vm.cashCollected() }, { vm.push(com.ninejaride.driver.state.Dest.Help) }) }, Modifier.fillMaxWidth())

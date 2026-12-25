@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Link, useCanOpenPeople } from '../links';
-import { AdjustModal } from '../adjust';
 import { call } from '../api';
 import { Toast } from '../bits';
 import { LiveMap, Loading, dateTime, duration, naira, paymentChip, statusChip, timeOnly, title, useLoad } from '../ui';
@@ -89,15 +88,14 @@ export default function TripDetail() {
   const { id } = useParams();
   const canSeeTrail = useCanOpenPeople(); // the GPS trail follows a person's movements: a look-only partner is not shown it
   const { data: t, error, reload } = useLoad<Trip>(`/admin/console/trips/${id}`);
-  const [adjust, setAdjust] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const nav = useNavigate();
   if (!t) return <Loading error={error} retry={reload} />;
   return (
     <>
       <div className="head">
         <div><Link to="/trips" className="note">← Trips</Link><h1>Trip {t.code}</h1><div className="sub">{dateTime(t.createdAt)}{!paused && <> · {title(t.category)}</>} · {title(t.method)}</div></div>
         <div className="grow" />{statusChip(t.status)}{paymentChip(t.paymentStatus)}
-        {t.status === 'TRIP_COMPLETED' && <button className="btn ghost" onClick={() => setAdjust(true)}>Refund or adjust</button>}
+        {t.status === 'TRIP_COMPLETED' && <button className="btn ghost" onClick={() => nav(`/finances/revenue?tab=adjustments&trip=${t.id}`)}>Refund or adjust</button>}
       </div>
       <div className="grid g2">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -136,8 +134,6 @@ export default function TripDetail() {
           )}
         </div>
       </div>
-      {adjust && <AdjustModal userId={t.rider.id} rideId={t.id} who={`trip ${t.code}`} onClose={() => setAdjust(false)} onDone={() => setToast('Sent for approval')} />}
-      {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </>
   );
 }

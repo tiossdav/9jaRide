@@ -342,7 +342,7 @@ suite('scheduled rides, cancellation, background location, app config', () => {
       return rideId;
     }
 
-    it('adds up the distance actually driven, apart for the way to the pickup and the trip, ignoring GPS jumps, and arrives by itself', async () => {
+    it('adds up the distance actually driven, apart for the way to the pickup and the trip, ignoring GPS jumps, and waits for the driver to say they have arrived', async () => {
       const spot = randomSpot();
       const driver = await onlineDriver(spot);
       const rider = await h.login('rider');
@@ -359,13 +359,15 @@ suite('scheduled rides, cancellation, background location, app config', () => {
       approach.splice(4, 0, { lat: spot.lat + 3, lng: spot.lng, accuracyM: 8, recordedAt: new Date(now - 35_000).toISOString() });
       await upload(driver.token, approach).expect(200);
       let view = (await h.http().get(`/rides/${rideId}`).set(h.auth(rider.token)).expect(200)).body;
-      expect(view.status).toBe('DRIVER_ARRIVED'); // reached the pickup point, no tap needed
+      expect(view.status).toBe('DRIVER_ASSIGNED'); // at the pickup, but only the driver's tap says they have arrived
       expect(view.tracking.pickupTravelledM).toBeGreaterThan(590);
       expect(view.tracking.pickupTravelledM).toBeLessThan(615);
       expect(view.tracking.tripTravelledM).toBe(0);
       const pos = (await h.http().get(`/rides/${rideId}/driver-location`).set(h.auth(rider.token)).expect(200)).body;
       expect(pos.pickupTravelledM).toBe(view.tracking.pickupTravelledM);
 
+      await h.http().post(`/driver/rides/${rideId}/arrive`).set(h.auth(driver.token)).expect(204);
+      expect((await h.http().get(`/rides/${rideId}`).set(h.auth(rider.token)).expect(200)).body.status).toBe('DRIVER_ARRIVED');
       await h.http().post(`/driver/rides/${rideId}/start`).set(h.auth(driver.token)).expect(204);
       await sleep(5500);
       const t0 = Date.now() - 5000;

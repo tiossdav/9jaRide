@@ -61,7 +61,7 @@ export class TrackingService {
     await withLock(this.redis, lockKey(rideId), async () => {
       const ride = (
         await this.pool.query(
-          `SELECT r.status, ST_Y(r.pickup::geometry) AS plat, ST_X(r.pickup::geometry) AS plng, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
+          `SELECT r.status, ST_Y(r.dropoff::geometry) AS dlat, ST_X(r.dropoff::geometry) AS dlng,
                   (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'DRIVER_ARRIVED' ORDER BY id DESC LIMIT 1) AS arrived_at,
                   (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1) AS started_at
              FROM rides r WHERE r.id = $1 AND r.driver_id = $2`, [rideId, driverId],
@@ -126,16 +126,7 @@ export class TrackingService {
       if (bufferSeconds() === 0) await this.persist(rideId, next);
       else await this.redis.multi().set(stateKey(rideId), JSON.stringify(next), 'EX', KEEP_SECONDS).sadd(DIRTY, rideId).exec();
 
-      // The newest good reading within the arrival radius of the pickup moves the booking to "arrived" by itself. A status is never buffered.
-      const newest = points[points.length - 1];
-      if (ride.status === 'DRIVER_ASSIGNED' && newest && (newest.accuracyM == null || newest.accuracyM <= this.cfg.maxAccuracyM)
-          && haversineM(newest, { lat: ride.plat, lng: ride.plng }) <= this.cfg.arriveRadiusM) {
-        await this.pool.query(
-          `WITH moved AS (UPDATE rides SET status = 'DRIVER_ARRIVED', updated_at = now() WHERE id = $1 AND driver_id = $2 AND status = 'DRIVER_ASSIGNED' RETURNING id)
-           INSERT INTO ride_status_history (ride_id, from_status, to_status, actor_id, reason) SELECT id, 'DRIVER_ASSIGNED', 'DRIVER_ARRIVED', $2, 'reached the pickup point' FROM moved`,
-          [rideId, driverId],
-        );
-      }
+      // Arrival is the driver's to confirm: only their "I've arrived" tap moves the booking on, never being near the pickup.
     });
   }
 
