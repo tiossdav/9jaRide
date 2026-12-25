@@ -233,7 +233,12 @@ public final class DriverViewModel {
     /// The day the Daily earnings screen shows (nil until it is opened) and that day's figures from the server.
     public var earningsDay: Date?
     public var dayEarnings: DayEarnings?
-    public var dayFailed = false
+    /// True while the app is on screen: loads that keep trying stop when it goes to the background, and start again when it comes back.
+    @ObservationIgnored var shown = true
+    /// True once each has arrived: until then the screens show skeletons, not "No trips yet" or "No transactions yet".
+    @ObservationIgnored public lazy var tripsLoad = AutoLoad { [weak self] in self?.shown ?? false }
+    @ObservationIgnored public lazy var moneyLoad = AutoLoad { [weak self] in self?.shown ?? false }
+    @ObservationIgnored public lazy var inboxLoad = AutoLoad { [weak self] in self?.shown ?? false }
     public var tripsToday = 0
     public var kmToday = 0.0
     public var hoursToday = 0.0

@@ -163,11 +163,11 @@ struct EarningsScreen: View {
                     }
 
                     // the balance box: Available and the eye on the left, Fund wallet on the right, the amount whole below, then earned today, and the last movement
-                    BalanceCard(
+                    if !vm.moneyLoad.loaded { SkeletonBox(height: 168, radius: 24) } else { BalanceCard(
                         label: "Available", amount: naira(vm.walletKobo, forceDecimals: true), actionLabel: "Fund wallet", onAction: { vm.push(.fundWallet) },
                         metaLabel: "Earned today", metaValue: naira(vm.earningsKobo), facts: [vm.tripsToday == 1 ? "1 trip" : "\(vm.tripsToday) trips"],
                         strip: last.map { t in BalanceStrip(title: t.title, amount: (t.direction == .in ? "+" : "−") + naira(t.amount, forceDecimals: true)) { vm.push(.transactions) } }
-                    )
+                    ) }
 
                     // only what matters now
                     if vm.walletKobo < 0 {
@@ -345,12 +345,7 @@ struct DailyEarningsScreen: View {
                             .padding(.horizontal, 16).padding(.vertical, 12).background(C.surface, in: RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(C.border, lineWidth: 1))
                         }.buttonStyle(.plain).accessibilityLabel("Choose a day")
-                        if vm.dayFailed {
-                            VStack(spacing: 10) {
-                                Txt("We could not load this day.", 14, 600, color: C.muted)
-                                Button("Try again") { vm.showEarningsDay(day) }
-                            }.padding(.top, 24)
-                        } else if let d = vm.dayEarnings {
+                        if let d = vm.dayEarnings {
                             VStack(alignment: .leading, spacing: 4) {
                                 Txt("You earned", 13, 500, color: C.onGreenMuted); Txt(naira(d.earnedKobo), 38, 800, color: .white)
                                 Txt("\(d.trips) trip\(d.trips == 1 ? "" : "s") · Cash \(naira(d.cashKobo)) · Wallet \(naira(d.walletKobo))", 12.5, 500, color: C.onGreenMuted)
@@ -372,8 +367,9 @@ struct DailyEarningsScreen: View {
                                     }
                                 } }
                             }
-                        } else {
-                            Txt("Loading...", 14, 600, color: C.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24)
+                        } else { // asked again by itself until it arrives
+                            SkeletonBox(height: 118, radius: 22)
+                            SkeletonCard(lines: 4)
                         }
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
@@ -511,7 +507,8 @@ struct TransactionsScreen: View {
                         }
                         HStack(spacing: 8) { ForEach(["All", "Inflow", "Outflow"], id: \.self) { f in PillChoice(f, selected: f == filter) { filter = f } } }
                         Txt("HISTORY", 12, 600, color: C.muted, spacing: 1)
-                        if shown.isEmpty { VStack(spacing: 10) { RoundIconTile(Ic.wallet, tint: C.faint, bg: C.surface, size: 72, iconSize: 30); Txt("No transactions yet", 15, 700, color: C.muted) }.frame(maxWidth: .infinity).padding(.top, 30) }
+                        if shown.isEmpty && !vm.moneyLoad.loaded { SkeletonList(rows: 5) }
+                        else if shown.isEmpty { VStack(spacing: 10) { RoundIconTile(Ic.wallet, tint: C.faint, bg: C.surface, size: 72, iconSize: 30); Txt("No transactions yet", 15, 700, color: C.muted) }.frame(maxWidth: .infinity).padding(.top, 30) }
                         ForEach(shown) { t in
                             HStack(spacing: 12) {
                                 RoundIconTile(t.direction == .in ? Ic.arrowDown : Ic.arrowUp, tint: t.direction == .in ? C.greenAccent : C.orange, bg: t.direction == .in ? C.greenTint : C.orangeTint, size: 40, iconSize: 18)

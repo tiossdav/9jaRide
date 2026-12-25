@@ -282,14 +282,19 @@ public final class RiderViewModel {
 
     public var history: [RideListItem] = []
     public var schedules: [ScheduleView] = []
-    public var historyLoaded = false
+    /// True once each has arrived: until then the screens show skeletons, not "No trips yet" or "No activity yet". A failed load is
+    /// asked again by itself while the app is on screen.
+    @ObservationIgnored public lazy var tripsLoad = AutoLoad { [weak self] in self?.visible ?? false }
+    @ObservationIgnored public lazy var walletLoad = AutoLoad { [weak self] in self?.visible ?? false }
+    @ObservationIgnored public lazy var inboxLoad = AutoLoad { [weak self] in self?.visible ?? false }
     public var tripsTab = 0 // 0 history, 1 scheduled
     public var filterUpTo: Date?
     public var receipt: Receipt?
     /// The ride the receipt is for: where, when, who drove.
     public var receiptRide: RideView?
-    /// The receipt could not be loaded after a few tries: the screen offers Try again instead of waiting for ever.
-    public var receiptFailed = false
+    /// The trip the receipt on screen (or about to be) belongs to.
+    @ObservationIgnored var receiptFor: String?
+    @ObservationIgnored var receiptTask: Task<Void, Never>?
     public var detailRide: RideView?
 
     // MARK: chat and drop-off changes

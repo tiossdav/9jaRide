@@ -154,13 +154,29 @@ extension RiderViewModel {
             let r = await Routing.routeInfo(from: a.point, to: b.point)
             self.route = r
             let api = self.api
+            // No fare came back because of the connection or a busy server: ask again by itself (skeleton rows stay on screen) while the
+            // rider is still choosing a ride for these two places. A real "no" from the server is shown at once.
             var results: [String: Quote] = [:]
-            await withTaskGroup(of: (String, Quote?).self) { group in
-                for c in self.categories { group.addTask { (c, try? await api.quote(category: c, distanceM: r.distanceM, durationS: r.durationS, from: a.point, to: b.point)) } }
-                for await (c, q) in group { if let q { results[c] = q } }
+            var wait: Double = 1.5
+            while true {
+                var offline = false
+                results = [:]
+                await withTaskGroup(of: (String, Quote?, Bool).self) { group in
+                    for c in self.categories {
+                        group.addTask {
+                            do { return (c, try await api.quote(category: c, distanceM: r.distanceM, durationS: r.durationS, from: a.point, to: b.point), false) }
+                            catch let e as ApiException { return (c, nil, e.status == 0 || e.status >= 500) }
+                            catch { return (c, nil, true) }
+                        }
+                    }
+                    for await (c, q, off) in group { if let q { results[c] = q }; if off { offline = true } }
+                }
+                let stillHere = self.current == .selectRide && self.pickup?.point == a.point && self.dropoff?.point == b.point
+                if !results.isEmpty || !offline || !stillHere || !self.visible || Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)); wait = min(wait * 2, 15)
             }
             self.quotes = results
-            self.quotesError = results.isEmpty ? "Fares are not available right now. Check your connection and try again." : nil
+            self.quotesError = results.isEmpty ? "Fares are not available for this trip right now." : nil
             if self.quotes[self.selectedCategory] == nil { self.selectedCategory = self.categories.first { self.quotes[$0] != nil } ?? "regular" }
             self.quotesLoading = false
         }

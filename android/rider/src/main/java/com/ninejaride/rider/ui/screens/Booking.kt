@@ -313,7 +313,7 @@ fun SelectRideScreen(vm: RiderViewModel) {
                     Txt(if (CATEGORIES.size > 1) "Choose a ride" else "Your ride", 18f, 800, modifier = Modifier.weight(1f))
                     vm.route?.let { Txt("${"%.1f".format(it.distanceM / 1000.0)} km  -  ${(it.durationS / 60).coerceAtLeast(1)} min", 12.5f, 600, C.Muted) }
                 }
-                if (vm.quotesLoading) Txt("Getting fares...", 14f, 500, C.Muted, Modifier.padding(vertical = 14.dp))
+                if (vm.quotesLoading) repeat(CATEGORIES.size.coerceIn(1, 3)) { com.ninejaride.core.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(68.dp), RoundedCornerShape(16.dp)) }
                 vm.quotesError?.let { Txt(it, 13.5f, 600, C.RedText) }
                 CATEGORIES.forEach { c ->
                     val q = vm.quotes.value[c]

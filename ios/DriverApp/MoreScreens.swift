@@ -31,7 +31,8 @@ struct TripsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) { Txt("Trips", 24, 800); Txt("Your completed trips", 13, 500, color: C.muted) }.padding(.top, 22).padding(.bottom, 2)
-                    if vm.trips.isEmpty { EmptyState(icon: Ic.box, title: "No trips yet", sub: "Completed trips will show here.") }
+                    if vm.trips.isEmpty && !vm.tripsLoad.loaded { ForEach(0..<4, id: \.self) { _ in SkeletonCard(lines: 2) } }
+                    else if vm.trips.isEmpty { EmptyState(icon: Ic.box, title: "No trips yet", sub: "Completed trips will show here.") }
                     ForEach(vm.trips) { t in
                         Button { vm.push(.tripDetails(t.code)) } label: {
                             VStack(alignment: .leading, spacing: 10) {

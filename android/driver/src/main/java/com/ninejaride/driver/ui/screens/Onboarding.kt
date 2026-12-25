@@ -98,7 +98,7 @@ fun ApplyScreen(vm: DriverViewModel) {
             when (step) {
                 0 -> {
                     Txt("Pick the one that fits you.", 13.5f, 500, C.Muted)
-                    if (vm.arrangements.isEmpty()) Txt("Could not load the options. Check your connection and go back to try again.", 13f, 600, C.Red)
+                    if (vm.arrangements.isEmpty()) repeat(3) { com.ninejaride.core.ui.components.SkeletonCard(lines = 2) } // asked again by itself until they arrive
                     vm.arrangements.forEach { ArrangementCard(it.name, it.description, vm.arrangementCode == it.code) { vm.arrangementCode = it.code; vm.agreedSig = "" } }
                 }
                 1 -> {

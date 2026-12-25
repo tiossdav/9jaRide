@@ -208,7 +208,8 @@ fun EarningsScreen(vm: DriverViewModel) {
 
             Column(Modifier.weight(1f).softScroll().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // the balance box: Available and the eye on the left, Fund wallet on the right, the amount whole below, then earned today, and the last movement
-            com.ninejaride.core.ui.components.BalanceCard(
+            if (!vm.moneyLoad.loaded && !vm.demo) com.ninejaride.core.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(24.dp))
+            else com.ninejaride.core.ui.components.BalanceCard(
                 label = "Available",
                 amount = naira(vm.walletKobo, true),
                 actionLabel = "Fund wallet",
@@ -392,11 +393,10 @@ fun DailyEarningsScreen(vm: DriverViewModel) {
                     Icon24(Ic.Calendar, C.GreenAccent, 20.dp)
                 }
                 when {
-                    vm.dayFailed -> Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Txt("We could not load this day.", 14f, 600, C.Muted)
-                        Btn("Try again", { vm.showEarningsDay(day) }, Modifier.width(160.dp), height = 44.dp)
+                    d == null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) { // asked again by itself until it arrives
+                        com.ninejaride.core.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(118.dp), RoundedCornerShape(22.dp))
+                        com.ninejaride.core.ui.components.SkeletonCard(lines = 4)
                     }
-                    d == null -> Txt("Loading...", 14f, 600, C.Muted, Modifier.padding(top = 24.dp))
                     else -> {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Txt("You earned", 13f, 500, C.OnGreenMuted)
@@ -603,7 +603,8 @@ fun TransactionsScreen(vm: DriverViewModel) {
                 }
             }
             Txt("HISTORY", 12f, 600, C.Muted, letterSpacing = 1f)
-            if (shown.isEmpty()) {
+            if (shown.isEmpty() && !vm.moneyLoad.loaded) com.ninejaride.core.ui.components.SkeletonList(rows = 5)
+            else if (shown.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(72.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Wallet, C.Faint, 30.dp) }
                     Txt("No transactions yet", 15f, 700, C.Muted)

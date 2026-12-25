@@ -100,11 +100,12 @@ fun TripsTab(vm: RiderViewModel) {
         com.ninejaride.core.ui.components.PullRefresh({ vm.refreshTrips() }, Modifier.weight(1f)) {
 Column(Modifier.fillMaxSize().softScroll().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (vm.tripsTab == 0) {
-                if (vm.history.isEmpty() && !vm.historyLoaded) Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) { com.ninejaride.core.ui.components.NineLoader() }
+                if (vm.history.isEmpty() && !vm.tripsLoad.loaded) repeat(4) { com.ninejaride.core.ui.components.SkeletonCard(lines = 2) }
                 else if (vm.history.isEmpty()) EmptyState(Ic.Car, "No trips yet", "Your completed rides will show up here.")
                 vm.history.forEach { TripRow(it) { vm.openTrip(it.id) } }
             } else {
-                if (vm.schedules.isEmpty()) EmptyState(Ic.Calendar, "Nothing scheduled", "Book a ride for later from the Home tab.")
+                if (vm.schedules.isEmpty() && !vm.tripsLoad.loaded) repeat(2) { com.ninejaride.core.ui.components.SkeletonCard(lines = 3) }
+                else if (vm.schedules.isEmpty()) EmptyState(Ic.Calendar, "Nothing scheduled", "Book a ride for later from the Home tab.")
                 vm.schedules.forEach { s -> ScheduleCard(vm, s) }
             }
         }
@@ -177,7 +178,12 @@ fun TripDetailsScreen(vm: RiderViewModel, id: String) {
     val r = vm.detailRide
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Trip details", r?.shortCode, onBack = vm::pop) }
-        if (r == null) { Txt("Loading...", 14f, 500, C.Muted, Modifier.padding(20.dp)); return@Column }
+        if (r == null) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                com.ninejaride.core.ui.components.SkeletonCard(lines = 2); com.ninejaride.core.ui.components.SkeletonCard(lines = 4); com.ninejaride.core.ui.components.SkeletonList(rows = 1, trailing = false)
+            }
+            return@Column
+        }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) { Txt(whenText(r.createdAt), 13f, 600, C.Muted, Modifier.weight(1f)); StatusChip(r.status) }
@@ -230,10 +236,7 @@ fun ReceiptScreen(vm: RiderViewModel, id: String) {
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.statusBarsPadding()) { ScreenHeader("Receipt", onBack = { vm.pop() }) }
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (data == null && vm.receiptFailed) {
-                Txt("We could not load this receipt. Check your connection and try again.", 14f, 500, C.RedText)
-                Btn("Try again", { vm.loadReceipt(id) }, Modifier.fillMaxWidth())
-            } else if (data == null) Txt("Loading your receipt...", 14f, 500, C.Muted)
+            if (data == null) com.ninejaride.core.ui.components.SkeletonPage(cards = 2) // asked again by itself until it arrives
             else if (preview != null) Image(preview, "Your receipt", Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
             else com.ninejaride.core.ui.components.TripReceipt(data)
         }

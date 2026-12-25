@@ -75,7 +75,8 @@ fun TripsScreen(vm: DriverViewModel) {
             com.ninejaride.core.ui.components.PullRefresh({ vm.loadAccount() }, Modifier.weight(1f)) {
 Column(Modifier.fillMaxSize().softScroll().padding(bottom = 36.dp)) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (vm.trips.isEmpty()) {
+                if (vm.trips.isEmpty() && !vm.tripsLoad.loaded) repeat(4) { com.ninejaride.core.ui.components.SkeletonCard(lines = 2) }
+                else if (vm.trips.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(88.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Box, C.Faint, 36.dp) }
                         Txt("No trips yet", 16f, 700)

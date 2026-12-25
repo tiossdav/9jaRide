@@ -457,7 +457,8 @@ fun InboxScreen(vm: DriverViewModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshInbox() }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         ScreenHeader("Inbox", if (vm.unreadMessages > 0) "${vm.unreadMessages} new" else "You're all caught up", vm::pop)
-        if (vm.inbox.isEmpty()) {
+        if (vm.inbox.isEmpty() && !vm.inboxLoad.loaded) com.ninejaride.core.ui.components.SkeletonList(rows = 4, modifier = Modifier.padding(20.dp), trailing = false)
+        else if (vm.inbox.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Gap(110.dp)
                 Box(Modifier.size(96.dp).clip(CircleShape).background(C.Surface), contentAlignment = Alignment.Center) { Icon24(Ic.Mail, C.Muted, 40.dp) }

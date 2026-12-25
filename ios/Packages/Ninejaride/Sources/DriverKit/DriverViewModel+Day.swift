@@ -5,13 +5,13 @@ extension DriverViewModel {
     /// Shows one calendar day (Nigeria time) on the Daily earnings screen: the server works the figures out for that day alone.
     public func showEarningsDay(_ day: Date) {
         let d = nigeriaCalendar.startOfDay(for: day)
-        earningsDay = d; dayEarnings = nil; dayFailed = false
+        earningsDay = d; dayEarnings = nil
         let key = Self.dayKey(d)
-        Task {
-            do {
-                let r = try await api.dayEarnings(date: key)
-                if earningsDay == d { dayEarnings = r } // an answer for a day the driver has already left is ignored
-            } catch { if earningsDay == d { dayFailed = true } }
+        Task { [weak self] in
+            guard let self else { return }
+            // asked again by itself until it arrives, while the driver is still on that day; an answer for a day they have left is ignored
+            let r = await loadUntilDone(wanted: { [weak self] in self?.earningsDay == d && self?.shown == true }, { try await self.api.dayEarnings(date: key) })
+            if let r, self.earningsDay == d { self.dayEarnings = r }
         }
     }
 

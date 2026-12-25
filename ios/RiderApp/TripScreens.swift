@@ -42,10 +42,12 @@ struct TripsTab: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         if vm.tripsTab == 0 {
-                            if vm.history.isEmpty { EmptyState(icon: Ic.car, title: vm.historyLoaded ? "No trips yet" : "Loading...", sub: "Your completed rides will show up here.") }
+                            if vm.history.isEmpty && !vm.tripsLoad.loaded { ForEach(0..<4, id: \.self) { _ in SkeletonCard(lines: 2) } }
+                            else if vm.history.isEmpty { EmptyState(icon: Ic.car, title: "No trips yet", sub: "Your completed rides will show up here.") }
                             ForEach(vm.history) { t in TripRow(t: t) { vm.openTrip(t.id) } }
                         } else {
-                            if vm.schedules.isEmpty { EmptyState(icon: Ic.calendar, title: "Nothing scheduled", sub: "Book a ride for later from the Home tab.") }
+                            if vm.schedules.isEmpty && !vm.tripsLoad.loaded { ForEach(0..<2, id: \.self) { _ in SkeletonCard(lines: 3) } }
+                            else if vm.schedules.isEmpty { EmptyState(icon: Ic.calendar, title: "Nothing scheduled", sub: "Book a ride for later from the Home tab.") }
                             ForEach(vm.schedules) { s in ScheduleCard(vm: vm, s: s) }
                         }
                     }.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 40)
@@ -154,7 +156,10 @@ struct TripDetailsScreen: View {
                         if r.status == "TRIP_COMPLETED" { Btn("View receipt") { vm.push(.receipt(id)) } }
                         Btn("Report a problem", kind: .outline) { vm.push(.help) }
                     }.padding(20)
-                } else { Txt("Loading...", 14, 500, color: C.muted).padding(20); Spacer() }
+                } else {
+                    VStack(spacing: 14) { SkeletonCard(lines: 2); SkeletonCard(lines: 4); SkeletonList(rows: 1, trailing: false) }.padding(.horizontal, 20).padding(.top, 6)
+                    Spacer()
+                }
             }
         }
     }
@@ -223,7 +228,7 @@ struct ReceiptScreen: View {
                 ScrollView {
                     if let ui = shown, shownRef == r.shortCode {
                         Image(uiImage: ui).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 20).padding(.vertical, 8)
-                    } else { Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20) }
+                    } else { SkeletonPage(cards: 2).padding(.horizontal, 20).padding(.vertical, 8) }
                 }
                 HStack(spacing: 10) {
                     Button { prepare() } label: {
@@ -238,10 +243,7 @@ struct ReceiptScreen: View {
         } else {
             ScreenPage { VStack(spacing: 14) {
                 ScreenHeader("Receipt", onBack: { vm.pop() })
-                if vm.receiptFailed {
-                    Txt("We could not load this receipt. Check your connection and try again.", 14, 500, color: C.redText, align: .center).padding(.horizontal, 20).padding(.top, 20)
-                    Btn("Try again") { vm.loadReceipt(id) }.padding(.horizontal, 20)
-                } else { Txt("Loading your receipt...", 14, 500, color: C.muted).padding(20) }
+                SkeletonPage(cards: 2).padding(.horizontal, 20).padding(.top, 6) // asked again by itself until it arrives
                 Spacer() } }
         }
     }

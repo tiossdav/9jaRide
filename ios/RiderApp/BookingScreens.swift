@@ -251,7 +251,7 @@ struct SelectRideScreen: View {
                                 Txt(vm.categories.count > 1 ? "Choose a ride" : "Your ride", 18, 800); Spacer()
                                 if let r = vm.route { Txt(String(format: "%.1f km  -  %d min", Double(r.distanceM) / 1000, max(1, r.durationS / 60)), 12.5, 600, color: C.muted) }
                             }
-                            if vm.quotesLoading { Txt("Getting fares...", 14, 500, color: C.muted).padding(.vertical, 14) }
+                            if vm.quotesLoading { ForEach(0..<min(max(vm.categories.count, 1), 3), id: \.self) { _ in SkeletonBox(height: 68, radius: 16) } }
                             if let e = vm.quotesError { Txt(e, 13.5, 600, color: C.redText) }
                             ForEach(vm.categories, id: \.self) { c in
                                 if let q = vm.quotes[c] {

@@ -58,6 +58,15 @@ extension DriverViewModel {
         if form.arrangementCode.isEmpty { form.arrangementCode = arrangements.first?.code ?? "own" }
         if !arrangements.isEmpty && !arrangements.contains(where: { $0.code == form.arrangementCode }) { form.arrangementCode = arrangements[0].code }
         reset(.apply)
+        // no connection: the first step shows skeleton options and they are asked for again by itself until they arrive
+        guard arrangements.isEmpty else { return }
+        Task { [weak self] in
+            guard let self, let options = await loadUntilDone(wanted: { [weak self] in self?.shown == true && self?.current == .apply && self?.arrangements.isEmpty == true }, { try await self.api.signupOptions() }) else { return }
+            self.arrangements = options.arrangements
+            if !options.rideTypes.isEmpty { self.rideTypes = options.rideTypes }
+            if !self.rideTypes.contains(where: { $0.code == self.form.vehicleCategory }) { self.form.vehicleCategory = self.rideTypes[0].code }
+            if !self.arrangements.isEmpty && !self.arrangements.contains(where: { $0.code == self.form.arrangementCode }) { self.form.arrangementCode = self.arrangements[0].code }
+        }
     }
 
     private func prefill(_ a: ServerApplication) {

@@ -349,7 +349,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             pollJob?.cancel(); ride = null
             api.logout()
             profile = null; photo = null; phoneDigits = ""; otp = ""; fullName = ""
-            history.clear(); schedules.clear(); wallet = null
+            history.clear(); schedules.clear(); wallet = null; walletTx.clear(); inbox.clear()
+            tripsLoad.reset(); walletLoad.reset(); inboxLoad.reset()
             tab = 0
             reset(Dest.Welcome)
         }
@@ -514,13 +515,23 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             quotesLoading = true
             val r = Routing.routeInfo(a.point, b.point)
             route = r
-            val results = CATEGORIES.map { c ->
-                async {
-                    try { c to api.quote(c, r.distanceM, r.durationS, a.point, b.point) } catch (e: ApiException) { c to null }
-                }
-            }.awaitAll().toMap()
+            // No fare came back because of the connection or a busy server: ask again by itself (skeleton rows stay on screen) while
+            // the rider is still choosing a ride for these two places. A real "no" from the server is shown at once.
+            var wait = 1_500L
+            var results: Map<String, Quote?>
+            while (true) {
+                var offline = false
+                results = CATEGORIES.map { c ->
+                    async {
+                        try { c to api.quote(c, r.distanceM, r.durationS, a.point, b.point) } catch (e: ApiException) { if (e.status == 0 || e.status >= 500) offline = true; c to null }
+                    }
+                }.awaitAll().toMap()
+                val stillHere = current == Dest.SelectRide && pickup == a && dropoff == b
+                if (results.values.any { it != null } || !offline || !stillHere || !visible) break
+                delay(wait); wait = minOf(wait * 2, 15_000L)
+            }
             quotes.value = results
-            quotesError = if (results.values.all { it == null }) "Fares are not available right now. Check your connection and try again." else null
+            quotesError = if (results.values.all { it == null }) "Fares are not available for this trip right now." else null
             if (quotes.value[selectedCategory] == null) selectedCategory = CATEGORIES.firstOrNull { quotes.value[it] != null } ?: "regular"
             quotesLoading = false
         }
@@ -649,6 +660,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         visible = v
         if (v) loadHomeCards()
         if (v && api.session != null) checkTopUp()
+        if (v && api.session != null) { // a list that stopped trying while the app was away starts again
+            if (!walletLoad.loaded) refreshWallet(); if (!tripsLoad.loaded) refreshTrips(); if (!inboxLoad.loaded) refreshInbox()
+        }
         if (v) { if (api.session != null && location.hasPermission()) location.start() } else location.stop()
     }
 
@@ -820,9 +834,10 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Leave the "trip complete" screen. */
     fun finishTrip(showReceipt: Boolean) {
-        val id = tripDone?.id
+        val done = tripDone
+        val id = done?.id
         endRide()
-        if (showReceipt && id != null) { tab = 0; push(Dest.Receipt(id)) }
+        if (showReceipt && id != null) { tab = 0; push(Dest.Receipt(id)); loadReceipt(id, done) } // the trip is already here: only the receipt is fetched
     }
 
     fun endRide() {
@@ -889,8 +904,11 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     val inbox = mutableStateListOf<com.ninejaride.core.data.InboxMessage>()
     val unreadMessages: Int get() = inbox.count { !it.read }
 
+    /** True once the messages have arrived: until then the screen shows a skeleton, not "You are all caught up". */
+    val inboxLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { visible }
+
     fun refreshInbox() {
-        viewModelScope.launch { runCatching { com.ninejaride.core.data.Inbox.load(client) }.getOrNull()?.let { inbox.clear(); inbox.addAll(it) } }
+        inboxLoad.load { val got = com.ninejaride.core.data.Inbox.load(client); inbox.clear(); inbox.addAll(got) }
     }
 
     fun readMessage(id: String) {
@@ -907,10 +925,13 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     var topUpAmount by mutableStateOf(200_000L)
     var toppingUp by mutableStateOf(false)
 
+    /** True once the wallet activity has arrived: until then the screen shows a skeleton, not "No activity yet". */
+    val walletLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { visible }
+
     fun refreshWallet() {
-        viewModelScope.launch {
-            runCatching { api.wallet() }.getOrNull()?.let { wallet = it }
-            runCatching { api.walletTransactions() }.getOrNull()?.let { walletTx.clear(); walletTx.addAll(it) }
+        walletLoad.load {
+            wallet = api.wallet()
+            val tx = api.walletTransactions(); walletTx.clear(); walletTx.addAll(tx)
         }
     }
 
@@ -985,14 +1006,16 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         prepareBooking(); push(Dest.WhereTo)
     }
     val schedules = mutableStateListOf<ScheduleView>()
-    var historyLoaded by mutableStateOf(false)
+    /** True once the trips have arrived: until then the Trips screen shows a skeleton, not "No trips yet". */
+    val tripsLoad = com.ninejaride.core.data.AutoLoad(viewModelScope) { visible }
     var tripsTab by mutableIntStateOf(0) // 0 history, 1 scheduled
     var filterUpTo by mutableStateOf<LocalDate?>(null)
     var receipt by mutableStateOf<Receipt?>(null)
     /** The ride the receipt is for: where, when, who drove. */
     var receiptRide by mutableStateOf<RideView?>(null)
-    /** The receipt could not be loaded after a few tries: the screen offers Try again instead of waiting for ever. */
-    var receiptFailed by mutableStateOf(false)
+    /** The trip the receipt on screen (or about to be) belongs to. */
+    private var receiptFor: String? = null
+    private var receiptJob: Job? = null
 
     // ---- chat with the driver of the ride in progress
     private var chatRide: String? = null
@@ -1019,29 +1042,39 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     var detailRide by mutableStateOf<RideView?>(null)
 
     fun refreshTrips() {
-        viewModelScope.launch {
-            runCatching { api.rides("history") }.getOrNull()?.let { history.clear(); history.addAll(it); historyLoaded = true }
-            runCatching { api.schedules() }.getOrNull()?.let { schedules.clear(); schedules.addAll(it.filter { s -> s.status == "ACTIVE" }) }
+        tripsLoad.load {
+            val list = api.rides("history"); history.clear(); history.addAll(list)
+            val planned = api.schedules(); schedules.clear(); schedules.addAll(planned.filter { s -> s.status == "ACTIVE" })
         }
     }
 
+    /** True while the person is looking at this trip's details or its receipt: loading for it stops once they leave. */
+    private fun onTrip(id: String) = visible && (current == Dest.TripDetails(id) || current == Dest.Receipt(id))
+
     fun openTrip(id: String) {
-        detailRide = null; receipt = null
+        detailRide = null
         push(Dest.TripDetails(id))
-        viewModelScope.launch { detailRide = runCatching { api.ride(id) }.getOrNull() }
+        viewModelScope.launch {
+            val trip = com.ninejaride.core.data.loadUntilDone({ onTrip(id) }) { api.ride(id) } ?: return@launch
+            detailRide = trip
+            if (trip.status == "TRIP_COMPLETED") loadReceipt(id, trip) // fetched now, so "View receipt" opens it at once
+        }
     }
 
-    /** A trip that has only just finished can take a moment to have its receipt, so this tries a few times before it gives up and says so. */
-    fun loadReceipt(id: String) {
-        receipt = null; receiptRide = null; receiptFailed = false
-        viewModelScope.launch {
-            repeat(4) { attempt ->
-                if (attempt > 0) kotlinx.coroutines.delay(1_500)
-                val got = runCatching { api.receipt(id) }.getOrNull()
-                val trip = runCatching { api.ride(id) }.getOrNull()
-                if (got != null && trip != null) { receipt = got; receiptRide = trip; return@launch }
-            }
-            receiptFailed = true
+    /**
+     * The receipt is saved together with the finished trip, so it is there at once: only the receipt is asked for, the trip itself is
+     * the one already on screen when there is one. A failed request is asked again by itself while the receipt is wanted.
+     */
+    fun loadReceipt(id: String, known: RideView? = null) {
+        if (receiptFor != id) { receiptJob?.cancel(); receipt = null; receiptRide = null; receiptFor = id }
+        if (known != null) receiptRide = known
+        if (receipt != null && receiptRide != null || receiptJob?.isActive == true) return // already here, or already on its way
+        val trip = receiptRide ?: detailRide?.takeIf { it.id == id }
+        receiptJob = viewModelScope.launch {
+            val ride = if (trip == null) async { com.ninejaride.core.data.loadUntilDone({ onTrip(id) }) { api.ride(id) } } else null
+            val got = if (receipt == null) com.ninejaride.core.data.loadUntilDone({ onTrip(id) }) { api.receipt(id) } else receipt
+            val t = ride?.await() ?: trip
+            if (receiptFor == id) { if (got != null) receipt = got; if (t != null) receiptRide = t }
         }
     }
 

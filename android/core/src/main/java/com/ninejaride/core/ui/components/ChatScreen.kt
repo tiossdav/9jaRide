@@ -81,10 +81,7 @@ fun ChatScreen(chat: ChatController, title: String, other: String, onBack: () ->
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !chat.loaded && chat.reconnecting -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Txt("Could not load the chat", 16f, 800); Txt("Check your connection. We keep trying.", 13f, 500, C.Muted, align = TextAlign.Center)
-                }
-                !chat.loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NineLoader() }
+                !chat.loaded -> SkeletonChat() // the chat keeps asking by itself; the header says "Reconnecting..." meanwhile
                 chat.messages.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(C.GreenTint), contentAlignment = Alignment.Center) { Icon24(Ic.Chat, C.GreenAccent, 30.dp) }
                     Gap(12.dp)
