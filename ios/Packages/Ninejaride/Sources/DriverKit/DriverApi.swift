@@ -172,11 +172,22 @@ public final class DriverApi: @unchecked Sendable {
             let receipt = FareReceipt(lines: fareLines.isEmpty ? [FareLine(label: "Trip fare", amount: total - tax), FareLine(label: "Tax", amount: tax)] : fareLines, total: total, serviceCharge: commission, earn: t["earnedKobo"]?.long ?? 0, serviceRatePercent: rate, vehicleDeduction: t["vehicleDeductionKobo"]?.long ?? 0, vehicle: Self.vehicleLine(t["vehicle"]))
             return TripRecord(code: t["code"]?.string ?? "", whenText: whenText, receipt: receipt, pickup: t["pickup"]?.string ?? "", dropoff: t["dropoff"]?.string ?? "", distanceKm: Double(t["distanceM"]?.long ?? 0) / 1000.0,
                               durationSeconds: t["durationS"]?.int ?? 0, payment: t["paymentMethod"]?.string == "cash" ? "Cash" : "Wallet", rider: Rider(name: t["rider"]?.string ?? "Rider"),
-                              pickupKm: Double(t["pickupDistanceM"]?.long ?? 0) / 1000.0, stopoverSeconds: t["stopoverS"]?.int ?? 0, waitingSeconds: t["waitingS"]?.int ?? 0)
+                              pickupKm: Double(t["pickupDistanceM"]?.long ?? 0) / 1000.0, stopoverSeconds: t["stopoverS"]?.int ?? 0, waitingSeconds: t["waitingS"]?.int ?? 0,
+                              rideId: t["id"]?.string ?? "", cashIssue: t["cashIssue"]?.string)
         }
         let td = o["today"]
         return (items, TodayTotals(trips: td?["trips"]?.int ?? 0, earnedKobo: td?["earnedKobo"]?.long ?? 0, distanceM: td?["distanceM"]?.long ?? 0, durationS: td?["durationS"]?.long ?? 0,
                                    keptKobo: td?["keptKobo"]?.long ?? 0, vehicleKobo: td?["vehicleDeductionKobo"]?.long ?? 0))
+    }
+
+    /// "No, I was not paid": takes the trip's money back and opens the support ticket, in one step. Saying it twice changes nothing.
+    public func reportCashNotReceived(rideId: String, key: String, message: String) async throws {
+        try await client.call("POST", "/driver/rides/\(rideId)/cash-not-received", body: ["message": .string(message)], auth: true, headers: ["Idempotency-Key": key])
+    }
+
+    /// "Yes, payment received", later, from the Trips tab: the trip counts for the driver again.
+    public func cashReceived(rideId: String) async throws {
+        try await client.call("POST", "/driver/rides/\(rideId)/cash-received", auth: true)
     }
 
     /// What the driver owes, how much has been recovered, and each step, as the server worked it out from the wallet ledger.

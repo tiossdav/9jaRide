@@ -106,7 +106,7 @@ private fun TripCard(t: TripRecord, onClick: () -> Unit) {
         }
         RouteBlock(t.pickup, t.dropoff)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Completed")
+            if (t.paymentNotReceived) Chip("Payment not received", C.Orange, C.OrangeTint) else Chip("Completed")
             Chip(t.payment, C.DarkChipText, C.DarkChip)
         }
     }
@@ -126,12 +126,19 @@ fun TripDetailsScreen(vm: DriverViewModel, code: String) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Surface).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Chip("Completed")
+                        if (t.paymentNotReceived) Chip("Payment not received", C.Orange, C.OrangeTint) else Chip("Completed")
                         Txt(t.whenText, 12.5f, 500, C.Muted)
                     }
                     Txt(naira(t.receipt.total), 30f, 800)
                 }
                 RouteBlock(t.pickup, t.dropoff)
+            }
+            if (t.paymentNotReceived) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.OrangeTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Txt("Waiting for the cash", 15f, 800)
+                    Txt(if (t.cashIssue == "BILL_PENDING") "Support is settling this with the rider. You will be paid your share once it is approved." else "You said the rider did not hand over the cash. This trip is not in your earnings and nothing is charged for it while support looks into it. If you are paid, tap the button below.", 13f, 500, C.Muted)
+                    if (t.cashIssue == "OPEN") Btn("Yes, payment received", { vm.confirmCashReceived(t) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Fact("DISTANCE", "%.2f km".format(t.distanceKm), Modifier.weight(1f))
@@ -374,11 +381,13 @@ fun BonusScreen(vm: DriverViewModel) {
 @Composable
 fun HelpScreen(vm: DriverViewModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadReports() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.reportCashRideId = null } }
+    val cash = vm.reportCashRideId != null
     Column(Modifier.fillMaxSize().background(C.Bg).imePadding()) {
-        ScreenHeader("Help & support", "Tell us what went wrong", vm::pop)
+        ScreenHeader(if (cash) "Cash not received" else "Help & support", if (cash) "Tell support what happened" else "Tell us what went wrong", vm::pop)
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice) { topic, message -> vm.sendReport(topic, message) }
-            com.ninejaride.core.ui.components.MyReports(vm.reports)
+            com.ninejaride.core.ui.components.ReportProblemForm(vm.reportSending, vm.reportNotice, fixedTopic = if (cash) "payment" else null, initialMessage = if (cash) "The rider did not pay me the cash for this trip." else "") { topic, message -> vm.sendReport(topic, message) }
+            if (!cash) com.ninejaride.core.ui.components.MyReports(vm.reports)
             Txt("In danger? Use the SOS button on the home screen, or call 112.", 12.5f, 600, C.RedText, Modifier.padding(top = 8.dp))
         }
     }

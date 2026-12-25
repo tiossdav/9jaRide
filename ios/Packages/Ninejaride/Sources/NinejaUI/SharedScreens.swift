@@ -240,11 +240,14 @@ public struct ReportForm: View {
     let onBack: () -> Void
     var footerView: AnyView?
     public func footer<V: View>(_ v: V) -> ReportForm { var c = self; c.footerView = AnyView(v); return c }
+    /// When set, the report is about this one thing (no choice of topic is shown) and the box starts with `initialMessage`.
+    let fixedTopic: String?
     @State private var topic = "trip"
-    @State private var message = ""
+    @State private var message: String
 
-    public init(tripLabel: String?, sending: Bool, notice: String?, reports: [MyReport], onSend: @escaping (String, String) -> Void, onBack: @escaping () -> Void) {
+    public init(tripLabel: String?, sending: Bool, notice: String?, reports: [MyReport], fixedTopic: String? = nil, initialMessage: String = "", onSend: @escaping (String, String) -> Void, onBack: @escaping () -> Void) {
         self.tripLabel = tripLabel; self.sending = sending; self.notice = notice; self.reports = reports; self.onSend = onSend; self.onBack = onBack
+        self.fixedTopic = fixedTopic; self._message = State(initialValue: initialMessage)
     }
 
     public var body: some View {
@@ -254,11 +257,13 @@ public struct ReportForm: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if let tripLabel { Chip(tripLabel) }
-                        Txt("What is it about?", 13, 600, color: C.muted)
-                        FlowRow(spacing: 8) { ForEach(reportTopics, id: \.code) { t in PillChoice(t.label, selected: topic == t.code) { topic = t.code } } }
+                        if fixedTopic == nil {
+                            Txt("What is it about?", 13, 600, color: C.muted)
+                            FlowRow(spacing: 8) { ForEach(reportTopics, id: \.code) { t in PillChoice(t.label, selected: topic == t.code) { topic = t.code } } }
+                        }
                         InputField("Tell us what happened", text: $message, placeholder: "Write here", maxLength: 1000, lines: 4...8)
                         if let notice { Txt(notice, 13, 600, color: C.greenAccent) }
-                        Btn(sending ? "Sending..." : "Send report", enabled: !sending && message.trimmingCharacters(in: .whitespacesAndNewlines).count >= 5) { onSend(topic, message) }
+                        Btn(sending ? "Sending..." : "Send report", enabled: !sending && message.trimmingCharacters(in: .whitespacesAndNewlines).count >= 5) { onSend(fixedTopic ?? topic, message) }
                         if !reports.isEmpty {
                             Txt("Your reports", 15, 800).padding(.top, 10)
                             ForEach(reports) { r in

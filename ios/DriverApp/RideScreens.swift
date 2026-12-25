@@ -424,8 +424,8 @@ struct CollectFareScreen: View {
                     }.padding(14).background(C.bg, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                     Btn(wallet ? "Continue" : "Cash collected") {
                         if wallet { vm.cashCollected() } else {
-                            // the driver says in so many words that the cash is in their hand: Yes carries on, No opens Report a problem and leaves the screen as it is
-                            vm.confirm(title: "Have you received payment?", text: "Tap Yes only when the rider has handed you \(naira(r.total)) in cash.", label: "Yes", cancelLabel: "No", onCancel: { vm.push(.help) }) { vm.cashCollected() }
+                            // the driver says in so many words that the cash is in their hand: Yes carries on, No opens the cash report; sending it takes the trip's money back and goes home
+                            vm.confirm(title: "Have you received payment?", text: "Tap Yes only when the rider has handed you \(naira(r.total)) in cash.", label: "Yes", cancelLabel: "No", onCancel: { vm.reportCashNotPaid() }) { vm.cashCollected() }
                         }
                     }
                     Btn("Report a problem", kind: .outline, height: 46) { vm.push(.help) }

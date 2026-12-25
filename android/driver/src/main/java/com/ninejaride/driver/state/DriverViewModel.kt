@@ -812,7 +812,47 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadReports() { if (!demo) viewModelScope.launch { runCatching { api.myReports() }.getOrNull()?.let { reports.clear(); reports.addAll(it) } } }
 
+    /** Set while the report form is for a cash trip the rider did not pay for. */
+    var reportCashRideId by mutableStateOf<String?>(null)
+
+    fun reportCashNotPaid() {
+        reportNotice = null; reportKey = null
+        reportCashRideId = realRideId
+        push(Dest.Help)
+    }
+
+    /** "Yes, payment received" on a trip that was reported as unpaid. */
+    fun confirmCashReceived(trip: TripRecord) {
+        confirm("Payment received?", "Tap Yes only when you have been paid ${naira(trip.receipt.total)} in cash for this trip. The trip counts in your earnings again.", "Yes, payment received") {
+            if (trip.rideId.isEmpty()) return@confirm
+            viewModelScope.launch {
+                try { api.cashReceived(trip.rideId); toastWarn = false; toast = "Thank you" to "The trip now counts in your earnings."; loadAccount() }
+                catch (e: ApiException) { say("Not changed", if (e.status >= 500) "We could not do that. Please try again." else (e.message ?: "We could not do that.")); loadAccount() }
+                catch (e: Exception) { say("Not changed", "We could not do that. Please try again.") }
+            }
+        }
+    }
+
+    private fun sendCashReport(rideId: String, message: String) {
+        val key = reportKey ?: java.util.UUID.randomUUID().toString().also { reportKey = it }
+        viewModelScope.launch {
+            reportSending = true; reportNotice = null
+            try {
+                api.reportCashNotReceived(rideId, key, message)
+                reportKey = null; reportCashRideId = null
+                if (stack.lastOrNull() == Dest.Help) pop()
+                finishRide()
+                toastWarn = false; toast = "Report sent" to "The trip is held until the cash is received. Support will look into it."
+                loadAccount()
+            }
+            catch (e: ApiException) { reportNotice = if (e.status >= 500) "We could not send that. Please try again." else e.message }
+            catch (e: Exception) { reportNotice = "We could not send that. Please try again." }
+            finally { reportSending = false }
+        }
+    }
+
     fun sendReport(topic: String, message: String) {
+        reportCashRideId?.let { sendCashReport(it, message); return }
         if (demo) { reportNotice = "Demo mode: reports are not sent anywhere."; return }
         val key = reportKey ?: java.util.UUID.randomUUID().toString().also { reportKey = it }
         viewModelScope.launch {

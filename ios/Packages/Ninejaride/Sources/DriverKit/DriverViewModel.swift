@@ -265,6 +265,8 @@ public final class DriverViewModel {
     public var reportNotice: String?
     public var reports: [MyReport] = []
     @ObservationIgnored var reportKey: String?
+    /// Set while the report form is open for "the rider did not pay the cash": sending it reports the trip as unpaid and takes the driver home.
+    public var reportCashRideId: String?
 
     // MARK: going online
 

@@ -33,12 +33,12 @@ class MyReport(val code: String, val topic: String, val message: String, val sta
 
 /** The "Report a problem" form shared by the rider and driver apps. */
 @Composable
-fun ReportProblemForm(sending: Boolean, notice: String?, onSend: (topic: String, message: String) -> Unit) {
-    var topic by rememberSaveable { mutableStateOf("other") }
-    var message by rememberSaveable { mutableStateOf("") }
+fun ReportProblemForm(sending: Boolean, notice: String?, fixedTopic: String? = null, initialMessage: String = "", onSend: (topic: String, message: String) -> Unit) {
+    var topic by rememberSaveable { mutableStateOf(fixedTopic ?: "other") }
+    var message by rememberSaveable { mutableStateOf(initialMessage) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Txt("WHAT IS IT ABOUT?", 11f, 500, C.Muted, letterSpacing = 1f)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (fixedTopic == null) Txt("WHAT IS IT ABOUT?", 11f, 500, C.Muted, letterSpacing = 1f)
+        if (fixedTopic == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             REPORT_TOPICS.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (code, label) ->
@@ -65,7 +65,7 @@ fun ReportProblemForm(sending: Boolean, notice: String?, onSend: (topic: String,
             },
         )
         notice?.let { Txt(it, 13f, 600, C.GreenAccent) }
-        Btn(if (sending) "Sending..." else "Send report", { onSend(topic, message.trim()); }, Modifier.fillMaxWidth(), enabled = !sending && message.trim().length >= 5)
+        Btn(if (sending) "Sending..." else "Send report", { onSend(fixedTopic ?: topic, message.trim()); }, Modifier.fillMaxWidth(), enabled = !sending && message.trim().length >= 5)
     }
 }
 
