@@ -2,8 +2,9 @@ import { Inject, Injectable, Logger, ServiceUnavailableException, UnprocessableE
 import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../common/infra.module';
 import { LedgerService } from '../ledger/ledger.service';
-import { planPayoutPaid, planPayoutRequest, planPayoutReversal } from '../ledger/postings';
+import { planPayoutPaid, planPayoutRequest, planPayoutReversal, walletCode } from '../ledger/postings';
 import { namesAgree, payoutLimitMessage, payoutLimits } from './payout-checks';
+import { PayoutBalance, payoutBalance } from './payout-balance';
 import {
   AccountNotFoundError,
   BankDestination,
@@ -66,6 +67,16 @@ export class PayoutsService {
       const known = await client.query(`SELECT id, driver_id, amount_kobo FROM payout_requests WHERE idempotency_key = $1`, [input.idempotencyKey]);
       if (known.rowCount) return this.replay(known.rows[0], driverId, amountKobo);
       await this.enforceLimits(client, driverId, amountKobo);
+      const open = await this.payableFor(client, driverId);
+      if (amountKobo > open.payableKobo) {
+        throw new UnprocessableEntityException({
+          code: 'payout_not_payable',
+          message: open.payableKobo > 0
+            ? `You can be paid out at most ₦${(open.payableKobo / 100).toLocaleString('en-NG')}. Only earnings from wallet trips are paid out; cash you collected and money you topped up are not.`
+            : 'You have nothing to be paid out yet. Only earnings from wallet trips are paid out; cash you collected and money you topped up are not.',
+          payableKobo: open.payableKobo,
+        });
+      }
 
       const inserted = await client.query(
         `INSERT INTO payout_requests (driver_id, amount_kobo, bank_code, account_number, account_name, idempotency_key, requested_by)
@@ -85,6 +96,19 @@ export class PayoutsService {
       });
       return { id, duplicate: false };
     });
+  }
+
+  /** What the driver can be paid out: wallet-trip earnings less the fees of cash trips. Top-ups and cash are never in it. */
+  async payableFor(client: Pick<PoolClient, 'query'>, driverId: string): Promise<PayoutBalance> {
+    const { rows } = await client.query(
+      `SELECT t.kind, e.amount_kobo
+         FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+         JOIN ledger_transactions t ON t.id = e.transaction_id
+        WHERE a.code = $1 ORDER BY e.id`,
+      [walletCode(driverId)],
+    );
+    return payoutBalance(rows.map((r) => ({ kind: r.kind as string, amountKobo: Number(r.amount_kobo) })));
   }
 
   private async verifiedBank(bank: BankDestination): Promise<BankDestination> {

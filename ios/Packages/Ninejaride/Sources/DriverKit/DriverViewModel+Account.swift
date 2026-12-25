@@ -32,6 +32,7 @@ extension DriverViewModel {
             self.vehicleTerms = try? await self.api.vehicleTerms()
             if self.vehicleTerms?.accepted == false && self.current == .main && self.phase == .none { await self.openSettlement() }
             if let w = try? await self.api.walletBalance() { self.walletKobo = w }
+            self.payoutAvailable = try? await self.api.payoutAvailable()
             if let tx = try? await self.api.walletTransactions() { self.transactions = tx }
             self.debt = try? await self.api.debt()
             self.vehicleSavings = (try? await self.api.vehicleSavings()) ?? nil
@@ -182,6 +183,7 @@ extension DriverViewModel {
             let m = TopUps.message(o)
             if o.state == .success {
                 if let w = try? await self.api.walletBalance() { self.walletKobo = w }
+                self.payoutAvailable = try? await self.api.payoutAvailable()
                 if let tx = try? await self.api.walletTransactions() { self.transactions = tx }
                 self.good(m.title, m.text)
                 if self.current == .fundWallet { self.pop() } // paid: leave the fund-wallet screen too

@@ -351,7 +351,8 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
       const retry = await http().post('/payouts').set(auth(driver.token)).set('Idempotency-Key', k).send(body).expect(200);
       expect(retry.body).toEqual({ id: made.body.id, duplicate: true });
       expect((await http().get('/wallet').set(auth(driver.token)).expect(200)).body.balanceKobo).toBe(300_000);
-      await http().post('/payouts').set(auth(driver.token)).set('Idempotency-Key', key()).send({ ...body, amountKobo: 9_000_000 }).expect(402);
+      await http().post('/payouts').set(auth(driver.token)).set('Idempotency-Key', key()).send({ ...body, amountKobo: 9_000_000 }).expect(422);
+      expect((await http().get('/payouts/available').set(auth(driver.token)).expect(200)).body).toMatchObject({ payableKobo: 300_000, keptForFeesKobo: 0, owedKobo: 0 });
 
       const support = await staff('support');
       const finance = await staff('finance');

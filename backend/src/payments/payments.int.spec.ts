@@ -291,11 +291,44 @@ suite('payments and payouts (real Postgres)', () => {
 
     it('refuses more than the wallet holds, and below the minimum', async () => {
       const driver = await fundedDriver(200_000);
-      await expect(req(driver, 300_000)).rejects.toThrow(/insufficient funds/);
+      await expect(req(driver, 300_000)).rejects.toMatchObject({ response: { code: 'payout_not_payable', payableKobo: 200_000 } });
       await expect(req(driver, 5_000)).rejects.toThrow(RangeError);
       expect(await balance(driver)).toBe(200_000);
       const rows = await pool.query(`SELECT 1 FROM payout_requests WHERE driver_id = $1`, [driver]);
       expect(rows.rowCount).toBe(0); // the failed request left nothing behind
+    });
+
+    it('pays out only wallet earnings: a top-up is kept for cash-trip fees, and cash-trip fees come off the earnings', async () => {
+      const driver = await fundedDriver(300_000); // earnings from app-paid trips (a bonus stands in for them)
+      const cashFee = (kobo: number) => ledger.withTransaction((c) => ledger.post(c, {
+        kind: 'trip_cash', reference: randomUUID(), idempotencyKey: `fee-${randomUUID()}`,
+        postings: [{ account: walletCode(driver), amountKobo: -kobo }, { account: 'platform:commission', amountKobo: kobo }],
+      }, { allowNegative: [walletCode(driver)] }));
+      const topUp = async (kobo: number) => { const { reference } = await payments.initiateTopUp(driver, kobo); paid(reference, kobo); await payments.settleIntent(reference); };
+
+      await topUp(200_000);
+      expect(await balance(driver)).toBe(500_000);
+      expect(await payouts.payableFor(pool, driver)).toMatchObject({ payableKobo: 300_000, keptForFeesKobo: 200_000, owedKobo: 0 }); // the top-up is not payable
+      await expect(req(driver, 400_000)).rejects.toMatchObject({ response: { code: 'payout_not_payable', payableKobo: 300_000 } });
+
+      await cashFee(50_000); // a cash trip: the fee uses the top-up first
+      expect(await payouts.payableFor(pool, driver)).toMatchObject({ payableKobo: 300_000, keptForFeesKobo: 150_000 });
+
+      await cashFee(250_000); // more cash fees than the top-up covers: the rest comes off earnings
+      expect(await payouts.payableFor(pool, driver)).toMatchObject({ payableKobo: 200_000, keptForFeesKobo: 0, owedKobo: 0 });
+      await expect(req(driver, 200_001)).rejects.toMatchObject({ response: { code: 'payout_not_payable' } });
+      await expect(req(driver, 200_000)).resolves.toMatchObject({ duplicate: false });
+      expect(await payouts.payableFor(pool, driver)).toMatchObject({ payableKobo: 0 });
+    });
+
+    it('a driver who only did cash trips has nothing to be paid out', async () => {
+      const driver = await user('driver');
+      await ledger.withTransaction(async (c) => { await ledger.ensureWallet(c, driver); return ledger.post(c, {
+        kind: 'trip_cash', reference: randomUUID(), idempotencyKey: `fee-${randomUUID()}`,
+        postings: [{ account: walletCode(driver), amountKobo: -40_000 }, { account: 'platform:commission', amountKobo: 40_000 }],
+      }, { allowNegative: [walletCode(driver)] }); });
+      expect(await payouts.payableFor(pool, driver)).toMatchObject({ payableKobo: 0, owedKobo: 40_000 });
+      await expect(req(driver, 100_000)).rejects.toMatchObject({ response: { code: 'payout_not_payable', payableKobo: 0 } });
     });
 
     it('needs a second person: self-approval is refused by the service and by the database', async () => {

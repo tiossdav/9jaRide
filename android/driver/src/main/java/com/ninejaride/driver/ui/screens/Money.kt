@@ -469,8 +469,10 @@ fun PayoutScreen(vm: DriverViewModel) {
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Green).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt("Next payout balance", 13f, 500, C.OnGreenMuted)
-                Txt(naira(maxOf(0L, vm.walletKobo)), 38f, 800, Color.White)
+                Txt(naira(vm.payoutAvailable?.payable ?: 0L), 38f, 800, Color.White)
                 Txt("Paid out automatically once wallet earnings reach ₦5,000", 12.5f, 500, C.OnGreenMuted)
+                vm.payoutAvailable?.takeIf { it.keptForFees > 0 }?.let { Txt("${naira(it.keptForFees)} you topped up stays in your wallet for cash-trip fees", 12.5f, 500, C.OnGreenMuted) }
+                vm.payoutAvailable?.takeIf { it.owed > 0 }?.let { Txt("You owe ${naira(it.owed)} in cash-trip fees. Top up to clear it.", 12.5f, 600, Color.White) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile(naira(0), "IN PROGRESS", Modifier.weight(1f))

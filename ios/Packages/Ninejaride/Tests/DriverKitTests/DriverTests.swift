@@ -836,3 +836,13 @@ final class VehicleShareTests: XCTestCase {
         XCTAssertTrue(post?.body.contains(#""agree":true"#) == true)
     }
 }
+
+final class PayoutAvailableTests: XCTestCase {
+    func testThePayableAmountComesFromTheServerNotFromTheWalletBalance() async throws {
+        let server = PretendServer(); let (client, _) = makeClient(server)
+        server.handler = { _ in (200, #"{"payableKobo":300000,"keptForFeesKobo":150000,"owedKobo":0,"walletKobo":450000}"#) }
+        let a = try await DriverApi(client).payoutAvailable()
+        XCTAssertEqual(a, PayoutAvailable(payable: 300_000, keptForFees: 150_000, owed: 0))
+        XCTAssertEqual(server.seen.first?.path, "/payouts/available")
+    }
+}
