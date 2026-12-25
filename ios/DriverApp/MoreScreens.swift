@@ -38,7 +38,7 @@ struct TripsScreen: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack { VStack(alignment: .leading, spacing: 1) { Txt("Trip \(t.code)", 14.5, 700); Txt(t.whenText, 12.5, 500, color: C.muted) }; Spacer(); Txt(naira(t.receipt.total), 18, 800) }
                                 RouteBlock(from: t.pickup, to: t.dropoff)
-                                HStack(spacing: 8) { Chip("Completed"); Chip(t.payment, fg: C.darkChipText, bg: C.darkChip) }
+                                HStack(spacing: 8) { if t.paymentNotReceived { Chip("Payment not received", fg: C.orange, bg: C.orangeTint) } else { Chip("Completed") }; Chip(t.payment, fg: C.darkChipText, bg: C.darkChip) }
                             }
                             .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                         }.buttonStyle(.plain).accessibilityLabel("Trip \(t.code)")
@@ -61,8 +61,15 @@ struct TripDetailsScreen: View {
                     ScrollView {
                         VStack(spacing: 12) {
                             CardBox {
-                                HStack { VStack(alignment: .leading, spacing: 6) { Chip("Completed"); Txt(t.whenText, 12.5, 500, color: C.muted) }; Spacer(); Txt(naira(t.receipt.total), 30, 800) }
+                                HStack { VStack(alignment: .leading, spacing: 6) { if t.paymentNotReceived { Chip("Payment not received", fg: C.orange, bg: C.orangeTint) } else { Chip("Completed") }; Txt(t.whenText, 12.5, 500, color: C.muted) }; Spacer(); Txt(naira(t.receipt.total), 30, 800) }
                                 RouteBlock(from: t.pickup, to: t.dropoff).padding(.top, 14)
+                            }
+                            if t.paymentNotReceived {
+                                CardBox {
+                                    Txt("Waiting for the cash", 15, 800)
+                                    Txt(t.cashIssue == "BILL_PENDING" ? "Support is settling this with the rider. You will be paid your share once it is approved." : "You said the rider did not hand over the cash. This trip is not in your earnings and nothing is charged for it while support looks into it. If you are paid, tap the button below.", 13, 500, color: C.muted).padding(.top, 4)
+                                    if t.cashIssue == "OPEN" { Btn("Yes, payment received", height: 46) { vm.confirmCashReceived(t) }.padding(.top, 10) }
+                                }
                             }
                             HStack(spacing: 10) { fact("DISTANCE", String(format: "%.2f km", t.distanceKm)); fact("DURATION", minutesSeconds(t.durationSeconds)); fact("PAYMENT", t.payment) }
                             if t.pickupKm > 0 || t.stopoverSeconds > 0 || t.waitingSeconds > 0 {
@@ -286,10 +293,13 @@ struct BonusScreen: View {
 struct HelpScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
-        ReportForm(tripLabel: nil, sending: vm.reportSending, notice: vm.reportNotice, reports: vm.reports,
+        let cash = vm.reportCashRideId != nil
+        ReportForm(tripLabel: cash ? "Cash not received" : nil, sending: vm.reportSending, notice: vm.reportNotice, reports: cash ? [] : vm.reports,
+                   fixedTopic: cash ? "payment" : nil, initialMessage: cash ? "The rider did not give me the cash for this trip." : "",
                    onSend: { topic, message in vm.sendReport(topic: topic, message: message) }, onBack: { vm.pop() })
             .footer(Txt("In danger? Use the SOS button on the home screen, or call 112.", 12.5, 600, color: C.redText))
             .task { vm.loadReports() }
+            .onDisappear { vm.reportCashRideId = nil } // backing out without sending leaves the trip as it was
     }
 }
 

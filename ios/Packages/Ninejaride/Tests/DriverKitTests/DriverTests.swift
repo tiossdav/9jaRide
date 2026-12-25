@@ -822,6 +822,62 @@ final class DriverViewModelTests: XCTestCase {
         XCTAssertFalse(vm.toast?.warn ?? true)
         await eventually("balance") { vm.walletKobo == 500_000 }
     }
+
+    func testSayingTheCashWasNotReceivedReportsTheTripAndTakesTheDriverHome() async {
+        let (vm, server, _, _) = make()
+        server.handler = { s in s.path.hasSuffix("/cash-not-received") ? (200, #"{"status":"OPEN","ticketCode":"TK1"}"#) : (200, #"{"items":[]}"#) }
+        vm.reset(.main); vm.realRideId = "ride-1"; vm.phase = .collect
+        vm.reportCashNotPaid()
+        XCTAssertEqual(vm.current, .help)
+        XCTAssertEqual(vm.reportCashRideId, "ride-1")
+        vm.sendReport(topic: "payment", message: "The rider did not give me the cash")
+        await eventually("home") { vm.current == .main && vm.phase == .none && vm.reportCashRideId == nil }
+        let sent = server.seen.first { $0.path == "/driver/rides/ride-1/cash-not-received" }
+        XCTAssertNotNil(sent)
+        XCTAssertNotNil(sent?.headers["Idempotency-Key"])
+        XCTAssertTrue(sent?.body.contains("did not give me the cash") == true)
+        XCTAssertFalse(server.seen.contains { $0.path == "/support/tickets" }, "the cash report must not also go in as an ordinary report")
+    }
+
+    func testBackingOutOfTheCashReportLeavesTheTripAsItWas() async {
+        let (vm, server, _, _) = make()
+        vm.reset(.main); vm.realRideId = "ride-1"; vm.phase = .collect
+        vm.reportCashNotPaid(); vm.pop(); vm.reportCashRideId = nil // the form clears it when it goes away
+        XCTAssertEqual(vm.phase, .collect)
+        XCTAssertFalse(server.seen.contains { $0.path.contains("cash-not-received") })
+    }
+
+    func testAnOrdinaryReportStillGoesToSupportAndStaysOnTheForm() async {
+        let (vm, server, _, _) = make()
+        server.handler = { s in (200, s.path.hasPrefix("/support/tickets") && s.method == "GET" ? #"{"items":[]}"# : "{}") }
+        vm.reset(.main); vm.push(.help)
+        vm.sendReport(topic: "app", message: "The map is slow")
+        await eventually("sent") { vm.reportNotice != nil }
+        XCTAssertEqual(vm.current, .help)
+        XCTAssertTrue(server.seen.contains { $0.path == "/support/tickets" && $0.method == "POST" })
+    }
+
+    func testTripsCarryTheirIdAndWhereTheCashReportHasGot() async throws {
+        let (vm, server, _, _) = make()
+        server.handler = { _ in (200, #"{"items":[{"id":"ride-9","code":"AB12","at":"2026-12-26T10:00:00Z","paymentMethod":"cash","pickup":"A","dropoff":"B","rider":"Ada","totalKobo":350000,"taxKobo":3000,"commissionKobo":40000,"earnedKobo":300000,"cashIssue":"OPEN","paymentNotReceived":true},{"id":"ride-8","code":"CD34","at":"2026-12-26T09:00:00Z","paymentMethod":"cash","pickup":"A","dropoff":"B","rider":"Ada","totalKobo":100000,"taxKobo":0,"commissionKobo":0,"earnedKobo":0}],"today":{"trips":1}}"#) }
+        let (trips, _) = try await vm.api.trips()
+        XCTAssertEqual(trips[0].rideId, "ride-9")
+        XCTAssertTrue(trips[0].paymentNotReceived)
+        XCTAssertEqual(trips[1].rideId, "ride-8")
+        XCTAssertFalse(trips[1].paymentNotReceived)
+        XCTAssertNil(trips[1].cashIssue)
+    }
+
+    func testConfirmingTheCashWasReceivedCallsTheServerAndRefreshesTrips() async {
+        let (vm, server, _, _) = make()
+        server.handler = { s in s.path.hasSuffix("/cash-received") ? (200, #"{"status":"RECEIVED"}"#) : (200, #"{"items":[]}"#) }
+        var t = TripRecord(code: "AB12", whenText: "", receipt: .empty, pickup: "A", dropoff: "B", distanceKm: 1, durationSeconds: 60, payment: "Cash", rider: Rider(name: "Ada"))
+        t.rideId = "ride-9"; t.cashIssue = "OPEN"
+        vm.confirmCashReceived(t)
+        XCTAssertEqual(vm.pendingConfirm?.label, "Yes, payment received")
+        vm.pendingConfirm?.action()
+        await eventually("sent") { server.seen.contains { $0.path == "/driver/rides/ride-9/cash-received" } }
+    }
 }
 
 // MARK: - changing the share of each trip

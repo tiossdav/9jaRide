@@ -112,7 +112,28 @@ extension DriverViewModel {
         }
     }
 
+    /// "No" on "Have you received payment?": the report form opens for this trip. Sending it takes the trip's money back and goes home.
+    public func reportCashNotPaid() {
+        reportNotice = nil; reportKey = nil
+        reportCashRideId = realRideId
+        push(.help)
+    }
+
+    /// "Yes, payment received" on a trip that was reported as unpaid.
+    public func confirmCashReceived(_ trip: TripRecord) {
+        confirm(title: "Payment received?", text: "Tap Yes only when you have been paid \(naira(trip.receipt.total)) in cash for this trip. The trip counts in your earnings again.", label: "Yes, payment received") { [weak self] in
+            guard let self, !trip.rideId.isEmpty else { return }
+            Task { [weak self] in
+                guard let self else { return }
+                do { try await self.api.cashReceived(rideId: trip.rideId); self.good("Thank you", "The trip now counts in your earnings."); self.loadAccount() }
+                catch let e as ApiException { self.say("Not changed", e.status >= 500 ? "We could not do that. Please try again." : e.message); self.loadAccount() }
+                catch { self.say("Not changed", "We could not do that. Please try again.") }
+            }
+        }
+    }
+
     public func sendReport(topic: String, message: String) {
+        if let rideId = reportCashRideId { sendCashReport(rideId: rideId, message: message); return }
         let key = reportKey ?? { let k = newIdempotencyKey(); reportKey = k; return k }()
         Task { [weak self] in
             guard let self else { return }
@@ -121,6 +142,24 @@ extension DriverViewModel {
             do {
                 try await self.api.reportProblem(key: key, topic: topic, message: message)
                 self.reportKey = nil; self.reportNotice = "Thank you. We have your report and will look into it."; self.loadReports()
+            } catch let e as ApiException { self.reportNotice = e.status >= 500 ? "We could not send that. Please try again." : e.message }
+            catch { self.reportNotice = "We could not send that. Please try again." }
+        }
+    }
+
+    private func sendCashReport(rideId: String, message: String) {
+        let key = reportKey ?? { let k = newIdempotencyKey(); reportKey = k; return k }()
+        Task { [weak self] in
+            guard let self else { return }
+            self.reportSending = true; self.reportNotice = nil
+            defer { self.reportSending = false }
+            do {
+                try await self.api.reportCashNotReceived(rideId: rideId, key: key, message: message)
+                self.reportKey = nil; self.reportCashRideId = nil
+                if self.current == .help { self.pop() }
+                self.finishRide() // home: the trip stays in Trips as "Payment not received" until support settles it
+                self.good("Report sent", "Find this trip under Trips. Tap it and choose \"Yes, payment received\" once you are paid.")
+                self.loadAccount()
             } catch let e as ApiException { self.reportNotice = e.status >= 500 ? "We could not send that. Please try again." : e.message }
             catch { self.reportNotice = "We could not send that. Please try again." }
         }

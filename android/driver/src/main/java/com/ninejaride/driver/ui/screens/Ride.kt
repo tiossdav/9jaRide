@@ -512,7 +512,7 @@ fun CollectFareScreen(vm: DriverViewModel) {
                 Txt(r.cashWalletNote, 12.5f, 500, C.Muted, Modifier.weight(1f))
             }
             // the driver says in so many words that the cash is in their hand: Yes carries on, No opens Report a problem and leaves the screen as it is
-            Btn("Cash collected", { vm.askYesNo("Have you received payment?", "Tap Yes only when the rider has handed you ${naira(r.total)} in cash.", { vm.cashCollected() }, { vm.push(com.ninejaride.driver.state.Dest.Help) }) }, Modifier.fillMaxWidth())
+            Btn("Cash collected", { vm.askYesNo("Have you received payment?", "Tap Yes only when the rider has handed you ${naira(r.total)} in cash.", { vm.cashCollected() }, { vm.reportCashNotPaid() }) }, Modifier.fillMaxWidth())
         }
         Btn("Report a problem", { vm.push(com.ninejaride.driver.state.Dest.Help) }, Modifier.fillMaxWidth(), kind = BtnKind.Outline, height = 46.dp)
     }

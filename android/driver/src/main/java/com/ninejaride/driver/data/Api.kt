@@ -233,6 +233,7 @@ class Api(context: Context) {
                 t.str("pickup") ?: "", t.str("dropoff") ?: "", (t.lng("distanceM") ?: 0) / 1000.0, (t.lng("durationS") ?: 0).toInt(),
                 if (t.str("paymentMethod") == "cash") "Cash" else "Wallet", com.ninejaride.driver.state.Rider(t.str("rider") ?: "Rider"),
                 pickupKm = (t.lng("pickupDistanceM") ?: 0) / 1000.0, stopoverSeconds = (t.lng("stopoverS") ?: 0).toInt(), waitingSeconds = (t.lng("waitingS") ?: 0).toInt(),
+                rideId = t.str("id") ?: "", cashIssue = t.str("cashIssue"),
             )
         } ?: emptyList()
         val td = o.obj("today")
@@ -352,6 +353,13 @@ class Api(context: Context) {
     suspend fun reportProblem(key: String, topic: String, message: String) {
         client.call("POST", "/support/tickets", kotlinx.serialization.json.buildJsonObject { put("topic", kotlinx.serialization.json.JsonPrimitive(topic)); put("message", kotlinx.serialization.json.JsonPrimitive(message)) }.toString(), auth = true, headers = mapOf("Idempotency-Key" to key))
     }
+
+    /** The driver says the rider did not hand over the cash: the trip is held out of earnings and support is told. */
+    suspend fun reportCashNotReceived(rideId: String, key: String, message: String) {
+        client.call("POST", "/driver/rides/$rideId/cash-not-received", kotlinx.serialization.json.buildJsonObject { put("message", kotlinx.serialization.json.JsonPrimitive(message)) }.toString(), auth = true, headers = mapOf("Idempotency-Key" to key))
+    }
+
+    suspend fun cashReceived(rideId: String) { client.call("POST", "/driver/rides/$rideId/cash-received", "{}", auth = true) }
 
     suspend fun myReports(): List<com.ninejaride.core.ui.components.MyReport> = client.call("GET", "/support/tickets", auth = true)["items"]?.jsonArray?.map {
         val o = it.jsonObject

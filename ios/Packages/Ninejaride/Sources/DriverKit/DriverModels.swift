@@ -142,6 +142,11 @@ public struct TripRecord: Equatable, Identifiable, Sendable {
     public var pickupKm = 0.0
     public var stopoverSeconds = 0
     public var waitingSeconds = 0
+    /// The server's id for the trip, and (only for a cash trip the driver said was not paid) where support has got to with it:
+    /// "OPEN" or "BILL_PENDING" while it waits, "RECEIVED" or "BILLED" once settled.
+    public var rideId = ""
+    public var cashIssue: String?
+    public var paymentNotReceived: Bool { cashIssue == "OPEN" || cashIssue == "BILL_PENDING" }
     public var id: String { code }
 }
 

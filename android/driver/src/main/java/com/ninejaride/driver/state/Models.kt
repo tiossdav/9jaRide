@@ -114,7 +114,12 @@ data class TripRecord(
     val pickupKm: Double = 0.0,
     val stopoverSeconds: Int = 0,
     val waitingSeconds: Int = 0,
-)
+    /** The trip's id on the server, and where a "cash not received" report has got to (OPEN, BILL_PENDING), if one was made. */
+    val rideId: String = "",
+    val cashIssue: String? = null,
+) {
+    val paymentNotReceived: Boolean get() = cashIssue == "OPEN" || cashIssue == "BILL_PENDING"
+}
 
 enum class TxDirection { In, Out }
 
