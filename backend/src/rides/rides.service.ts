@@ -19,7 +19,7 @@ import { Batcher } from '../common/batcher';
 import { Category, keys } from '../dispatch/dispatch.types';
 import { PromoService } from '../promo/promo.service';
 import { SettingsService } from '../settings/settings.service';
-import { splitFare } from '../ledger/postings';
+import { splitFare, walletCode } from '../ledger/postings';
 import { PushService } from '../push/push.service';
 import { minOnlineBalanceKobo } from './location.service';
 import { vehicleLines } from '../fare/vehicle-line';
@@ -99,6 +99,13 @@ export class RidesService {
     const area = await this.settings.effective('service_area');
     if (!insideServiceArea(area, input.pickup.lat, input.pickup.lng)) {
       throw new ConflictException({ code: 'outside_service_area', message: `9jaRide drivers are not working at that pickup yet. We are in ${area.areas.map((a) => a.name).join(', ')} for now.` });
+    }
+    // a rider whose wallet is below zero (a trip they did not pay for was billed to them) clears it first
+    const owed = Number((await this.pool.query(
+      `SELECT COALESCE(SUM(e.amount_kobo), 0)::bigint AS balance FROM ledger_accounts a JOIN ledger_entries e ON e.account_id = a.id WHERE a.code = $1`, [walletCode(riderId)],
+    )).rows[0]?.balance ?? 0);
+    if (owed < 0) {
+      throw new ConflictException({ code: 'rider_owes', owedKobo: -owed, message: `You owe ₦${(-owed / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })} from a past trip. Top up your wallet to clear it, then you can book again.` });
     }
     return this.dispatch.requestRide(
       {

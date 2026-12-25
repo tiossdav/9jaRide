@@ -21,6 +21,7 @@ import { AssetTypes } from './pages/Catalog';
 import Promos from './pages/Promos';
 import { BonusAwards, BonusRules, Referrals } from './pages/Bonus';
 import TripReviews from './pages/TripReviews';
+import CashIssues from './pages/CashIssues';
 import Performance from './pages/Performance';
 import Businesses from './pages/Businesses';
 import Fleet from './pages/Fleet';
@@ -76,6 +77,7 @@ export default function App() {
         <Route path="setup/bonus-awards" element={<BonusAwards />} />
         <Route path="referrals" element={<Referrals />} />
         <Route path="trip-reviews" element={<TripReviews />} />
+        <Route path="cash-issues" element={<CashIssues />} />
         <Route path="fleet" element={<Fleet />} />
         <Route path="fleet/businesses" element={<Businesses />} />
         <Route path="fleet/:id" element={<FleetDetail />} />

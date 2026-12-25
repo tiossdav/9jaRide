@@ -148,6 +148,22 @@ export class MessagesService {
    * A driver's vehicle payment plan reached zero: tell them, in their Inbox and by notification, once per plan (the unique key makes a retry,
    * a double tap or a second settlement do nothing). Never throws.
    */
+  /** A short notice in someone's Inbox, with a push. Sent once per `dedupeKey`. Never throws: a notice must not undo what it reports. */
+  async notice(userId: string, app: 'rider' | 'driver', kind: string, title: string, body: string, dedupeKey: string): Promise<boolean> {
+    try {
+      const made = await this.pool.query(
+        `INSERT INTO user_messages (user_id, kind, title, body, dedupe_key) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
+        [userId, kind, title, body, dedupeKey],
+      );
+      if (!made.rowCount) return false;
+      await this.push.toUser(userId, { type: 'message', title, body }, app).catch((e) => this.log.warn(`notice push not sent: ${e}`));
+      return true;
+    } catch (e) {
+      this.log.error(`notice ${dedupeKey} failed for ${userId}: ${e}`);
+      return false;
+    }
+  }
+
   async vehiclePlanCompleted(userId: string, planId: string): Promise<boolean> {
     try {
       const title = 'Your vehicle payment plan is complete';
