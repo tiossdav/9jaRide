@@ -121,8 +121,8 @@ public struct BalanceCard: View {
     }
 }
 
-/// "POWERED BY" over the Rehoboth Technology and Inventions logo, centred at the bottom of the sign-in and sign-up forms. The words are spread across exactly the
-/// width of the logo. The logo comes in two colourings (white name for a dark screen, dark name for a light one) and follows the screen's appearance.
+/// The Rehoboth Technology and Inventions logo with "POWERED BY" above it (one picture, as supplied), centred at the bottom of the sign-in and sign-up forms.
+/// It comes in two colourings (light lettering for a dark screen, dark lettering for a light one) and follows the screen appearance.
 /// It steps aside while the keyboard is open.
 public struct PoweredBy: View {
     @State private var keyboardUp = false
@@ -132,20 +132,9 @@ public struct PoweredBy: View {
         Group {
             if !keyboardUp {
                 let dark = scheme == .dark
-                VStack(alignment: .leading, spacing: 7) {
-                    // the letters are spread so the P starts where the logo's mark starts and the Y ends where the H ends (the picture has about 1pt of clear edge each side)
-                    HStack(spacing: 0) {
-                        ForEach(Array("POWERED BY".enumerated()), id: \.offset) { i, ch in
-                            if i > 0 { Spacer(minLength: 0) }
-                            if ch == " " { Color.clear.frame(width: 6, height: 1) }
-                            else { Txt(String(ch), 12, 700, color: dark ? Color(hex: 0xCFE3CB) : Color(hex: 0x0D520D), maxLines: 1) }
-                        }
-                    }.frame(width: 118).padding(.leading, 1)
-                    Image(dark ? "rehoboth_on_dark" : "rehoboth_on_light").resizable().scaledToFit().frame(width: 122, height: 36)
-                        .accessibilityLabel("Rehoboth Technology and Inventions Ltd")
-                }
-                .frame(width: 122, alignment: .leading)
-                .frame(maxWidth: .infinity).padding(.bottom, 24)
+                Image(dark ? "powered_on_dark" : "powered_on_light").resizable().scaledToFit().frame(width: 150)
+                    .accessibilityLabel("Powered by Rehoboth Technology and Inventions Ltd")
+                    .frame(maxWidth: .infinity).padding(.bottom, 24)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
