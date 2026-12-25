@@ -19,6 +19,7 @@ import { FleetEngineModule } from './fleet-engine/fleet-engine.module';
 import { FilesModule } from './files/files.module';
 import { ConsoleModule } from './console/console.module';
 import { VehiclePlansModule } from './vehicle-plans/vehicle-plans.module';
+import { CashIssuesModule } from './cash-issues/cash-issues.module';
 import { HealthController } from './common/health.controller';
 import { InfraModule } from './common/infra.module';
 import { DispatchModule } from './dispatch/dispatch.module';
@@ -38,6 +39,6 @@ import { TripBufferModule } from './rides/trip-buffer.module';
 
 @Module({
   controllers: [HealthController],
-  imports: [TripBufferModule, ScheduleModule.forRoot(), InfraModule, SecurityModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, SupportChatModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RiderKycModule, RecordingsModule, BonusModule, PerformanceModule],
+  imports: [CashIssuesModule, TripBufferModule, ScheduleModule.forRoot(), InfraModule, SecurityModule, SettingsModule, CatalogModule, AuthModule, LedgerModule, FareModule, PaymentsModule, DispatchModule, RidesModule, SafetyModule, AdminModule, ApplicationDraftsModule, ConsoleModule, FilesModule, FleetModule, FleetEngineModule, DriverProfileModule, VehiclePlansModule, TeamModule, StakeholdersModule, PromoModule, SupportModule, SupportChatModule, AppConfigModule, HomeContentModule, PushModule, MapsModule, RiderKycModule, RecordingsModule, BonusModule, PerformanceModule],
 })
 export class AppModule {}

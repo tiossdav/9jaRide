@@ -186,6 +186,16 @@ export class NotificationsService {
           WHERE a.status = 'PENDING_APPROVAL' OR COALESCE(a.approved_at, a.settled_at, a.created_at) > now() - ${window} ORDER BY a.created_at DESC LIMIT 300`,
       )) put({ id: `adjust:${a.id}`, type: 'payment', severity: 'info', title: 'Adjustment waiting for approval', text: `${a.kind} of ${naira(a.amount_kobo)} for ${a.full_name}.`, at: a.created_at, link: '/finances/adjustments' }, a.status === 'PENDING_APPROVAL', a.done_at);
     }
+    if (allowed.has('support')) {
+      // a driver says the cash for a trip was not handed over: it stays open until support settles it
+      for (const c of await this.q(
+        `SELECT i.ride_id, i.status, i.opened_at, i.resolved_at, r.short_code, d.full_name FROM ride_cash_issues i JOIN rides r ON r.id = i.ride_id JOIN users d ON d.id = i.driver_id
+          WHERE i.status IN ('OPEN', 'BILL_PENDING') OR i.resolved_at > now() - ${window} ORDER BY i.opened_at DESC LIMIT 300`,
+      )) {
+        const stale = c.status === 'OPEN' && Date.now() - new Date(c.opened_at).getTime() > 7 * 86_400_000;
+        put({ id: `cash:${c.ride_id}`, type: 'support', severity: stale ? 'warning' : 'info', title: stale ? 'Cash not received: over 7 days' : 'Driver says the cash was not received', text: `${c.full_name} on trip ${c.short_code}.`, at: c.opened_at, link: '/cash-issues' }, c.status === 'OPEN' || c.status === 'BILL_PENDING', c.resolved_at);
+      }
+    }
     if (allowed.has('bonus')) {
       for (const b of await this.q(
         `SELECT b.id, b.kind, b.amount_kobo, b.created_at, b.status, b.decided_at, u.full_name FROM bonus_awards b JOIN users u ON u.id = b.user_id

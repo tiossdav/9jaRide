@@ -32,6 +32,7 @@ const NAV: { group: string; items: Item[] }[] = [
       { label: 'Live operations', icon: 'map', to: '/live', roles: OPS },
       { label: 'Live trip GPS', icon: 'pin', to: '/gps-monitoring', roles: OPS },
       { label: 'Trip Reviews', icon: 'shield', to: '/trip-reviews', roles: OPS, badge: 'reviews' },
+      { label: 'Cash not received', icon: 'wallet', to: '/cash-issues', roles: ['support', 'finance', 'admin'] },
       { label: 'Safety Center', icon: 'shield', to: '/safety', roles: OPS },
       { label: 'Users', icon: 'users', roles: OPS, children: [{ label: 'Drivers', icon: 'steer', to: '/drivers' }, { label: 'Driver Performance', icon: 'trend', to: '/performance' }, { label: 'Customers', icon: 'users', to: '/customers' }] },
       { label: 'Vehicles', icon: 'car', to: '/vehicles', roles: OPS },
@@ -72,7 +73,7 @@ const NAV: { group: string; items: Item[] }[] = [
 
 /** Breadcrumb trail for each page, like "Dashboard / Setup / Trip Fees". */
 const CRUMBS: [string, string[]][] = [
-  ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']], ['/trip-reviews', ['Operations', 'Trip Reviews']],
+  ['/gps-monitoring', ['Operations', 'Live trip GPS monitoring']], ['/trip-reviews', ['Operations', 'Trip Reviews']], ['/cash-issues', ['Operations', 'Cash not received']],
   ['/live', ['Operations', 'Live operations']], ['/finances/revenue', ['Finances', 'Revenue']], ['/finances/ledger', ['Finances', 'Ledger']], ['/safety', ['Operations', 'Safety Center']], ['/customers', ['Users', 'Customers']],
   ['/setup/bonus-rules', ['Setup', 'Bonus Rules']], ['/setup/bonus-awards', ['Setup', 'Bonus Awards']], ['/referrals', ['Referrals']], ['/trips', ['Trips']], ['/recordings', ['Operations', 'Trip Recordings']], ['/pricing', ['Setup', 'Trip Fees']], ['/setup/zones', ['Setup', 'Pricing Zones']], ['/setup/asset-types', ['Setup', 'Asset Type']], ['/setup/revenue', ['Setup', 'Revenue Setup']], ['/setup/cancellation', ['Setup', 'Cancellation Policy']], ['/setup/reminders', ['Setup', 'Driver reminders']], ['/setup/operating-area', ['Setup', 'Operating Area']], 
   ['/finances/payout', ['Finances', 'Payout']], ['/finances/stakeholders', ['Finances', 'Payout']], ['/promo', ['Promo']], ['/support', ['Support']], ['/performance', ['Users', 'Driver Performance']], ['/drivers', ['Users', 'Drivers']], ['/onboarding', ['Users', 'Drivers', 'Onboarding']],

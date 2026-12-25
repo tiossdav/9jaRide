@@ -7,6 +7,7 @@ import { PG_POOL, REDIS } from '../common/infra.module';
 import { FilesService } from '../files/files.service';
 import { FleetService } from '../fleet/fleet.service';
 import { vehicleLines } from '../fare/vehicle-line';
+import { CashIssuesService } from '../cash-issues/cash-issues.service';
 import { splitFare } from '../ledger/postings';
 import { DayTrip, summariseDay } from './day-earnings';
 import { SettingsService } from '../settings/settings.service';
@@ -22,6 +23,7 @@ export class DriverProfileService {
     private readonly files: FilesService,
     private readonly plans: VehiclePlansService,
     private readonly settings: SettingsService,
+    private readonly cashIssues: CashIssuesService,
     private readonly fleet: FleetService,
     private readonly savings: VehicleSavingsService,
   ) {}
@@ -81,6 +83,8 @@ export class DriverProfileService {
     const lines = await vehicleLines(this.pool, rows.map((r) => r.id));
     // the fare as the rider was charged it, line by line, so the driver's log shows every part (distance, time, waiting, stopover, tax...)
     const fareLines = rows.length ? (await this.pool.query(`SELECT ride_id, kind, label, amount_kobo FROM ride_fare_lines WHERE ride_id = ANY($1) ORDER BY ride_id, position`, [rows.map((r) => r.id)])).rows : [];
+    // trips whose cash the driver said was not received: shown, but their money is out of the totals until support settles them
+    const waiting = await this.cashIssues.statusFor(driverId, rows.map((r) => r.id));
     const items: any[] = [];
     for (const t of rows) {
       const rules = await this.settings.effective('revenue', t.created_at);
@@ -89,11 +93,12 @@ export class DriverProfileService {
         waitingS: t.waiting_s, stopoverS: t.stopover_s, pickupDistanceM: Number(t.pickup_m),
         fareLines: withStandardLines(fareLines.filter((l) => l.ride_id === t.id).map((l) => ({ kind: l.kind as string, label: l.label as string, amountKobo: Number(l.amount_kobo) }))).map((l) => ({ label: l.label, amountKobo: l.amountKobo })),
         serviceRatePercent: rules.commissionBps / 100,
+        paymentNotReceived: ['OPEN', 'BILL_PENDING'].includes(waiting.get(t.id) ?? ''), cashIssue: waiting.get(t.id) ?? null,
         id: t.id, code: t.short_code, at: t.finished_at, paymentMethod: t.payment_method, pickup: t.pickup_address, dropoff: t.dropoff_address, rider: t.rider.split(' ')[0],
         totalKobo: Number(t.total_kobo), taxKobo: Number(t.tax_kobo), commissionKobo: commission, bookingFeeKobo: booking, earnedKobo: driverShare, vehicleDeductionKobo: Number(t.vehicle_kobo), keptKobo: driverShare - Number(t.vehicle_kobo), serviceChargeKobo: commission, payoutBeforeVehicleKobo: driverShare, vehicle: lines.get(t.id) ?? null, otherDeductions: [], netPayoutKobo: driverShare - Number(t.vehicle_kobo), distanceM: t.distance_m, durationS: t.duration_s, today: t.today,
       });
     }
-    const today = items.filter((i) => i.today);
+    const today = items.filter((i) => i.today && !i.paymentNotReceived);
     return {
       items,
       today: {
@@ -114,6 +119,7 @@ export class DriverProfileService {
               (COALESCE((SELECT x.amount_kobo FROM vehicle_deductions x WHERE x.ride_id = r.id), 0) + COALESCE((SELECT x.amount_kobo FROM vehicle_payment_contributions x WHERE x.ride_id = r.id), 0))::bigint AS vehicle_kobo
          FROM rides r JOIN ride_fares f ON f.ride_id = r.id
         WHERE r.driver_id = $1 AND r.status = 'TRIP_COMPLETED' AND (f.created_at AT TIME ZONE 'Africa/Lagos')::date = $2::date
+          AND NOT EXISTS (SELECT 1 FROM ride_cash_issues i WHERE i.ride_id = r.id AND i.status IN ('OPEN', 'BILL_PENDING'))
         ORDER BY f.created_at`,
       [driverId, day],
     );
