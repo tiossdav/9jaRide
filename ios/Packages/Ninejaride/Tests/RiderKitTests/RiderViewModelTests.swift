@@ -451,7 +451,8 @@ final class RiderViewModelTests: XCTestCase {
         await eventually("asked again") { server.seen.filter { $0.path.hasPrefix("/rides/r1") }.count > before }
         // a ride that is over is not watched again
         vm.ride = vm.ride.map { var r = $0; r.status = "TRIP_COMPLETED"; return r }
-        vm.pollJob?.cancel()
+        vm.pollJob?.cancel(); vm.stopHelpers()
+        try? await Task.sleep(nanoseconds: 100_000_000) // anything already on its way has landed
         let n = server.seen.count
         vm.onVisible(true)
         try? await Task.sleep(nanoseconds: 60_000_000)
