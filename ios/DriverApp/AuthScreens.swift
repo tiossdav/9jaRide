@@ -21,6 +21,7 @@ struct SignInScreen: View {
             PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
             Txt(vm.message ?? "We'll send a one-time code to confirm it's you.", 12.5, 500, color: vm.message != nil ? C.red : C.muted)
             Btn("Continue", enabled: vm.phoneValid && !vm.busy) { vm.startSignIn() }
+            LegalLine(privacy: Legal.driverPrivacy)
             HStack(spacing: 0) {
                 Txt("New to 9jaRide Pro?  ", 13, 500, color: C.muted)
                 Button { vm.message = nil; vm.push(.signUp) } label: { Txt("Create account", 13, 700, color: C.greenAccent) }

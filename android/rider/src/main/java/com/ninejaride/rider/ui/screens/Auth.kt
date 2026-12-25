@@ -141,6 +141,7 @@ fun SignUpScreen(vm: RiderViewModel) {
         Field("Email (optional)", vm.email, { vm.email = it; vm.message = null }, "you@example.com", KeyboardType.Email)
         Txt(vm.message ?: if (!vm.emailOk) "That email address does not look right." else "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null || !vm.emailOk) C.RedText else C.Muted)
         Btn("Continue", { vm.sendCode(needName = true) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && vm.emailOk && !vm.busy)
+        com.ninejaride.core.ui.components.LegalLine(com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("Already have an account?  ", 13f, 500, C.Muted)
@@ -156,6 +157,7 @@ fun SignInScreen(vm: RiderViewModel) {
         Field("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true, prefix = "🇳🇬")
         Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.RedText else C.Muted)
         Btn("Continue", { vm.sendCode(needName = false) }, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
+        com.ninejaride.core.ui.components.LegalLine(com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY)
         Gap(8.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt("New to 9jaRide?  ", 13f, 500, C.Muted)

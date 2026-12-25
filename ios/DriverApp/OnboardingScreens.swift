@@ -17,6 +17,7 @@ struct SignUpScreen: View {
                     PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
                     Txt(vm.message ?? "We will send a one-time code to confirm it is you.", 12.5, 500, color: vm.message != nil ? C.red : C.muted)
                     Btn("Continue", enabled: vm.phoneValid && vm.fullName.trimmingCharacters(in: .whitespaces).count >= 2 && !vm.busy) { vm.startSignUp() }
+                    LegalLine(privacy: Legal.driverPrivacy)
                     HStack(spacing: 0) {
                         Txt("Already have an account?  ", 13, 500, color: C.muted)
                         Button { vm.message = nil; vm.pop() } label: { Txt("Sign in", 13, 700, color: C.greenAccent) }

@@ -28,3 +28,21 @@ export function Todo({ children }: { children: React.ReactNode }) {
 export function Draft({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-[#f2c14e]/50 bg-[#f2c14e]/10 p-4 text-sm text-[#f2e3b0]">{children}</p>;
 }
+
+/** A simple table for the legal text: a header row, then the rows. */
+export function LegalTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+  return (
+    <div className="mt-3 overflow-x-auto rounded-lg border border-white/10">
+      <table className="w-full min-w-[520px] text-left text-[14px] leading-[1.5]">
+        <thead className="bg-white/5 text-soft">
+          <tr>{head.map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t border-white/10 align-top">{r.map((c, j) => <td key={j} className="px-3 py-2">{c}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

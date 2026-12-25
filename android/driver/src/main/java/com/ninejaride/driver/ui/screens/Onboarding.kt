@@ -61,6 +61,7 @@ fun SignUpScreen(vm: DriverViewModel) {
             InputField("Mobile number", vm.phoneDigits, vm::onPhoneChange, "0803 000 0010", KeyboardType.Phone, phone = true)
             Txt(vm.message ?: "We will send a one-time code to confirm it is you.", 12.5f, 500, if (vm.message != null) C.Red else C.Muted)
             Btn("Continue", vm::startSignUp, Modifier.fillMaxWidth(), enabled = vm.phoneValid && vm.fullName.trim().length >= 2 && !vm.busy)
+            com.ninejaride.core.ui.components.LegalLine(com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Txt("Already have an account?  ", 13f, 500, C.Muted)
                 Txt("Sign in", 13f, 700, C.GreenAccent, Modifier.tap({ vm.message = null; vm.pop() }, "Sign in"))

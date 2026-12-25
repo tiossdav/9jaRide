@@ -42,6 +42,7 @@ struct SignUpScreen: View {
             InputField("Email (optional)", text: $vm.email, placeholder: "you@example.com", keyboard: .emailAddress, capitalization: .never)
             Txt(vm.message ?? (vm.emailOk ? "We will send a one-time code to confirm it is you." : "That email address does not look right."), 12.5, 500, color: (vm.message != nil || !vm.emailOk) ? C.redText : C.muted)
             Btn("Continue", enabled: vm.phoneValid && vm.fullName.trimmingCharacters(in: .whitespaces).count >= 2 && vm.emailOk && !vm.busy) { vm.sendCode(needName: true) }
+            LegalLine(privacy: Legal.riderPrivacy)
             HStack(spacing: 0) {
                 Txt("Already have an account?  ", 13, 500, color: C.muted)
                 Button { vm.message = nil; vm.pop(); vm.push(.signIn) } label: { Txt("Sign in", 13, 700, color: C.greenAccent) }
@@ -57,6 +58,7 @@ struct SignInScreen: View {
             PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
             Txt(vm.message ?? "We will send a one-time code to confirm it is you.", 12.5, 500, color: vm.message != nil ? C.redText : C.muted)
             Btn("Continue", enabled: vm.phoneValid && !vm.busy) { vm.sendCode(needName: false) }
+            LegalLine(privacy: Legal.riderPrivacy)
             HStack(spacing: 0) {
                 Txt("New to 9jaRide?  ", 13, 500, color: C.muted)
                 Button { vm.message = nil; vm.pop(); vm.push(.signUp) } label: { Txt("Create account", 13, 700, color: C.greenAccent) }

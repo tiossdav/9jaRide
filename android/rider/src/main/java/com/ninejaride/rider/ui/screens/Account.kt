@@ -57,6 +57,7 @@ private const val SUPPORT_EMAIL = "support@9jaridepro.com"
 /** The rider's Account, laid out as the driver's Profile is: the picture, the name and what they are, three small figures, then the menu. */
 @Composable
 fun AccountTab(vm: RiderViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val privacy = com.ninejaride.core.ui.components.AmountPrivacy
     val name = vm.profile?.name?.ifBlank { null } ?: "Rider"
     val scheduled = vm.schedules.sumOf { s -> s.rides.count { it.status == "SCHEDULED" } }
@@ -81,6 +82,8 @@ fun AccountTab(vm: RiderViewModel) {
                 MenuRow(Ic.Wallet, "Wallet", vm.wallet?.let { privacy.shown(naira(it.availableKobo)) + " available" } ?: "Top up and pay for trips", { vm.refreshWallet(); vm.push(Dest.Wallet) })
                 MenuRow(Ic.Gift, "Refer a friend", "Share 9jaRide", { vm.push(Dest.Refer) })
                 MenuRow(Ic.Home, "Appearance", when (vm.appearance) { "light" -> "Light"; "dark" -> "Dark"; else -> "Match my phone" }, { vm.dialog = Dialog.Appearance })
+                MenuRow(Ic.ShieldCheck, "Privacy policy", "How we use your information", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.RIDER_PRIVACY) })
+                MenuRow(Ic.Info, "Terms of use", "The agreement for using the app", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.TERMS) })
                 Gap(6.dp)
                 MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.RedText, titleColor = C.RedText, showChevron = false)
                 MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.RedText, titleColor = C.RedText, showChevron = false)

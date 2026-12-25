@@ -110,6 +110,8 @@ struct ProfileScreen: View {
                     MenuRow(Ic.car, "Vehicle", detail: "Everything about your vehicle") { vm.push(.vehicleDetails) }
                     MenuRow(Ic.gift, "Bonus eligibility", detail: "Daily bonus targets") { vm.push(.bonus) }
                     MenuRow(Ic.home, "Appearance", detail: ["light": "Light", "dark": "Dark"][vm.appearance] ?? "Match my phone") { vm.dialog = .appearance }
+                    MenuRow(Ic.shieldCheck, "Privacy policy", detail: "How we use your information") { UIApplication.shared.open(Legal.driverPrivacy) }
+                    MenuRow(Ic.info, "Terms of use", detail: "The agreement for using the app") { UIApplication.shared.open(Legal.terms) }
                     MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
                     MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
                 }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)

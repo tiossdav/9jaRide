@@ -120,6 +120,7 @@ fun SignInScreen(vm: DriverViewModel) {
             }
             Txt(vm.message ?: "We'll send a one-time code to confirm it's you.", 12.5f, 500, if (vm.message != null) C.Red else C.Muted)
             Btn("Continue", vm::startSignIn, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
+            com.ninejaride.core.ui.components.LegalLine(com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
             Gap(18.dp)
             if (!vm.demo) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Txt("New to 9jaRide Pro?  ", 13f, 500, C.Muted)

@@ -28,6 +28,29 @@ public struct AuthFrame<Content: View>: View {
     }
 }
 
+/// Where the privacy policy and terms live: on the website, one policy for riders and one for drivers. The apps open them in the browser.
+public enum Legal {
+    public static let terms = URL(string: "https://9jaridepro.com/terms/")!
+    public static let riderPrivacy = URL(string: "https://9jaridepro.com/privacy/rider/")!
+    public static let driverPrivacy = URL(string: "https://9jaridepro.com/privacy/driver/")!
+}
+
+/// "By continuing you agree to our Terms of use and Privacy policy", both tappable. Shown under Continue on the sign-in and sign-up screens.
+public struct LegalLine: View {
+    let privacy: URL
+    public init(privacy: URL) { self.privacy = privacy }
+    public var body: some View {
+        VStack(spacing: 2) {
+            Txt("By continuing you agree to our", 12, 500, color: C.muted, align: .center)
+            HStack(spacing: 0) {
+                Link(destination: Legal.terms) { Txt("Terms of use", 12, 700, color: C.greenAccent) }
+                Txt(" and ", 12, 500, color: C.muted)
+                Link(destination: privacy) { Txt("Privacy policy", 12, 700, color: C.greenAccent) }
+            }
+        }.frame(maxWidth: .infinity)
+    }
+}
+
 
 public struct EmptyState: View {
     let icon: [String]
