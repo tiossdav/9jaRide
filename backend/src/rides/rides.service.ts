@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { BonusService } from '../bonus/bonus.module';
 import { TripSafetyService } from './trip-safety.service';
 import { StopoverService } from './stopover.service';
@@ -770,6 +770,78 @@ export class RidesService {
       [rideId, staffId],
     );
     return (res.rowCount ?? 0) > 0;
+  }
+
+  // ------------------------------------------------------------------ owner's tool for a stuck trip (see rides/ops-trips.controller.ts)
+
+  /** A ride by its short code (or id), with what the tool needs to see. Null when there is none. */
+  async opsFind(ref: string) {
+    const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+    const { rows } = await this.pool.query(
+      `SELECT r.id, r.short_code, r.status, r.driver_id, r.rider_id, r.payment_method, r.payment_status,
+              (SELECT created_at FROM ride_status_history WHERE ride_id = r.id AND to_status = 'IN_TRANSIT' ORDER BY id DESC LIMIT 1) AS started_at,
+              q.distance_m AS quoted_distance_m, q.duration_s AS quoted_duration_s, f.total_kobo AS fare_kobo,
+              t.trip_m, t.trip_anchor,
+              (SELECT COALESCE(SUM(h.amount_kobo), 0)::bigint FROM wallet_holds h WHERE h.ride_id = r.id AND h.status = 'ACTIVE') AS held_kobo
+         FROM rides r LEFT JOIN fare_quotes q ON q.id = r.fare_quote_id LEFT JOIN ride_fares f ON f.ride_id = r.id LEFT JOIN ride_tracking t ON t.ride_id = r.id
+        WHERE ${isId ? 'r.id = $1::uuid' : 'r.short_code = upper($1)'}`, [ref]);
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Ends a trip that is stuck in transit (the driver's phone is gone), through the same completion the driver's End trip runs: the fare is worked out,
+   * the rider is charged or the cash debt posted, the driver is paid and freed. With `confirm` false it only says what it would do.
+   * The end time is the last reading the server recorded, unless the owner names one; the distance is what the server recorded, unless the owner names one.
+   */
+  async opsEndTrip(ref: string, o: { endedAtMs?: number; distanceM?: number; confirm: boolean }) {
+    const r = await this.opsFind(ref);
+    if (!r) throw new NotFoundException('no ride with that code');
+    if (r.status !== 'IN_TRANSIT' || !r.driver_id) throw new ConflictException({ code: 'wrong_state', message: `this ride is ${r.status}; only a trip that is still in transit can be ended` });
+    await this.trail.flush(r.driver_id).catch((e) => this.log.error(`could not save the trail for ${r.id}: ${e}`));
+    await this.tracking.sync(r.id).catch((e) => this.log.error(`could not save the tracking for ${r.id}: ${e}`));
+    const fresh = await this.opsFind(r.id);
+    const startMs = fresh.started_at ? new Date(fresh.started_at).getTime() : null;
+    const lastReadingMs = Number(fresh.trip_anchor?.atMs) || null;
+    const endedAtMs = o.endedAtMs ?? lastReadingMs;
+    if (!startMs) throw new ConflictException({ code: 'no_start', message: 'the start of this trip was never recorded, so its time cannot be worked out' });
+    if (!endedAtMs) throw new BadRequestException({ code: 'no_end_time', message: 'no location reading was recorded for this trip: say when it ended (endedAt)' });
+    if (endedAtMs <= startMs || endedAtMs > Date.now() + 60_000) throw new BadRequestException({ code: 'bad_end_time', message: 'endedAt must be after the trip started and not in the future' });
+    const recordedM = Number(fresh.trip_m) || 0;
+    const distanceM = o.distanceM ?? (recordedM > 0 ? recordedM : Number(fresh.quoted_distance_m) || 0);
+    const durationS = Math.round((endedAtMs - startMs) / 1000);
+    const summary = {
+      rideCode: fresh.short_code, rideId: fresh.id, paymentMethod: fresh.payment_method, heldKobo: Number(fresh.held_kobo),
+      startedAt: new Date(startMs).toISOString(), endedAt: new Date(endedAtMs).toISOString(), endTimeFrom: o.endedAtMs ? 'you' : 'the last location reading',
+      distanceM, distanceFrom: o.distanceM != null ? 'you' : recordedM > 0 ? 'the distance the server recorded' : 'the distance the rider was quoted (nothing was recorded)',
+      durationS, quotedDistanceM: Number(fresh.quoted_distance_m) || null, quotedDurationS: Number(fresh.quoted_duration_s) || null,
+    };
+    if (!o.confirm) return { done: false, wouldDo: 'end the trip, charge the fare and pay the driver (nothing has been changed)', ...summary };
+    const fare = await this.complete(fresh.driver_id, fresh.id, { distanceM, durationS, waitingS: 0 }, { endedAtMs });
+    return { done: true, ...summary, fare: { totalKobo: fare.totalKobo, taxKobo: fare.taxKobo, driverEarnKobo: (fare as any).driverEarnKobo ?? null, paymentMethod: fare.paymentMethod, paymentStatus: fare.paymentStatus } };
+  }
+
+  /** Cancels a ride that has a driver on it, for no charge (the trip did not happen): the hold is let go and the driver is freed. Repeating it changes nothing. */
+  async opsCancelTrip(ref: string, o: { reason: string; confirm: boolean }) {
+    const r = await this.opsFind(ref);
+    if (!r) throw new NotFoundException('no ride with that code');
+    if (r.status === 'CANCELLED_BY_SYSTEM') return { done: false, alreadyCancelled: true, rideCode: r.short_code };
+    if (!['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT'].includes(r.status)) throw new ConflictException({ code: 'wrong_state', message: `this ride is ${r.status}; only a ride with a driver on it that has not finished can be cancelled here` });
+    const summary = { rideCode: r.short_code, rideId: r.id, status: r.status, paymentMethod: r.payment_method, heldKobo: Number(r.held_kobo) };
+    if (!o.confirm) return { done: false, wouldDo: 'cancel the ride for no charge, let go of the rider\'s held money and free the driver (nothing has been changed)', ...summary };
+    const moved = await this.ledger.withTransaction(async (client) => {
+      const upd = await client.query(
+        `UPDATE rides SET status = 'CANCELLED_BY_SYSTEM', cancel_reason = $2, updated_at = now(), payment_status = CASE WHEN payment_status = 'HELD' THEN 'UNPAID' ELSE payment_status END
+          WHERE id = $1 AND status IN ('DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_TRANSIT')`, [r.id, o.reason]);
+      if (!upd.rowCount) return false;
+      await client.query(`INSERT INTO ride_status_history (ride_id, from_status, to_status, reason) VALUES ($1, $2, 'CANCELLED_BY_SYSTEM', $3)`, [r.id, r.status, o.reason]);
+      await this.ledger.releaseHold(client, r.id);
+      return true;
+    });
+    if (moved) {
+      await this.tracking.finish(r.id).catch((e) => this.log.error(`could not close tracking for ${r.id}: ${e}`));
+      if (r.driver_id) await this.releaseDriver(r.driver_id, r.id);
+    }
+    return { done: moved, ...summary };
   }
 
   // ------------------------------------------------------------------ cancellation
