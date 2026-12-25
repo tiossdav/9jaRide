@@ -200,7 +200,6 @@ fun ProfileScreen(vm: DriverViewModel) {
                     MenuRow(Ic.Info, "Terms of use", "The agreement for using the app", { com.ninejaride.core.ui.components.Legal.open(ctx, com.ninejaride.core.ui.components.Legal.TERMS) })
                     Gap(6.dp)
                     MenuRow(Ic.Logout, "Log out", null, { vm.dialog = Dialog.Logout }, tint = C.Red, titleColor = C.Red, showChevron = false)
-                    MenuRow(Ic.Trash, "Delete account", null, { vm.push(Dest.DeleteAccount) }, tint = C.Red, titleColor = C.Red, showChevron = false)
                 }
             },
         )
@@ -274,6 +273,7 @@ fun PersonalDetailsScreen(vm: DriverViewModel) {
                     LabeledBox("Address", p.kinAddress)
                 }
                 Txt("Your phone number cannot be changed. To change anything else, contact support.", 12.5f, 500, C.Muted)
+                Txt("Delete account", 12f, 500, C.Faint, Modifier.fillMaxWidth().padding(top = 18.dp).tap({ vm.push(Dest.DeleteAccount) }, "Delete account"), align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         if (adding) {
@@ -392,7 +392,11 @@ fun DeleteAccountScreen(vm: DriverViewModel) {
     val ctx = LocalContext.current
     val checks = vm.deleteBlockers
     val blocked = checks.any { !it.ok }
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
+    val saved = vm.vehicleSavings?.savedKobo ?: 0L
+    var understood by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize()) {
         ScreenHeader("Delete account", "Review before you continue", vm::pop)
         Column(Modifier.weight(1f).softScroll().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (blocked) {
@@ -411,13 +415,34 @@ fun DeleteAccountScreen(vm: DriverViewModel) {
                     if (c.action != null) Btn(c.action, { vm.push(Dest.FundWallet) }, Modifier.width(84.dp), height = 38.dp, size = 13.5f)
                 }
             }
+            if (saved > 0) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Raised).border(1.dp, C.Border, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt("You still have vehicle savings", 15f, 800)
+                    Txt("You have ${naira(saved, true)} saved toward your vehicle. Deleting your account does not pay it out by itself. Contact support from the number on your account and we will refund it within 30 days.", 13.5f, 500, C.Muted)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (understood) C.GreenAccent else Color.Transparent).border(2.dp, C.GreenAccent, RoundedCornerShape(6.dp))
+                            .tap({ understood = !understood }, "I understand my savings are not paid out automatically"),
+                        contentAlignment = Alignment.Center,
+                    ) { if (understood) Icon24(Ic.Check, Color.White, 14.dp, 3f) }
+                    Txt("I understand my savings are not paid out automatically and I will contact support to get them refunded.", 13.5f, 500, C.Muted, Modifier.weight(1f))
+                }
+            }
             Txt("Our support team deletes your account once you ask, after confirming it is you. We then remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5f, 500, C.Muted)
         }
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Nothing is removed by a button in the app: it writes to support, who confirm and delete (the same way the rider app does).
-            Btn("Ask support to delete my account", { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL?subject=Delete my account"))) }, Modifier.fillMaxWidth(), kind = BtnKind.Danger, enabled = !blocked)
+            Btn("Ask support to delete my account", { confirming = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger, enabled = !blocked && (saved <= 0 || understood))
             Btn("Back to profile", vm::pop, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
         }
+    }
+    if (confirming) SheetOverlay(onDismiss = { confirming = false }) {
+        Txt("Delete your account?", 20f, 800)
+        Txt("This cannot be undone. Your profile and documents are removed. Trip and payment records we must keep are kept without your personal details.", 14f, 500, C.Muted)
+        Btn("Yes, ask support to delete it", { confirming = false; ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL?subject=Delete my account"))) }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)
+        Btn("Cancel", { confirming = false }, Modifier.fillMaxWidth(), kind = BtnKind.Outline)
+    }
     }
 }
 

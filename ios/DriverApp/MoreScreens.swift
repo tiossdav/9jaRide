@@ -113,7 +113,6 @@ struct ProfileScreen: View {
                     MenuRow(Ic.shieldCheck, "Privacy policy", detail: "How we use your information") { UIApplication.shared.open(Legal.driverPrivacy) }
                     MenuRow(Ic.info, "Terms of use", detail: "The agreement for using the app") { UIApplication.shared.open(Legal.terms) }
                     MenuRow(Ic.logout, "Log out", danger: true) { vm.dialog = .logout }.padding(.top, 6)
-                    MenuRow(Ic.trash, "Delete account", danger: true) { vm.push(.deleteAccount) }
                 }.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
             })
         }
@@ -177,6 +176,7 @@ struct PersonalDetailsScreen: View {
                             LabeledBox("Phone number", p.kinPhone); LabeledBox("Address", p.kinAddress)
                         }
                         Txt("Your phone number cannot be changed. To change anything else, contact support.", 12.5, 500, color: C.muted)
+                        Button { vm.push(.deleteAccount) } label: { Txt("Delete account", 12, 500, color: C.faint).frame(maxWidth: .infinity).padding(.top, 18) }.buttonStyle(.plain)
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
             }
@@ -297,9 +297,12 @@ struct HelpScreen: View {
 struct DeleteAccountScreen: View {
     @Bindable var vm: DriverViewModel
     @Environment(\.openURL) private var openURL
+    @State private var understood = false
+    @State private var confirming = false
     var body: some View {
         let checks = vm.deleteBlockers
         let blocked = checks.contains { !$0.ok }
+        let saved = vm.vehicleSavings?.savedKobo ?? 0
         ScreenPage {
             VStack(spacing: 0) {
                 ScreenHeader("Delete account", onBack: { vm.pop() })
@@ -321,16 +324,36 @@ struct DeleteAccountScreen: View {
                                 if let a = c.action { Btn(a, height: 38, size: 13.5, fullWidth: false) { vm.push(.fundWallet) }.frame(minWidth: 84) }
                             }.padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
                         }
+                        if saved > 0 {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Txt("You still have vehicle savings", 15, 800)
+                                Txt("You have \(naira(saved, forceDecimals: true)) saved toward your vehicle. Deleting your account does not pay it out by itself. Contact support from the number on your account and we will refund it within 30 days.", 13.5, 500, color: C.muted)
+                            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(C.raised, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+                            HStack(alignment: .top, spacing: 12) {
+                                Button { understood.toggle() } label: {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 6).fill(understood ? C.greenAccent : Color.clear)
+                                        RoundedRectangle(cornerRadius: 6).stroke(C.greenAccent, lineWidth: 2)
+                                        if understood { Icon24(Ic.check, .white, 14, stroke: 3) }
+                                    }.frame(width: 22, height: 22)
+                                }.buttonStyle(.plain).accessibilityLabel("I understand my savings are not paid out automatically")
+                                Txt("I understand my savings are not paid out automatically and I will contact support to get them refunded.", 13.5, 500, color: C.muted)
+                            }
+                        }
                         Txt("Our support team deletes your account once you ask, after confirming it is you. We then remove your name, phone, email and NIN. Trip and payment records are kept without your personal details.", 12.5, 500, color: C.muted)
                     }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 36)
                 }
                 VStack(spacing: 10) {
                     // Nothing is removed by a button in the app: it writes to support, who confirm and delete (the same way the rider app does).
-                    Btn("Ask support to delete my account", kind: .danger, enabled: !blocked) { if let u = URL(string: "mailto:\(supportEmail)?subject=Delete%20my%20account") { openURL(u) } }
+                    Btn("Ask support to delete my account", kind: .danger, enabled: !blocked && (saved <= 0 || understood)) { confirming = true }
                     Btn("Back to profile", kind: .outline) { vm.pop() }
                 }.padding(20)
             }
         }
+        .alert("Delete your account?", isPresented: $confirming) {
+            Button("Yes, ask support to delete it", role: .destructive) { if let u = URL(string: "mailto:\(supportEmail)?subject=Delete%20my%20account") { openURL(u) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("This cannot be undone. Your profile and documents are removed. Trip and payment records we must keep are kept without your personal details.") }
     }
 }
 

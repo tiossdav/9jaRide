@@ -4,7 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -27,16 +35,28 @@ object Legal {
     }
 }
 
-/** "By continuing you agree to the Terms of use and the Privacy policy", both tappable. Shown under Continue on the sign-in and sign-up screens. */
+/**
+ * The agreement box shown above Continue on the sign-in and sign-up screens: "I agree to the Terms of use and the Privacy policy", both tappable.
+ * Continue stays off until the box is ticked (the screen passes `agreed` to the button's `enabled`).
+ */
 @Composable
-fun LegalLine(privacyUrl: String, modifier: Modifier = Modifier) {
+fun LegalAgree(agreed: Boolean, onChange: (Boolean) -> Unit, privacyUrl: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Txt("By continuing you agree to our", 12f, 500, C.Muted, align = TextAlign.Center)
-        Row(horizontalArrangement = Arrangement.Center) {
-            Txt("Terms of use", 12f, 700, C.GreenAccent, Modifier.tap({ Legal.open(ctx, Legal.TERMS) }, "Terms of use"))
-            Txt(" and ", 12f, 500, C.Muted)
-            Txt("Privacy policy", 12f, 700, C.GreenAccent, Modifier.tap({ Legal.open(ctx, privacyUrl) }, "Privacy policy"))
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (agreed) C.GreenAccent else Color.Transparent).border(2.dp, C.GreenAccent, RoundedCornerShape(6.dp))
+                .tap({ onChange(!agreed) }, if (agreed) "Untick the agreement" else "Tick to agree to the Terms of use and Privacy policy", role = Role.Checkbox),
+            contentAlignment = Alignment.Center,
+        ) { if (agreed) Icon24(Ic.Check, Color.White, 14.dp, 3f) }
+        Column(Modifier.weight(1f)) {
+            Row {
+                Txt("I agree to the ", 13f, 500, C.Muted)
+                Txt("Terms of use", 13f, 700, C.GreenAccent, Modifier.tap({ Legal.open(ctx, Legal.TERMS) }, "Terms of use"))
+            }
+            Row {
+                Txt("and the ", 13f, 500, C.Muted)
+                Txt("Privacy policy", 13f, 700, C.GreenAccent, Modifier.tap({ Legal.open(ctx, privacyUrl) }, "Privacy policy"))
+            }
         }
     }
 }

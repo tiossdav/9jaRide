@@ -42,7 +42,7 @@ suite('trip audio recordings', () => {
     const t = await trip(true);
     const p = (await h.http().get('/driver/recording/policy').set(h.auth(t.driver.token)).expect(200)).body;
     expect(p).toMatchObject({ enabled: true, accepted: false, version: RECORDING_POLICY_VERSION });
-    expect(p.text).toContain('arrived');
+    expect(p.text).toContain('trip begins');
     expect((await send(t.driver.token, t.rideId).expect(403)).body.code).toBe('recording_consent_required');
     await h.http().post('/driver/recording/consent').set(h.auth(t.driver.token)).send({ version: 'an-old-version' }).expect(400);
     expect((await agree(t.driver.token)).body.accepted).toBe(true);

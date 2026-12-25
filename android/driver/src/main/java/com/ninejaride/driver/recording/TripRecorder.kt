@@ -9,7 +9,7 @@ import androidx.core.content.ContextCompat
  * The one place the rest of the app starts and stops trip audio. Recording begins only when:
  *   1. the server has switched trip audio on and this driver has agreed to the current notice ([setAllowed], set from the server's answer), and
  *   2. the driver has allowed the microphone, and
- *   3. the driver has tapped "I've arrived" (the only caller of [startIfAllowed]), never because the phone is merely near the pickup.
+ *   3. the trip has begun: the driver tapped "Start trip" (or the app is reopened on a trip already under way), never because the phone is merely near the pickup.
  * Each failure of 1 or 2 leaves a plain note on the driver's screen instead of recording quietly or failing silently.
  */
 object TripRecorder {

@@ -42,7 +42,7 @@ object RecordingStatus {
 
 /**
  * Records a trip's audio, in the open. It is a foreground service with the microphone type, so Android shows its own microphone indicator and a
- * notification says plainly that recording is on. It is started only by the driver's own tap on "I've arrived" (see [TripRecorder]) and stops when the trip
+ * notification says plainly that recording is on. It is started only when the trip begins (the driver's own tap on "Start trip") (see [TripRecorder]) and stops when the trip
  * ends. It cuts the audio into ten-minute pieces and hands each to [RecordingUploader]; if the microphone is taken by something else, it says so
  * instead of pretending.
  */

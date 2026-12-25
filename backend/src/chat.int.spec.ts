@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { bootApp } from './testing/harness.testing';
+import { ChatService } from './rides/chat.service';
 
 // Chat between the rider and the driver of a ride: who may use it, when it is open, retries, unread counts and waiting for a
 // new message. Real HTTP, Postgres and Valkey.
@@ -102,5 +103,25 @@ suite('rider-driver chat', () => {
       if (r.status === 429) refused++;
     }
     expect(refused).toBeGreaterThanOrEqual(3);
+  });
+
+  it('deletes chat older than 30 days, keeps it for a trip with an SOS, and the table still refuses an ordinary delete', async () => {
+    const rider = await h.login('rider', 'Retention Rider');
+    const driver = await h.login('driver', 'Retention Driver');
+    const plain = await ride(rider.id, driver.id, 'TRIP_COMPLETED');
+    const withSos = await ride(rider.id, driver.id, 'TRIP_COMPLETED');
+    await h.pool.query(`INSERT INTO sos_events (idempotency_key, raised_by, raised_by_role, ride_id) VALUES ($1, $2, 'rider', $3)`, [randomUUID(), rider.id, withSos]);
+    const say = (rideId: string, who: string, body: string, ago: string) =>
+      h.pool.query(`INSERT INTO ride_messages (ride_id, sender_id, body, created_at) VALUES ($1, $2, $3, now() - $4::interval)`, [rideId, who, body, ago]);
+    await say(plain, rider.id, 'old message', '31 days');
+    await say(plain, driver.id, 'recent message', '2 days');
+    await say(withSos, rider.id, 'old but there was an SOS', '40 days');
+
+    await h.app.get(ChatService).purgeOld();
+
+    const left = async (id: string) => (await h.pool.query(`SELECT body FROM ride_messages WHERE ride_id = $1 ORDER BY id`, [id])).rows.map((r) => r.body);
+    expect(await left(plain)).toEqual(['recent message']);
+    expect(await left(withSos)).toEqual(['old but there was an SOS']);
+    await expect(h.pool.query(`DELETE FROM ride_messages WHERE ride_id = $1`, [plain])).rejects.toThrow(/append-only/);
   });
 });

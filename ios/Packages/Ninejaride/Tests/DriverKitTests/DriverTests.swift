@@ -724,9 +724,10 @@ final class DriverViewModelTests: XCTestCase {
         await eventually("to pickup") { vm.phase == .toPickup }
         vm.arrived()
         await eventually("waiting") { vm.phase == .waiting }
-        XCTAssertEqual(platform.recordingRide, "r1") // the audio starts at the driver's own tap, and only because it is allowed
+        XCTAssertNil(platform.recordingRide) // nothing is recorded while waiting at the pickup
         vm.startTrip()
         await eventually("in trip") { vm.phase == .inTrip }
+        XCTAssertEqual(platform.recordingRide, "r1") // the audio starts when the trip begins, and only because it is allowed
         vm.tripKm = 5.2; vm.tripSeconds = 640
         vm.endTrip()
         await eventually("collect") { vm.phase == .collect }

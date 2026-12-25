@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -75,6 +78,7 @@ private fun formatPhone(d: String): String = buildString {
 
 @Composable
 fun SignInScreen(vm: DriverViewModel) {
+    var agreed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.Bg)) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxWidth().background(C.Green).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 26.dp)) {
@@ -119,8 +123,8 @@ fun SignInScreen(vm: DriverViewModel) {
                 )
             }
             Txt(vm.message ?: "We'll send a one-time code to confirm it's you.", 12.5f, 500, if (vm.message != null) C.Red else C.Muted)
-            Btn("Continue", vm::startSignIn, Modifier.fillMaxWidth(), enabled = vm.phoneValid && !vm.busy)
-            com.ninejaride.core.ui.components.LegalLine(com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
+            com.ninejaride.core.ui.components.LegalAgree(agreed, { agreed = it }, com.ninejaride.core.ui.components.Legal.DRIVER_PRIVACY)
+            Btn("Continue", vm::startSignIn, Modifier.fillMaxWidth(), enabled = agreed && vm.phoneValid && !vm.busy)
             Gap(18.dp)
             if (!vm.demo) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Txt("New to 9jaRide Pro?  ", 13f, 500, C.Muted)

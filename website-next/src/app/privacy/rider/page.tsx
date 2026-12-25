@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Draft, LegalShell, LegalTable, Todo } from "@/components/ui/LegalShell";
+import { Draft, LegalShell, LegalTable } from "@/components/ui/LegalShell";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "9jaRide rider app privacy policy", description: "What the 9jaRide rider app collects, why, who sees it, how long we keep it and how you can control it.", alternates: { canonical: "/privacy/rider/" } };
@@ -41,7 +41,7 @@ export default function RiderPrivacy() {
       <h2>Trip audio recording</h2>
       <p>To keep riders and drivers safe, we record the <b>audio only</b> of each trip. Nothing is filmed.</p>
       <ul>
-        <li><b>When:</b> from the moment your driver confirms they have arrived at your pickup point until the trip ends. Nothing is recorded before or after.</li>
+        <li><b>When:</b> from the moment the trip begins until the trip ends. Nothing is recorded before or after, including while your driver waits at the pickup point.</li>
         <li><b>Whose phone:</b> the driver’s phone records. <b>Your phone does not record anything.</b></li>
         <li><b>You are told:</b> your trip screen says the trip is being recorded (audio only).</li>
         <li><b>What it is used for:</b> only to look into safety and security incidents, complaints and disputes about a trip. We do not use recordings for advertising, and we do not sell them.</li>
@@ -106,8 +106,9 @@ export default function RiderPrivacy() {
       <LegalTable head={["Information", "How long"]} rows={[
         ["Trip audio recordings", "30 days, then deleted automatically; longer only while tied to a reported incident"],
         ["Detailed GPS trail of a trip", "7 days; longer only if the trip was flagged, had an SOS, or is part of a complaint or dispute"],
-        ["Trip history and payment records", <><Todo>6 years</Todo>, as Nigerian tax and accounting law requires</>],
-        ["Chat messages", <><Todo>7 days: nothing deletes rider–driver chat yet, so build that or change this.</Todo> Help-chat messages with our team are deleted after 90 days.</>],
+        ["Trip history and payment records", <>6 years, as Nigerian tax and accounting law requires</>],
+        ["Chat messages with your driver", "30 days; longer only if the trip had an SOS or is held for a complaint or dispute"],
+        ["Help-chat messages with our team", "30 days"],
         ["Support requests", "30 days after resolved"],
         ["Home address", "Until you withdraw it or delete your account"],
         ["Profile photo", "Until you remove it or delete your account"],
@@ -133,8 +134,8 @@ export default function RiderPrivacy() {
         <li><b>Object</b> to a use, or ask us to limit it</li>
         <li><b>Complain</b> to the Nigeria Data Protection Commission (<a href="https://ndpc.gov.ng">ndpc.gov.ng</a>)</li>
       </ul>
-      <p><b>To delete your account:</b> in the app, open Account and tap <b>Delete account</b>. Or email <a href={`mailto:${SITE.email}`}>{SITE.email}</a> from your registered details. We confirm it is you, then delete your account within <Todo>30 days</Todo>.</p>
-      <p>To use any other right, email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. We reply within <Todo>30 days</Todo>.</p>
+      <p><b>To delete your account:</b> in the app, open Account, then Personal details, and tap <b>Delete account</b> at the bottom. Or email <a href={`mailto:${SITE.email}`}>{SITE.email}</a> from your registered details. We confirm it is you, then delete your account within 30 days.</p>
+      <p>To use any other right, email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. We reply within 30 days.</p>
       <p><b>Phone settings:</b> you can turn off location, camera, microphone and notifications in your phone’s settings. Without location you need to type your pickup address.</p>
 
       <h2>Children</h2>

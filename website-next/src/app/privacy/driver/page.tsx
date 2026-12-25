@@ -57,7 +57,7 @@ export default function DriverPrivacy() {
         <li><b>We record your consent:</b> the share you agreed to and the date and time you accepted, each time.</li>
         <li><b>The money is kept separately</b> from your wallet. You cannot spend or withdraw it, and it does not count as available balance. It is not 9jaRide Pro’s revenue.</li>
         <li><b>It stops by itself</b> when the amount owed is paid.</li>
-        <li><b>What happens to the savings:</b> <Todo>explain how and to whom the savings are paid toward the car, and what happens to any balance if you stop driving or delete your account.</Todo></li>
+        <li><b>If you stop driving or delete your account:</b> the savings are not paid out automatically. Contact support from the number on your account and we refund the balance within <b>30 days</b>. The app reminds you of this before you delete your account.</li>
       </ul>
 
       <h2>Location and route tracking</h2>
@@ -77,7 +77,7 @@ export default function DriverPrivacy() {
       <p>To keep riders and drivers safe, your phone records the <b>audio only</b> of each trip. Nothing is filmed.</p>
       <ul>
         <li><b>You agree first:</b> you read the recording terms and tap Agree before you can go online. If we change the terms, you are asked to agree again.</li>
-        <li><b>When:</b> from the moment you confirm arrival at the pickup point until the trip ends. Nothing is recorded before or after, or while you are online without a trip.</li>
+        <li><b>When:</b> from the moment the trip begins until the trip ends. Nothing is recorded before or after, while you wait at the pickup point, or while you are online without a trip.</li>
         <li><b>You and the rider are told:</b> your trip screen shows “Trip is being recorded”, the phone shows its own microphone indicator, and the rider’s screen says the trip is recorded.</li>
         <li><b>What it is used for:</b> only to look into safety and security incidents, complaints and disputes about a trip, including ones that protect you. We do not use recordings for advertising, to rate you, or sell them.</li>
         <li><b>Who can listen:</b> only authorised 9jaRide Pro administrators. Every time one listens or downloads a recording, it is written in an access log that cannot be edited. You cannot play recordings back on your phone, and neither can the rider.</li>
@@ -105,7 +105,7 @@ export default function DriverPrivacy() {
       <h2>Who sees it</h2>
       <ul>
         <li><b>Riders on your trips</b> see your first name, your car, its colour and plate number, and your position on the map during the trip. You see the rider’s first name, pickup and destination, and their phone number for that trip only, so you can call through your phone’s own dialler.</li>
-        <li><b>The business that owns your car,</b> if you drive a business car, sees only its own vehicles: which of its cars you drive, your name and phone number, and the repayments taken from your trips. It does not see your NIN, licence documents, bank details, other cars, or trip recordings. <Todo>Confirm with the developer whether businesses see trip routes or times.</Todo></li>
+        <li><b>The business that owns your car,</b> if you drive a business car, sees only its own vehicles: which of its cars you drive, your name and phone number, and the repayments taken from your trips. It does not see your NIN, licence documents, bank details, other cars, or trip recordings. <Todo>The business also sees the routes and times of trips made in its vehicles. This is not in the business portal yet: build it, or remove this sentence before publishing.</Todo></li>
         <li><b>Our staff</b> see only what they need for their role: driver onboarding, support, safety or finance. Sensitive actions, including every look at a trip recording, are logged, and anything that moves money needs a second person to approve it.</li>
         <li><b>Companies that help us run the app</b>, only for that purpose and under contract:</li>
       </ul>
@@ -133,10 +133,11 @@ export default function DriverPrivacy() {
       <LegalTable head={["Information", "How long"]} rows={[
         ["Trip audio recordings", "30 days, then deleted automatically; longer only while tied to a reported incident"],
         ["Detailed GPS trail of a trip", "7 days; longer only if the trip was flagged, had an SOS, or is held for a complaint or dispute"],
-        ["Trip history, earnings, payouts and tax records", <><Todo>6 years</Todo>, as Nigerian tax and accounting law requires</>],
-        ["Vehicle Payment Savings and business repayment records, and your recorded consents", <>For as long as the arrangement runs, then <Todo>6 years</Todo> as financial records</>],
-        ["Application documents and photos", <>While you drive with us, then <Todo>period</Todo> after you leave</>],
-        ["Chat messages", <><Todo>7 days: nothing deletes rider–driver chat yet, so build that or change this.</Todo> Help-chat messages with our team are deleted after 90 days.</>],
+        ["Trip history, earnings, payouts and tax records", <>6 years, as Nigerian tax and accounting law requires</>],
+        ["Vehicle Payment Savings and business repayment records, and your recorded consents", <>For as long as the arrangement runs, then 6 years as financial records</>],
+        ["Application documents and photos", <>While you drive with us, then 3 years after you leave</>],
+        ["Chat messages with riders", "30 days; longer only if the trip had an SOS or is held for a complaint or dispute"],
+        ["Help-chat messages with our team", "30 days"],
         ["Support requests", "30 days after resolved"],
       ]} />
       <p>When you delete your account, we remove your name, phone number, email, NIN, documents and photos. Records we must keep, such as earnings and payments, are kept without your personal details.</p>
@@ -161,8 +162,8 @@ export default function DriverPrivacy() {
         <li><b>Complain</b> to the Nigeria Data Protection Commission (<a href="https://ndpc.gov.ng">ndpc.gov.ng</a>)</li>
       </ul>
       <p><b>Things you need to drive:</b> you cannot go online without location access and without agreeing to trip audio recording, because riders’ safety depends on them. You can stop at any time by going offline.</p>
-      <p><b>To delete your account:</b> in the app, open More and tap <b>Delete account</b>, or email <a href={`mailto:${SITE.email}`}>{SITE.email}</a> from your registered details. We confirm it is you first. Any money in your wallet must be withdrawn first, and a trip in progress must finish. <Todo>Explain what happens to Vehicle Payment Savings and to a running business car arrangement when a driver deletes their account.</Todo> We delete your account within <Todo>30 days</Todo>.</p>
-      <p>To use any other right, email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. We reply within <Todo>30 days</Todo>.</p>
+      <p><b>To delete your account:</b> in the app, open More, then Personal details, and tap <b>Delete account</b> at the bottom, or email <a href={`mailto:${SITE.email}`}>{SITE.email}</a> from your registered details. We confirm it is you first. Any money in your wallet must be withdrawn first, and a trip in progress must finish. If you still have Vehicle Payment Savings, the app warns you first and asks you to confirm: the savings are not paid out automatically, so contact support and we refund the balance within 30 days. <Todo>Explain what happens to a running business car arrangement when a driver deletes their account.</Todo> We delete your account within 30 days.</p>
+      <p>To use any other right, email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. We reply within 30 days.</p>
 
       <h2>Children</h2>
       <p>You must be 18 or older, and hold a valid driver’s licence, to drive with 9jaRide Pro.</p>

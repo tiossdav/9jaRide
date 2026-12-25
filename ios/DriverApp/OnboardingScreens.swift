@@ -6,6 +6,7 @@ import DriverKit
 /// Name and number for a new driver; the code and everything after it work as in sign-in.
 struct SignUpScreen: View {
     @Bindable var vm: DriverViewModel
+    @State private var agreed = false
     var body: some View {
         ZStack(alignment: .bottom) {
         ScreenPage {
@@ -16,8 +17,8 @@ struct SignUpScreen: View {
                     InputField("Full name", text: $vm.fullName, placeholder: "As on your driver's licence", capitalization: .words)
                     PhoneField(digits: Binding(get: { vm.phoneDigits }, set: { vm.onPhoneChange($0) }))
                     Txt(vm.message ?? "We will send a one-time code to confirm it is you.", 12.5, 500, color: vm.message != nil ? C.red : C.muted)
-                    Btn("Continue", enabled: vm.phoneValid && vm.fullName.trimmingCharacters(in: .whitespaces).count >= 2 && !vm.busy) { vm.startSignUp() }
-                    LegalLine(privacy: Legal.driverPrivacy)
+                    LegalAgree(agreed: $agreed, privacy: Legal.driverPrivacy)
+                    Btn("Continue", enabled: agreed && vm.phoneValid && vm.fullName.trimmingCharacters(in: .whitespaces).count >= 2 && !vm.busy) { vm.startSignUp() }
                     HStack(spacing: 0) {
                         Txt("Already have an account?  ", 13, 500, color: C.muted)
                         Button { vm.message = nil; vm.pop() } label: { Txt("Sign in", 13, 700, color: C.greenAccent) }
