@@ -276,6 +276,10 @@ public final class RiderViewModel {
 
     public var wallet: Wallet?
     public var walletTx: [WalletTx] = []
+    /// Trips the driver says were not paid in cash: the rider cannot book until they are paid.
+    public var owed: [OwedTrip] = []
+    public var owedKobo: Kobo { owed.reduce(0) { $0 + $1.amountKobo } }
+    var payingOwed = false
     /// The Paystack page being shown inside the app (see `Dest.checkout`).
     public var checkoutUrl: String?
     public var topUpAmount: Kobo = 200_000

@@ -180,6 +180,7 @@ private fun WalletBody(vm: RiderViewModel, modifier: Modifier) {
     val last = vm.walletTx.firstOrNull()
     com.ninejaride.core.ui.components.PullRefresh({ vm.refreshWallet() }, modifier) {
 Column(Modifier.fillMaxSize().softScroll().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OwedCard(vm)
         if (vm.wallet == null) com.ninejaride.core.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(24.dp))
         else com.ninejaride.core.ui.components.BalanceCard(
             label = "Available",
@@ -310,5 +311,22 @@ fun InboxScreen(vm: RiderViewModel) {
         if (vm.inbox.isEmpty() && !vm.inboxLoad.loaded) com.ninejaride.core.ui.components.SkeletonList(rows = 4, modifier = Modifier.padding(20.dp), trailing = false)
         else if (vm.inbox.isEmpty()) EmptyState(Ic.Bell, "You are all caught up", "Messages from 9jaRide will show here.")
         else com.ninejaride.core.ui.components.InboxList(vm.inbox, vm::readMessage)
+    }
+}
+
+/** Shown while the rider owes for a trip the driver says was not paid in cash: what is owed, and a way to pay it in the app. */
+@Composable
+fun OwedCard(vm: RiderViewModel) {
+    if (vm.owed.isEmpty()) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.OrangeTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt("You have an unpaid trip", 15f, 800)
+        Txt("Your driver says they were not paid in cash. You cannot request another trip until it is paid. If you already paid the driver, ask them to confirm it in their app.", 12.5f, 500, C.Muted)
+        vm.owed.forEach { t ->
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt("Trip ${t.code}", 13.5f, 700, modifier = Modifier.weight(1f))
+                Txt(naira(t.amountKobo, true), 14f, 800)
+            }
+            Btn(if (vm.toppingUp) "Please wait..." else "Pay ${naira(t.amountKobo, true)} now", { vm.payOwed(t) }, Modifier.fillMaxWidth(), enabled = !vm.toppingUp)
+        }
     }
 }

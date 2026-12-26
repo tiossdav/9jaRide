@@ -121,6 +121,7 @@ fun HomeTab(vm: RiderViewModel) {
                     Txt("Hi, " + (vm.profile?.name?.substringBefore(' ')?.ifBlank { null }?.replaceFirstChar { it.uppercase() } ?: "there"), 13.5f, 700)
                 }
             }
+            if (vm.owed.isNotEmpty()) Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 72.dp)) { OwedCard(vm) }
             // the usual "find me" button, top right of the map
             Box(
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(46.dp).clip(CircleShape).background(C.Surface)

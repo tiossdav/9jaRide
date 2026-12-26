@@ -152,6 +152,7 @@ private struct WalletBody: View {
         let last = vm.walletTx.first
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                OwedCard(vm: vm)
                 if vm.wallet == nil { SkeletonBox(height: 168, radius: 24) } else { BalanceCard(
                     label: "Available", amount: naira(vm.wallet?.availableKobo ?? 0, forceDecimals: true), actionLabel: "Add money", onAction: { vm.push(.topUp) },
                     metaLabel: held > 0 ? "Held for rides" : nil, metaValue: held > 0 ? naira(held) : nil,
@@ -277,5 +278,28 @@ struct InboxScreen: View {
     @Bindable var vm: RiderViewModel
     var body: some View {
         InboxList(messages: vm.inbox, loaded: vm.inboxLoad.loaded, onOpen: { vm.readMessage($0.id) }, onBack: { vm.pop() }).task { vm.refreshInbox() }
+    }
+}
+
+/// Shown while the rider owes for a trip the driver says was not paid in cash: what is owed, and a way to pay it in the app.
+struct OwedCard: View {
+    @Bindable var vm: RiderViewModel
+    var body: some View {
+        if !vm.owed.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Txt("You have an unpaid trip", 15, 800)
+                Txt("Your driver says they were not paid in cash. You cannot request another trip until it is paid. If you already paid the driver, ask them to confirm it in their app.", 12.5, 500, color: C.muted)
+                ForEach(vm.owed) { t in
+                    HStack {
+                        Txt("Trip \(t.code)", 13.5, 700)
+                        Spacer()
+                        Txt(naira(t.amountKobo, forceDecimals: true), 14, 800)
+                    }.padding(.top, 2)
+                    Btn(vm.toppingUp ? "Please wait..." : "Pay \(naira(t.amountKobo, forceDecimals: true)) now", height: 46) { vm.payOwed(t) }.disabled(vm.toppingUp)
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(C.orangeTint, in: RoundedRectangle(cornerRadius: 18))
+        }
     }
 }

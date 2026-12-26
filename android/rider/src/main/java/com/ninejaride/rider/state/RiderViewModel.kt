@@ -23,6 +23,7 @@ import com.ninejaride.core.data.Routing
 import com.ninejaride.core.location.DeviceLocation
 import com.ninejaride.core.ui.theme.C
 import com.ninejaride.rider.BuildConfig
+import com.ninejaride.rider.data.OwedTrip
 import com.ninejaride.rider.data.Profile
 import com.ninejaride.rider.data.Quote
 import com.ninejaride.rider.data.Receipt
@@ -659,7 +660,7 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     fun onVisible(v: Boolean) {
         visible = v
         if (v) loadHomeCards()
-        if (v && api.session != null) checkTopUp()
+        if (v && api.session != null) { checkTopUp(); refreshOwed() }
         if (v && api.session != null) { // a list that stopped trying while the app was away starts again
             if (!walletLoad.loaded) refreshWallet(); if (!tripsLoad.loaded) refreshTrips(); if (!inboxLoad.loaded) refreshInbox()
         }
@@ -941,6 +942,9 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ wallet
     var wallet by mutableStateOf<Wallet?>(null)
     val walletTx = mutableStateListOf<WalletTx>()
+    /** Trips the driver says were not paid in cash: the rider cannot book until they are paid. */
+    val owed = mutableStateListOf<OwedTrip>()
+    private var payingOwed = false
     /** The Paystack page being shown inside the app (see [Dest.Checkout]). */
     var checkoutUrl by mutableStateOf<String?>(null)
     var topUpAmount by mutableStateOf(200_000L)
@@ -953,6 +957,28 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
         walletLoad.load {
             wallet = api.wallet()
             val tx = api.walletTransactions(); walletTx.clear(); walletTx.addAll(tx)
+        }
+        refreshOwed()
+    }
+
+    fun refreshOwed() {
+        if (api.session == null) return
+        viewModelScope.launch { runCatching { api.owed() }.getOrNull()?.let { owed.clear(); owed.addAll(it) } }
+    }
+
+    /** "Pay now" on an unpaid trip: opens the same payment page as a top-up. The server settles the trip when Paystack confirms the payment. */
+    fun payOwed(trip: OwedTrip) {
+        viewModelScope.launch {
+            toppingUp = true
+            try {
+                val start = api.payOwed(trip.rideId)
+                pendingTopUp.reference = start.reference
+                payingOwed = true
+                checkoutUrl = start.url
+                push(Dest.Checkout)
+            } catch (e: ApiException) {
+                say(if (e.status >= 500) "Payment is not available yet. Please try again later." else words(e)); refreshOwed()
+            } finally { toppingUp = false }
         }
     }
 
@@ -999,6 +1025,8 @@ class RiderViewModel(app: Application) : AndroidViewModel(app) {
             if (com.ninejaride.core.data.TopUps.isFinal(o)) pendingTopUp.reference = null
             if (o.state == com.ninejaride.core.data.TopUpState.Success) refreshWallet()
             if (current == Dest.TopUp && o.state == com.ninejaride.core.data.TopUpState.Success) pop()
+            if (o.state == com.ninejaride.core.data.TopUpState.Success && payingOwed) { payingOwed = false; say("Payment received. Thank you, your trip is paid and you can book again."); return@launch }
+            if (o.state != com.ninejaride.core.data.TopUpState.Pending) payingOwed = false
             val (title, text) = com.ninejaride.core.data.TopUps.message(o)
             say("$title. $text")
         }
