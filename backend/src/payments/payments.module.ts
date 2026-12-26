@@ -1,5 +1,6 @@
 import { Injectable, Logger, Module } from '@nestjs/common';
 import { Cron, Interval } from '@nestjs/schedule';
+import { CashIssuesModule } from '../cash-issues/cash-issues.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { DebtService } from './debt.service';
 import { AdminPaymentsController, DriverDebtController, PaymentReturnController, WalletController, WebhookController } from './payments.controller';
@@ -38,7 +39,7 @@ export class PaymentsWorker {
 // One client plays both provider roles. Without PAYSTACK_SECRET_KEY every call throws and every webhook fails
 // its signature check, so an unconfigured environment can never credit or pay anything.
 @Module({
-  imports: [LedgerModule],
+  imports: [LedgerModule, CashIssuesModule],
   controllers: [WalletController, DriverDebtController, WebhookController, PaymentReturnController, AdminPaymentsController],
   providers: [
     PaymentsService,

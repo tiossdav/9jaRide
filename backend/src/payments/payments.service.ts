@@ -1,7 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Pool } from 'pg';
 import { randomUUID } from 'crypto';
 import { PG_POOL } from '../common/infra.module';
+import { CashIssuesService } from '../cash-issues/cash-issues.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { PayoutsService } from './payouts.service';
 import { PAYMENT_PROVIDER, PaymentProvider, TOPUP_MAX_KOBO, TOPUP_MIN_KOBO } from './payments.types';
@@ -26,12 +27,13 @@ export class PaymentsService {
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     private readonly ledger: LedgerService,
     private readonly payouts: PayoutsService,
+    @Optional() private readonly cashIssues?: CashIssuesService,
   ) {}
 
   /** Start a top-up. Nothing is credited here: only a verified provider result credits the wallet. */
-  async initiateTopUp(userId: string, amountKobo: number): Promise<{ reference: string; authorizationUrl: string }> {
-    if (!Number.isSafeInteger(amountKobo) || amountKobo < TOPUP_MIN_KOBO || amountKobo > TOPUP_MAX_KOBO) {
-      throw new RangeError(`top-up must be a whole number of kobo between ${TOPUP_MIN_KOBO} and ${TOPUP_MAX_KOBO}`);
+  async initiateTopUp(userId: string, amountKobo: number, minKobo: number = TOPUP_MIN_KOBO): Promise<{ reference: string; authorizationUrl: string }> {
+    if (!Number.isSafeInteger(amountKobo) || amountKobo < minKobo || amountKobo > TOPUP_MAX_KOBO) {
+      throw new RangeError(`top-up must be a whole number of kobo between ${minKobo} and ${TOPUP_MAX_KOBO}`);
     }
     const { rows } = await this.pool.query(`SELECT phone FROM users WHERE id = $1`, [userId]);
     if (!rows[0]) throw new Error(`user ${userId} not found`);
@@ -152,7 +154,8 @@ export class PaymentsService {
       return 'mismatch';
     }
 
-    return this.ledger.withTransaction(async (client) => {
+    let settledRide: string | null = null;
+    const outcome = await this.ledger.withTransaction(async (client) => {
       // Serialise concurrent deliveries of the same webhook on the intent row.
       const { rows } = await client.query(
         `SELECT user_id, amount_kobo, status FROM payment_intents WHERE reference = $1 FOR UPDATE`,
@@ -166,7 +169,11 @@ export class PaymentsService {
         `UPDATE payment_intents SET status = 'SUCCESS', credited_at = now(), updated_at = now() WHERE reference = $1`,
         [reference],
       );
+      // a payment made for an unpaid cash trip settles that trip in the same step
+      if (posted && this.cashIssues) settledRide = await this.cashIssues.settleOnlinePayment(client, reference);
       return posted ? ('credited' as const) : ('duplicate' as const);
     });
+    if (settledRide && this.cashIssues) await this.cashIssues.announceOnlinePayment(settledRide);
+    return outcome;
   }
 }

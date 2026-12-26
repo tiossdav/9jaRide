@@ -9,6 +9,7 @@ import { PG_POOL } from '../common/infra.module';
 import { NoRateLimit } from '../common/rate-limit';
 import { LedgerService } from '../ledger/ledger.service';
 import { walletCode } from '../ledger/postings';
+import { CashIssuesService } from '../cash-issues/cash-issues.service';
 import { DebtService } from './debt.service';
 import { PaymentsService } from './payments.service';
 import { PayoutsService } from './payouts.service';
@@ -43,7 +44,21 @@ export class WalletController {
     private readonly payouts: PayoutsService,
     private readonly ledger: LedgerService,
     @Inject(PG_POOL) private readonly pool: Pool,
+    private readonly cashIssues: CashIssuesService,
   ) {}
+
+  /** What the rider owes for trips their driver says were not paid in cash. */
+  @Roles('rider') @Get('rider/owed')
+  owed(@CurrentUser() me: Principal) { return this.cashIssues.owedBy(me.id); }
+
+  /** Starts an electronic payment for one such trip. The app opens the page, then asks about the payment like a top-up (wallet/topups/:reference). */
+  @Roles('rider') @Post('rider/owed/:rideId/pay') @HttpCode(200)
+  async payOwed(@CurrentUser() me: Principal, @Param('rideId', ParseUUIDPipe) rideId: string) {
+    const amountKobo = await this.cashIssues.amountToPay(me.id, rideId);
+    const started = await this.payments.initiateTopUp(me.id, amountKobo, 10_000);
+    await this.cashIssues.attachPayment(rideId, started.reference);
+    return { ...started, amountKobo };
+  }
 
   @Roles('rider', 'driver') @Get('wallet')
   async wallet(@CurrentUser() me: Principal) {

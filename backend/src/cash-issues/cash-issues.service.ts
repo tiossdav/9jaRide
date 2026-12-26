@@ -114,16 +114,19 @@ export class CashIssuesService {
       );
       await client.query(`UPDATE rides SET payment_status = 'UNPAID', updated_at = now() WHERE id = $1`, [rideId]);
     });
+    const owed = (await this.owedBy(ride.rider_id)).items.find((i) => i.rideId === rideId);
+    await this.messages.notice(ride.rider_id, 'rider', 'trip_payment', 'You have an unpaid trip',
+      `Your driver says they were not paid ${naira(owed?.amountKobo ?? 0)} in cash for a trip. You cannot request another trip until it is paid. Open the app and tap Pay now, or, if you already paid the driver, ask them to confirm it or use Report a problem.`, `cash-owed:${rideId}`);
     return { status: 'OPEN', ticketCode: ticket.code };
   }
 
   /** "Yes, payment received", later, from the Trips tab. The trip counts again, exactly as it would have. */
   async driverReceived(driverId: string, rideId: string): Promise<{ status: CashIssueStatus }> {
-    const issue = (await this.pool.query(`SELECT status, driver_id FROM ride_cash_issues WHERE ride_id = $1`, [rideId])).rows[0];
+    const issue = (await this.pool.query(`SELECT status, driver_id, settled_via FROM ride_cash_issues WHERE ride_id = $1`, [rideId])).rows[0];
     if (!issue || issue.driver_id !== driverId) throw new NotFoundException('that trip is not waiting for a payment');
     if (issue.status === 'RECEIVED') return { status: 'RECEIVED' };
     if (issue.status === 'BILLED' || issue.status === 'BILL_PENDING') {
-      throw new ConflictException({ code: 'already_with_support', message: issue.status === 'BILLED' ? 'Support has already settled this trip and paid you.' : 'Support is already settling this trip with the rider.' });
+      throw new ConflictException({ code: 'already_with_support', message: issue.status === 'BILLED' ? (issue.settled_via === 'rider_online' ? 'The rider has already paid this trip in the app and you have been paid.' : 'Support has already settled this trip and paid you.') : 'Support is already settling this trip with the rider.' });
     }
     await this.reapply(rideId, 'driver', null, null);
     return { status: 'RECEIVED' };
@@ -193,19 +196,8 @@ export class CashIssuesService {
     await this.ledger.withTransaction(async (client) => {
       const issue = (await client.query(`SELECT status FROM ride_cash_issues WHERE ride_id = $1 FOR UPDATE`, [rideId])).rows[0];
       if (issue.status !== 'BILL_PENDING') return;
-      const entries = await this.originalEntries(client, rideId);
-      const fare = await this.fareOf(client, rideId);
-      const plan = this.billPostings(entries, peek.rider_id, peek.driver_id, fare);
-      await this.ledger.ensureWallet(client, peek.rider_id); // a rider who never topped up has no wallet yet
-      owes = plan.riderOwesKobo;
-      // the rider may go negative here (and cannot book until they clear it); everyone else is credited or is a platform account
-      await this.ledger.post(
-        client,
-        { kind: 'trip_cash_billed', reference: rideId, idempotencyKey: `trip_billed:${rideId}`, postings: plan.postings, memo: 'the rider did not pay the driver in cash and was billed' },
-        { allowNegative: plan.postings.map((p) => p.account) },
-      );
-      await client.query(`UPDATE rides SET payment_status = 'PAID', updated_at = now() WHERE id = $1`, [rideId]);
-      await client.query(`UPDATE ride_cash_issues SET status = 'BILLED', decided_by = $2, decided_at = now(), resolved_at = now(), resolved_by = 'billing' WHERE ride_id = $1`, [rideId, staffId]);
+      owes = await this.postBill(client, rideId, peek.rider_id, peek.driver_id);
+      await client.query(`UPDATE ride_cash_issues SET status = 'BILLED', decided_by = $2, decided_at = now(), resolved_at = now(), resolved_by = 'billing', settled_via = 'support_bill' WHERE ride_id = $1`, [rideId, staffId]);
     });
     if (peek.ticket_id) await this.closeTicket(peek.ticket_id, 'We confirmed the rider did not pay. The rider has been billed and your share of the trip has been added to your wallet.');
     const code = peek.short_code as string;
@@ -214,6 +206,79 @@ export class CashIssuesService {
     await this.messages.notice(peek.driver_id, 'driver', 'trip_payment', 'Your trip has been paid',
       `We confirmed the rider did not pay you for trip ${code}. Your share of the trip has been added to your wallet.`, `cash-paid:${rideId}`);
     return { riderOwesKobo: owes };
+  }
+
+  /** Posts the trip as a wallet trip. The rider may go negative (and cannot book until they clear it); everyone else is credited or is a platform account. */
+  private async postBill(client: PoolClient, rideId: string, riderId: string, driverId: string): Promise<number> {
+    const entries = await this.originalEntries(client, rideId);
+    const fare = await this.fareOf(client, rideId);
+    const plan = this.billPostings(entries, riderId, driverId, fare);
+    await this.ledger.ensureWallet(client, riderId); // a rider who never topped up has no wallet yet
+    await this.ledger.post(
+      client,
+      { kind: 'trip_cash_billed', reference: rideId, idempotencyKey: `trip_billed:${rideId}`, postings: plan.postings, memo: 'the rider did not pay the driver in cash and was billed' },
+      { allowNegative: plan.postings.map((p) => p.account) },
+    );
+    await client.query(`UPDATE rides SET payment_status = 'PAID', updated_at = now() WHERE id = $1`, [rideId]);
+    return plan.riderOwesKobo;
+  }
+
+  // ------------------------------------------------------------------ the rider
+
+  /** What the rider owes for trips reported as not paid, each with what it comes to. */
+  async owedBy(riderId: string): Promise<{ totalKobo: number; items: { rideId: string; rideCode: string; amountKobo: number; since: Date; status: CashIssueStatus }[] }> {
+    const { rows } = await this.pool.query(
+      `SELECT i.ride_id, i.status, i.opened_at, r.short_code, f.total_kobo FROM ride_cash_issues i JOIN rides r ON r.id = i.ride_id JOIN ride_fares f ON f.ride_id = i.ride_id
+        WHERE i.rider_id = $1 AND i.status IN ('OPEN', 'BILL_PENDING') ORDER BY i.opened_at`, [riderId],
+    );
+    const items: { rideId: string; rideCode: string; amountKobo: number; since: Date; status: CashIssueStatus }[] = [];
+    for (const r of rows) {
+      const entries = await this.originalEntries(this.pool as unknown as PoolClient, r.ride_id).catch(() => []);
+      const discount = Math.max(0, -entries.filter((e) => e.account === 'platform:promo').reduce((n, e) => n + e.amountKobo, 0));
+      items.push({ rideId: r.ride_id, rideCode: r.short_code, amountKobo: Math.max(0, Number(r.total_kobo) - discount), since: r.opened_at, status: r.status });
+    }
+    return { totalKobo: items.reduce((n, i) => n + i.amountKobo, 0), items };
+  }
+
+  /** Checks the rider can pay this one now and says how much: what they owe for it. */
+  async amountToPay(riderId: string, rideId: string): Promise<number> {
+    const found = (await this.owedBy(riderId)).items.find((i) => i.rideId === rideId);
+    if (!found) throw new ConflictException({ code: 'nothing_owed', message: 'There is nothing to pay for that trip. It may already be settled.' });
+    return found.amountKobo;
+  }
+
+  /** Remembers which payment is for this trip, so that when it succeeds the trip is settled with it. */
+  async attachPayment(rideId: string, reference: string): Promise<void> {
+    await this.pool.query(`UPDATE ride_cash_issues SET pay_reference = $2 WHERE ride_id = $1 AND status IN ('OPEN', 'BILL_PENDING')`, [rideId, reference]);
+  }
+
+  /**
+   * A payment has just been credited to the rider's wallet (inside the same database transaction). If it was for an unpaid cash trip, the trip is settled now:
+   * posted as a wallet trip, so the driver gets their share, the platform its commission, and the rider's wallet is back where it was. Settling twice does nothing,
+   * and a trip already settled some other way is left alone (the money stays in the rider's wallet).
+   */
+  async settleOnlinePayment(client: PoolClient, reference: string): Promise<string | null> {
+    const issue = (await client.query(
+      `SELECT i.ride_id, i.status, i.rider_id, i.driver_id, i.ticket_id, r.short_code FROM ride_cash_issues i JOIN rides r ON r.id = i.ride_id WHERE i.pay_reference = $1 FOR UPDATE OF i`, [reference],
+    )).rows[0];
+    if (!issue || (issue.status !== 'OPEN' && issue.status !== 'BILL_PENDING')) return null;
+    await this.postBill(client, issue.ride_id, issue.rider_id, issue.driver_id);
+    await client.query(
+      `UPDATE ride_cash_issues SET status = 'BILLED', resolved_at = now(), paid_online_at = now(), settled_via = 'rider_online', settled_method = 'paystack' WHERE ride_id = $1`, [issue.ride_id],
+    );
+    if (issue.ticket_id) {
+      await client.query(`UPDATE support_tickets SET status = 'RESOLVED', resolution = $2, resolved_at = now(), updated_at = now() WHERE id = $1 AND status <> 'RESOLVED'`,
+        [issue.ticket_id, 'The rider paid for this trip in the app. Your share has been added to your wallet.']);
+    }
+    return issue.ride_id as string;
+  }
+
+  /** After the payment is safely saved: tell the driver they are paid and the rider they can book again. Said once. */
+  async announceOnlinePayment(rideId: string): Promise<void> {
+    const r = (await this.pool.query(`SELECT i.rider_id, i.driver_id, r.short_code FROM ride_cash_issues i JOIN rides r ON r.id = i.ride_id WHERE i.ride_id = $1`, [rideId])).rows[0];
+    if (!r) return;
+    await this.messages.notice(r.driver_id, 'driver', 'trip_payment', 'Your trip has been paid', `The rider has now paid for trip ${r.short_code} in the app. Your share of the trip has been added to your wallet.`, `cash-paid:${rideId}`);
+    await this.messages.notice(r.rider_id, 'rider', 'trip_payment', 'Thank you, trip paid', `Your payment for trip ${r.short_code} was received. You can request trips again.`, `cash-paid-rider:${rideId}`);
   }
 
   private async closeTicket(ticketId: string, resolution: string): Promise<void> {
@@ -230,7 +295,7 @@ export class CashIssuesService {
   async list(status?: string) {
     const where = status === 'resolved' ? `i.status IN ('RECEIVED', 'BILLED')` : `i.status IN ('OPEN', 'BILL_PENDING')`;
     const { rows } = await this.pool.query(
-      `SELECT i.ride_id, i.status, i.opened_at, i.resolved_at, i.bill_reason, i.bill_requested_by, i.decision_note, r.short_code AS ride_code, f.total_kobo,
+      `SELECT i.ride_id, i.status, i.opened_at, i.resolved_at, i.bill_reason, i.bill_requested_by, i.bill_requested_at, i.decided_at, i.decision_note, i.settled_via, i.settled_method, i.paid_online_at, i.pay_reference, r.payment_method, r.payment_status, r.short_code AS ride_code, f.total_kobo,
               d.full_name AS driver, d.phone AS driver_phone, u.full_name AS rider, u.phone AS rider_phone, t.short_code AS ticket_code, t.id AS ticket_id, t.message
          FROM ride_cash_issues i JOIN rides r ON r.id = i.ride_id LEFT JOIN ride_fares f ON f.ride_id = i.ride_id JOIN users d ON d.id = i.driver_id JOIN users u ON u.id = i.rider_id
          LEFT JOIN support_tickets t ON t.id = i.ticket_id
@@ -240,7 +305,8 @@ export class CashIssuesService {
       items: rows.map((r) => ({
         rideId: r.ride_id, rideCode: r.ride_code, status: r.status as CashIssueStatus, openedAt: r.opened_at, resolvedAt: r.resolved_at, fareKobo: Number(r.total_kobo ?? 0),
         driver: r.driver, driverPhone: r.driver_phone, rider: r.rider, riderPhone: r.rider_phone, ticketId: r.ticket_id, ticketCode: r.ticket_code, message: r.message,
-        billReason: r.bill_reason, billRequestedBy: r.bill_requested_by, decisionNote: r.decision_note,
+        billReason: r.bill_reason, billRequestedBy: r.bill_requested_by, billRequestedAt: r.bill_requested_at, decidedAt: r.decided_at, decisionNote: r.decision_note,
+        paymentMethod: r.payment_method, paymentStatus: r.payment_status, settledVia: r.settled_via, settledMethod: r.settled_method, paidOnlineAt: r.paid_online_at, payReference: r.pay_reference,
       })),
     };
   }

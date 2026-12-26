@@ -10,7 +10,7 @@ import CashIssues from './CashIssues';
 
 const issue = (status: string) => ({
   rideId: 'r1', rideCode: 'AB12CD34', status, openedAt: '2026-12-26T10:00:00Z', resolvedAt: null, fareKobo: 350000, driver: 'Tunde Bello', driverPhone: '+2348030000001',
-  rider: 'Ada Obi', riderPhone: '+2348030000002', ticketId: 't1', ticketCode: 'TK-1', message: 'The rider did not give me the cash', billReason: status === 'BILL_PENDING' ? 'Rider confirmed' : null, decisionNote: null,
+  rider: 'Ada Obi', riderPhone: '+2348030000002', ticketId: 't1', ticketCode: 'TK-1', message: 'The rider did not give me the cash', billReason: status === 'BILL_PENDING' ? 'Rider confirmed' : null, decisionNote: null, billRequestedAt: status === 'BILL_PENDING' ? '2026-12-26T11:00:00Z' : null, decidedAt: null, paymentMethod: 'cash', paymentStatus: 'UNPAID', settledVia: null, settledMethod: null, paidOnlineAt: null, payReference: null,
 });
 
 describe('Cash not received', () => {
