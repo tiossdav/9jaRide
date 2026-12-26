@@ -68,6 +68,8 @@ services:
       # and a live service refuses to start with it unless OTP_ALLOW_TEST_IN_PRODUCTION is also set to true. Forgetting a setting must not open the door.
       OTP_MODE: ${OTP_MODE:-live}
       OTP_ALLOW_TEST_IN_PRODUCTION: ${OTP_ALLOW_TEST_IN_PRODUCTION:-false}
+      # App store reviewers only: numbers that accept a fixed code (080XXXXXXXX:CODE,...). Empty means none. Remove once the apps are approved.
+      REVIEW_SIGN_IN: ${REVIEW_SIGN_IN:-}
       # who checks NINs: unset on a live service means staff confirm every NIN by hand (the admin portal's "accept NIN by hand"); "stub" accepts any 11 digits (test copies only)
       NIN_PROVIDER: ${NIN_PROVIDER:-}
       # QoreID, for the admin inspection page only (testing): onboarding never asks it. Unset or "off" means the page says the provider is not set up.

@@ -100,6 +100,50 @@ suite('sign-in codes: text and email, limits, cooldown, and no phone calls', () 
     });
   });
 
+  describe('app store reviewer numbers', () => {
+    afterEach(() => { delete process.env.REVIEW_SIGN_IN; });
+    const code = '482913';
+
+    it('sign in with their fixed code, with nothing sent, and only that code works', async () => {
+      const u = await rider();
+      process.env.REVIEW_SIGN_IN = `${u.phone}:${code}`;
+      await ask(u.phone).expect(200);
+      expect(h.sent).toHaveLength(0); // no text paid for
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code: '917264' }).expect(401);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code }).expect(200);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code }).expect(401); // still single use: ask again for another go
+      await ask(u.phone).expect(200);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code }).expect(200);
+    });
+
+    it('still face the wrong-guess limit', async () => {
+      process.env.OTP_MAX_ATTEMPTS = '2';
+      const u = await rider();
+      process.env.REVIEW_SIGN_IN = `${u.phone}:${code}`;
+      await ask(u.phone).expect(200);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code: '917264' }).expect(401);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code: '917265' }).expect(401);
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code }).expect(401);
+    });
+
+    it('do not change anyone else: other numbers still get a real random code by text', async () => {
+      const reviewer = await rider();
+      const other = await rider();
+      process.env.REVIEW_SIGN_IN = `${reviewer.phone}:${code}`;
+      await ask(other.phone).expect(200);
+      expect(h.sent).toHaveLength(1);
+      await h.http().post('/auth/otp/verify').send({ phone: other.phone, code }).expect(401);
+    });
+
+    it('are ignored when the code is an easy guess', async () => {
+      const u = await rider();
+      process.env.REVIEW_SIGN_IN = `${u.phone}:123456`;
+      await ask(u.phone).expect(200);
+      expect(h.sent).toHaveLength(1); // a normal random code went out instead
+      await h.http().post('/auth/otp/verify').send({ phone: u.phone, code: '123456' }).expect(401);
+    });
+  });
+
   it('has no phone-call option: that channel is refused and nothing is placed', async () => {
     const u = await rider();
     await ask(u.phone, { channel: 'voice' }).expect(400);

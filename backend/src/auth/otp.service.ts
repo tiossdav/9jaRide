@@ -5,6 +5,7 @@ import { PG_POOL } from '../common/infra.module';
 import { OTP_SENDER, OtpChannel, OtpSender, TEST_OTP_CODE, otpCodeLength, otpTestMode } from './auth.types';
 import { otpSettings } from './otp.config';
 import { normalisePhone } from './phone';
+import { reviewSignIn } from './review-sign-in';
 import { TermiiError } from './termii.sender';
 
 export interface OtpRequested { phone: string; expiresInSeconds: number; codeLength: number; testMode: boolean; resendAfterSeconds: number }
@@ -20,7 +21,16 @@ export class OtpService {
         throw new Error('OTP_MODE is "test" (fixed code 0000) in production. Connect an SMS provider and set OTP_MODE=live.');
       }
       this.log.warn(`OTP test mode is ON: every sign-in code is ${TEST_OTP_CODE}. Set OTP_MODE=live once an SMS provider is connected.`);
+    } else {
+      const review = reviewSignIn(otpCodeLength());
+      if (review.codes.size) this.log.warn(`App store reviewer sign-in is ON for ${review.codes.size} number(s). Remove REVIEW_SIGN_IN once the stores have approved the apps.`);
+      for (const r of review.rejected) this.log.error(`REVIEW_SIGN_IN: ignored ${r}: use 080XXXXXXXX:CODE with a ${otpCodeLength()}-digit code that is not an easy guess`);
     }
+  }
+
+  /** The fixed code for an app store reviewer's number, or null. Never in test mode, where every number already uses the test code. */
+  private reviewCode(phone: string): string | null {
+    return otpTestMode() ? null : reviewSignIn(otpCodeLength()).codes.get(phone) ?? null;
   }
 
   private hash(phone: string, code: string): string {
@@ -93,11 +103,14 @@ export class OtpService {
       throw new ServiceUnavailableException({ message: 'codes by email are not available right now, ask for a text message instead', code: 'email_code_unavailable' });
     }
 
-    const code = otpTestMode() ? TEST_OTP_CODE : String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const review = this.reviewCode(phone);
+    const code = otpTestMode() ? TEST_OTP_CODE : review ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
     // Testers ask for codes constantly, so the request limits only apply to real codes. Wrong guesses stay limited.
     const id = await this.reserve(phone, this.hash(phone, code), channel, ip, !otpTestMode());
     try {
-      await this.sender.send(phone, code, channel, email);
+      // A reviewer's code is fixed and known to them: nothing is sent (the number may not even exist), and no message is paid for.
+      if (review) this.log.log(`app store reviewer code issued for ${phone.slice(0, 7)}…`);
+      else await this.sender.send(phone, code, channel, email);
     } catch (e) {
       // Not retried here: a timeout may still have delivered (and billed) the message, so a second send could pay twice. The person can ask again
       // after the cooldown. The failed code is dead, and it still counts toward the limits.
