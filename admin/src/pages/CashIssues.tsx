@@ -8,12 +8,28 @@ import { useEffect } from 'react';
 interface Issue {
   rideId: string; rideCode: string; status: 'OPEN' | 'BILL_PENDING' | 'RECEIVED' | 'BILLED'; openedAt: string; resolvedAt: string | null; fareKobo: number;
   driver: string; driverPhone: string; rider: string; riderPhone: string; ticketId: string | null; ticketCode: string | null; message: string | null;
-  billReason: string | null; decisionNote: string | null;
+  billReason: string | null; billRequestedAt: string | null; decidedAt: string | null; decisionNote: string | null;
+  paymentMethod: string; paymentStatus: string; settledVia: string | null; settledMethod: string | null; paidOnlineAt: string | null; payReference: string | null;
 }
 
 const LABEL: Record<Issue['status'], [string, 'amber' | 'blue' | 'green' | 'grey']> = {
   OPEN: ['Driver says not paid', 'amber'], BILL_PENDING: ['Bill waiting for approval', 'blue'], RECEIVED: ['Driver was paid', 'green'], BILLED: ['Rider billed', 'green'],
 };
+const VIA: Record<string, string> = { driver: 'The driver confirmed the cash', support: 'Support confirmed the driver was paid', support_bill: 'Support billed the rider', rider_online: 'The rider paid in the app' };
+
+/** The trip's record, in order: when it was reported, what was asked and decided, how and when it was settled. */
+function Trail({ i }: { i: Issue }) {
+  const rows: [string, string][] = [['Reported by the driver', dateTime(i.openedAt)]];
+  if (i.billRequestedAt) rows.push([`Bill asked for${i.billReason ? `: ${i.billReason}` : ''}`, dateTime(i.billRequestedAt)]);
+  if (i.decidedAt && !i.settledVia) rows.push([`Decision${i.decisionNote ? `: ${i.decisionNote}` : ''}`, dateTime(i.decidedAt)]);
+  if (i.paidOnlineAt) rows.push([`Paid in the app (${i.settledMethod ?? 'card'}${i.payReference ? `, ref ${i.payReference}` : ''})`, dateTime(i.paidOnlineAt)]);
+  else if (i.resolvedAt) rows.push([VIA[i.settledVia ?? ''] ?? 'Settled', dateTime(i.resolvedAt)]);
+  return <div className="note" style={{ marginTop: 4 }}>
+    <div>Paid by: {i.paymentMethod === 'cash' ? 'cash' : i.paymentMethod} · Payment status: {i.paymentStatus === 'PAID' ? 'Paid' : 'Unpaid'}</div>
+    {rows.map(([a, b]) => <div key={a + b}>{b} · {a}</div>)}
+  </div>;
+}
+
 const FILTERS = [['waiting', 'Waiting'], ['resolved', 'Settled']] as const;
 
 /**
@@ -48,8 +64,7 @@ export default function CashIssues() {
                   <td>{naira(i.fareKobo)}</td>
                   <td><Pill tone={LABEL[i.status][1]}>{LABEL[i.status][0]}</Pill>
                     {i.message && <div className="note" style={{ maxWidth: 280 }}>{i.message}{i.ticketId && <> · <Link to={`/support/${i.ticketId}`} style={{ color: 'var(--accent)' }}>{i.ticketCode}</Link></>}</div>}
-                    {i.billReason && i.status === 'BILL_PENDING' && <div className="note">Asked to bill: {i.billReason}</div>}
-                    {i.decisionNote && <div className="note">{i.decisionNote}</div>}</td>
+                                        <Trail i={i} /></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {i.status === 'OPEN' && canAsk && <>
                       <button className="btn ghost" style={{ height: 30, marginRight: 6 }} onClick={() => setAsk({ issue: i, kind: 'received' })}>Driver was paid</button>

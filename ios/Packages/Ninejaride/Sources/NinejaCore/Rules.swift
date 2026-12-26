@@ -85,8 +85,8 @@ public struct TopUpOutcome: Equatable, Sendable {
 /// server asks Paystack and credits the wallet itself. The app never tells the server that a payment succeeded.
 public enum TopUps {
     /// Starts a payment. The returned page is where the person pays; `reference` is what to ask about afterwards.
-    public static func start(_ client: ApiClient, amountKobo: Kobo) async throws -> TopUpStart {
-        let o = try await client.call("POST", "/wallet/topups", body: ["amountKobo": .num(amountKobo)], auth: true)
+    public static func start(_ client: ApiClient, amountKobo: Kobo, path: String = "/wallet/topups") async throws -> TopUpStart {
+        let o = try await client.call("POST", path, body: path == "/wallet/topups" ? ["amountKobo": .num(amountKobo)] : [:], auth: true)
         guard let reference = o["reference"]?.string, !reference.isEmpty, let url = o["authorizationUrl"]?.string, !url.isEmpty else {
             throw ApiException(502, nil, "The payment page could not be opened. Please try again.")
         }

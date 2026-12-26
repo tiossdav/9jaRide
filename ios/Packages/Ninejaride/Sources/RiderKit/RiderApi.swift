@@ -7,6 +7,9 @@ public struct Profile: Equatable, Sendable { public var id: String; public var n
 
 public struct Quote: Equatable, Sendable { public var id: String; public var expectedKobo: Kobo; public var lowKobo: Kobo; public var highKobo: Kobo }
 
+/// A trip the driver says was not paid in cash, which the rider owes for.
+public struct OwedTrip: Equatable, Identifiable, Sendable { public var rideId: String; public var code: String; public var amountKobo: Kobo; public var id: String { rideId } }
+
 public struct Wallet: Equatable, Sendable { public var balanceKobo: Kobo; public var availableKobo: Kobo }
 
 public struct WalletTx: Equatable, Identifiable, Sendable {
@@ -281,6 +284,16 @@ public final class RiderApi: @unchecked Sendable {
 
     public func walletTransactions() async throws -> [WalletTx] {
         try await client.call("GET", "/wallet/transactions", auth: true).items().map { WalletTx(kind: $0["kind"]?.string ?? "", memo: $0["memo"]?.string, at: $0["at"]?.string ?? "", amountKobo: $0["amountKobo"]?.long ?? 0) }
+    }
+
+    /// Trips reported as not paid in cash, which block new requests until they are paid.
+    public func owed() async throws -> [OwedTrip] {
+        try await client.call("GET", "/rider/owed", auth: true).items().map { OwedTrip(rideId: $0["rideId"]?.string ?? "", code: $0["rideCode"]?.string ?? "", amountKobo: $0["amountKobo"]?.long ?? 0) }.filter { !$0.rideId.isEmpty }
+    }
+
+    /// Starts the payment for one of them: the same Paystack page and the same question afterwards as a top-up.
+    public func payOwed(rideId: String) async throws -> TopUpStart {
+        try await TopUps.start(client, amountKobo: 0, path: "/rider/owed/\(rideId)/pay")
     }
 
     /// Starts a Paystack payment; returns the page to open and the reference to ask about afterwards.

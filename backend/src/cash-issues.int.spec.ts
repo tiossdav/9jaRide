@@ -158,6 +158,63 @@ suite('cash not received', () => {
     await h.http().post('/rides').set(h.auth(rider.token)).set('Idempotency-Key', h.key()).send({ quoteId: q.quoteId, category: 'regular', paymentMethod: 'cash', pickup, dropoff, pickupAddress: 'Marina', dropoffAddress: 'Lekki' }).expect(200);
   });
 
+  it('stops the rider booking the moment the trip is reported, lets them pay it in the app, and then settles everything once', async () => {
+    const rider = await h.login('rider', 'Rider Online');
+    const driver = await approvedDriver();
+    const { rideId, done } = await cashTrip(rider, driver);
+    const driverBefore = await h.wallet(driver.id);
+    await report(driver.token, rideId).expect(200);
+    const afterReport = await h.wallet(driver.id);
+    const commissionAfterReport = await h.platform('platform:commission');
+
+    // told at once, and blocked at once
+    const notices = (await h.pool.query(`SELECT title, body FROM user_messages WHERE user_id = $1 AND kind = 'trip_payment'`, [rider.id])).rows;
+    expect(notices).toHaveLength(1);
+    expect(notices[0].body).toContain('cannot request another trip');
+    const q = (await h.http().post('/rides/quote').set(h.auth(rider.token)).send({ category: 'regular', distanceM: 6000, durationS: 900 }).expect(200)).body;
+    const book = () => h.http().post('/rides').set(h.auth(rider.token)).set('Idempotency-Key', h.key()).send({ quoteId: q.quoteId, category: 'regular', paymentMethod: 'cash', pickup, dropoff, pickupAddress: 'Marina', dropoffAddress: 'Lekki' });
+    const blocked = await book();
+    expect(blocked.status).toBe(409);
+    expect(blocked.body).toMatchObject({ code: 'rider_owes', owedKobo: done.totalKobo });
+
+    // the rider sees what they owe
+    const owed = (await h.http().get('/rider/owed').set(h.auth(rider.token)).expect(200)).body;
+    expect(owed.totalKobo).toBe(done.totalKobo);
+    expect(owed.items[0]).toMatchObject({ rideId, amountKobo: done.totalKobo });
+    await h.http().get('/rider/owed').set(h.auth((await h.login('rider', 'Someone Else')).token)).expect(200).expect((r) => expect(r.body.totalKobo).toBe(0));
+
+    // nothing is settled by starting to pay, only by a payment that really went through
+    const pay = (await h.http().post(`/rider/owed/${rideId}/pay`).set(h.auth(rider.token)).expect(200)).body;
+    expect(pay.amountKobo).toBe(done.totalKobo);
+    expect((await h.http().get(`/wallet/topups/${pay.reference}`).set(h.auth(rider.token)).expect(200)).body.state).toBe('pending');
+    expect(await h.wallet(driver.id)).toBe(afterReport);
+    expect((await book()).status).toBe(409);
+
+    h.provider.txs.set(pay.reference, { reference: pay.reference, status: 'success', amountKobo: done.totalKobo, requestedAmountKobo: done.totalKobo, currency: 'NGN' });
+    expect((await h.http().get(`/wallet/topups/${pay.reference}`).set(h.auth(rider.token)).expect(200)).body.state).toBe('success');
+    await h.http().get(`/wallet/topups/${pay.reference}`).set(h.auth(rider.token)).expect(200); // asked again: nothing moves twice
+
+    expect(await h.wallet(rider.id)).toBe(0); // paid in, paid out
+    expect(await h.wallet(driver.id)).toBeGreaterThan(afterReport); // the driver has their share
+    expect(await h.platform('platform:commission')).toBeGreaterThan(commissionAfterReport);
+    expect(driverBefore).toBeLessThan(await h.wallet(driver.id) + done.totalKobo);
+    const row = (await h.pool.query(`SELECT status, settled_via, settled_method, paid_online_at, pay_reference FROM ride_cash_issues WHERE ride_id = $1`, [rideId])).rows[0];
+    expect(row).toMatchObject({ status: 'BILLED', settled_via: 'rider_online', settled_method: 'paystack', pay_reference: pay.reference });
+    expect(row.paid_online_at).toBeTruthy();
+    expect((await h.pool.query(`SELECT status FROM support_tickets WHERE ride_id = $1`, [rideId])).rows[0].status).toBe('RESOLVED');
+    expect((await h.pool.query(`SELECT 1 FROM user_messages WHERE user_id = $1 AND title = 'Your trip has been paid'`, [driver.id])).rowCount).toBe(1);
+
+    // a trip paid for in the app cannot be confirmed as collected, billed, or paid for again
+    await h.http().post(`/driver/rides/${rideId}/cash-received`).set(h.auth(driver.token)).expect(409);
+    await h.http().post(`/rider/owed/${rideId}/pay`).set(h.auth(rider.token)).expect(409);
+    const support = await h.staff('support');
+    await h.http().post(`/admin/cash-issues/${rideId}/received`).set(h.auth(support.token)).send({ note: 'checking' }).expect(409);
+    expect((await h.http().get('/rider/owed').set(h.auth(rider.token)).expect(200)).body.totalKobo).toBe(0);
+    await book().expect(200); // free to book again
+    const item = (await h.http().get('/admin/cash-issues?status=resolved').set(h.auth(support.token)).expect(200)).body.items.find((x: { rideId: string }) => x.rideId === rideId);
+    expect(item).toMatchObject({ settledVia: 'rider_online', settledMethod: 'paystack', paymentMethod: 'cash', paymentStatus: 'PAID' });
+  });
+
   it('lets finance reject a bill, which puts the trip back to waiting; and refuses reports on trips that are not finished cash trips', async () => {
     const rider = await h.login('rider', 'Rider Four');
     const driver = await approvedDriver();

@@ -18,8 +18,8 @@ data class TopUpOutcome(val state: TopUpState, val amountKobo: Long)
  */
 object TopUps {
     /** Starts a payment. The returned page is where the person pays; [TopUpStart.reference] is what to ask about afterwards. */
-    suspend fun start(client: ApiClient, amountKobo: Long): TopUpStart {
-        val o = client.call("POST", "/wallet/topups", """{"amountKobo":$amountKobo}""", auth = true)
+    suspend fun start(client: ApiClient, amountKobo: Long, path: String = "/wallet/topups"): TopUpStart {
+        val o = client.call("POST", path, if (path == "/wallet/topups") """{"amountKobo":$amountKobo}""" else "{}", auth = true)
         val reference = o["reference"]?.jsonPrimitive?.contentOrNull
         val url = o["authorizationUrl"]?.jsonPrimitive?.contentOrNull
         if (reference.isNullOrBlank() || url.isNullOrBlank()) throw ApiException(502, null, "The payment page could not be opened. Please try again.")

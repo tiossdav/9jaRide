@@ -27,6 +27,9 @@ data class Quote(val id: String, val expectedKobo: Long, val lowKobo: Long, val 
 
 data class Wallet(val balanceKobo: Long, val availableKobo: Long)
 
+/** A trip the driver says was not paid in cash, which the rider owes for. */
+data class OwedTrip(val rideId: String, val code: String, val amountKobo: Long)
+
 data class WalletTx(val kind: String, val memo: String?, val at: String, val amountKobo: Long)
 
 data class DriverView(val name: String, val rating: Double?, val phone: String?, val make: String, val colour: String, val plate: String)
@@ -281,6 +284,12 @@ class RiderApi(private val client: ApiClient) {
     }
 
     /** Starts a Paystack payment; returns the page to open and the reference to ask about afterwards. */
+    /** Trips reported as not paid in cash, which block new requests until they are paid. */
+    suspend fun owed(): List<OwedTrip> = client.call("GET", "/rider/owed", auth = true).items().map { OwedTrip(it.str("rideId") ?: "", it.str("rideCode") ?: "", it.long("amountKobo") ?: 0) }.filter { it.rideId.isNotEmpty() }
+
+    /** Starts the payment for one of them: the same payment page and the same question afterwards as a top-up. */
+    suspend fun payOwed(rideId: String): com.ninejaride.core.data.TopUpStart = com.ninejaride.core.data.TopUps.start(client, 0, "/rider/owed/$rideId/pay")
+
     suspend fun topUp(amountKobo: Long): com.ninejaride.core.data.TopUpStart = com.ninejaride.core.data.TopUps.start(client, amountKobo)
 
     /** How a payment went, as confirmed by Paystack to the server. */

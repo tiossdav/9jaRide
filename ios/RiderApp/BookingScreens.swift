@@ -42,6 +42,7 @@ struct HomeTab: View {
                     }.buttonStyle(.plain).accessibilityLabel("Use my location")
                 }
                 .padding(16)
+                if !vm.owed.isEmpty { VStack { Spacer().frame(height: 72); OwedCard(vm: vm).padding(.horizontal, 16); Spacer() } }
                 VStack(spacing: 0) {
                     Spacer()
                     VStack(spacing: 10) {

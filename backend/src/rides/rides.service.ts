@@ -107,6 +107,13 @@ export class RidesService {
     if (owed < 0) {
       throw new ConflictException({ code: 'rider_owes', owedKobo: -owed, message: `You owe ₦${(-owed / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })} from a past trip. Top up your wallet to clear it, then you can book again.` });
     }
+    // a trip the driver reported as not paid in cash stops new requests until it is paid (in the app, or settled by support)
+    const unpaid = (await this.pool.query(
+      `SELECT COALESCE(SUM(f.total_kobo), 0)::bigint AS kobo FROM ride_cash_issues i JOIN ride_fares f ON f.ride_id = i.ride_id WHERE i.rider_id = $1 AND i.status IN ('OPEN', 'BILL_PENDING')`, [riderId],
+    )).rows[0]?.kobo ?? 0;
+    if (Number(unpaid) > 0) {
+      throw new ConflictException({ code: 'rider_owes', owedKobo: Number(unpaid), message: `You have an unpaid trip of ₦${(Number(unpaid) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}. Pay it in the app (Wallet), then you can book again.` });
+    }
     return this.dispatch.requestRide(
       {
         riderId,

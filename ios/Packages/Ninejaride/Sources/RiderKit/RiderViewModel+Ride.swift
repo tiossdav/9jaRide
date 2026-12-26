@@ -15,7 +15,7 @@ extension RiderViewModel {
         visible = v
         visibleBox.value = v
         if v { loadHomeCards() }
-        if v && api.session != nil { checkTopUp() }
+        if v && api.session != nil { checkTopUp(); refreshOwed() }
         if v && api.session != nil { // a list that stopped trying while the app was away starts again
             if !walletLoad.loaded { refreshWallet() }; if !tripsLoad.loaded { refreshTrips() }; if !inboxLoad.loaded { refreshInbox() }
         }

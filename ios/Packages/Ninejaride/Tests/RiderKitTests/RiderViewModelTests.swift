@@ -458,4 +458,20 @@ final class RiderViewModelTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertFalse(server.seen.dropFirst(n).contains { $0.path.hasPrefix("/rides/r1") })
     }
+
+    func testAnUnpaidCashTripIsShownAndPayingItOpensThePaymentPage() async {
+        let (vm, server, _, _) = make(session: Session(accessToken: "a", refreshToken: "r", role: "rider"))
+        server.handler = { s in
+            if s.path == "/rider/owed" { return (200, #"{"totalKobo":350000,"items":[{"rideId":"r9","rideCode":"AB12","amountKobo":350000,"status":"OPEN"}]}"#) }
+            if s.path == "/rider/owed/r9/pay" { return (200, #"{"reference":"topup_1","authorizationUrl":"https://pay.test/topup_1","amountKobo":350000}"#) }
+            return (200, "{}")
+        }
+        vm.refreshOwed()
+        await eventually("owed") { vm.owedKobo == 350_000 }
+        XCTAssertEqual(vm.owed.first?.code, "AB12")
+        vm.payOwed(vm.owed[0])
+        await eventually("checkout") { vm.checkoutUrl == "https://pay.test/topup_1" }
+        XCTAssertEqual(vm.pendingTopUp.reference, "topup_1")
+        XCTAssertEqual(vm.current, .checkout)
+    }
 }

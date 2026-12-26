@@ -25,6 +25,33 @@ extension RiderViewModel {
             self.wallet = try await self.api.wallet()
             self.walletTx = try await self.api.walletTransactions()
         }
+        refreshOwed()
+    }
+
+    public func refreshOwed() {
+        guard api.session != nil else { return }
+        Task { [weak self] in
+            guard let self, let list = try? await self.api.owed() else { return }
+            self.owed = list
+        }
+    }
+
+    /// "Pay now" on an unpaid trip: opens the same payment page as a top-up. The server settles the trip when Paystack confirms the payment.
+    public func payOwed(_ trip: OwedTrip) {
+        Task { [weak self] in
+            guard let self else { return }
+            self.toppingUp = true
+            defer { self.toppingUp = false }
+            do {
+                let start = try await self.api.payOwed(rideId: trip.rideId)
+                self.pendingTopUp.reference = start.reference
+                self.payingOwed = true
+                self.checkoutUrl = start.url
+                self.push(.checkout)
+            } catch let e as ApiException {
+                self.say(e.status >= 500 ? "Payment is not available yet. Please try again later." : words(e)); self.refreshOwed()
+            } catch { self.say("Payment is not available yet. Please try again later.") }
+        }
     }
 
     public func startTopUp(_ amountKobo: Kobo) {
@@ -70,6 +97,8 @@ extension RiderViewModel {
             if TopUps.isFinal(o) { self.pendingTopUp.reference = nil }
             if o.state == .success { self.refreshWallet() }
             if self.current == .topUp && o.state == .success { self.pop() }
+            if o.state == .success && self.payingOwed { self.payingOwed = false; self.say("Payment received. Thank you, your trip is paid and you can book again."); return }
+            if o.state != .pending { self.payingOwed = false }
             let m = TopUps.message(o)
             self.say("\(m.title). \(m.text)")
         }
