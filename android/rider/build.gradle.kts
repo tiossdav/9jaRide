@@ -4,8 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Firebase (push notifications) switches on once google-services.json from the Firebase console is in this folder.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+// Firebase (push notifications and crash reports) switches on once google-services.json from the Firebase console is in this folder.
+// Crashlytics' plugin uploads the release build's mapping file, so a crash report names the real classes and lines after shrinking.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 
 android {
     namespace = "com.ninejaride.rider"
@@ -49,7 +53,10 @@ android {
     }
 
     buildTypes {
+        // crash reports come only from store builds; a debug build on a desk or an emulator sends nothing
+        debug { manifestPlaceholders["crashlyticsEnabled"] = "false" }
         release {
+            manifestPlaceholders["crashlyticsEnabled"] = "true"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

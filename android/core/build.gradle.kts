@@ -40,6 +40,8 @@ dependencies {
     // push notifications; inert in an app built without google-services.json
     api(platform("com.google.firebase:firebase-bom:33.7.0"))
     api("com.google.firebase:firebase-messaging")
+    // crash reports from the phones (Crashlytics); inert in an app built without google-services.json, and off in debug builds
+    api("com.google.firebase:firebase-crashlytics")
     // DataStore comes in through Google's trip libraries. 1.2.0's native part (libdatastore_shared_counter.so) was built with an old NDK, which
     // Google Play flags as a crash risk on 16 KB memory-page phones; 1.4.0 is built with NDK r30. Every DataStore piece moves together.
     constraints {

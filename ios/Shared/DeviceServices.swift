@@ -10,6 +10,9 @@ import FirebaseCore
 #if canImport(FirebaseMessaging)
 import FirebaseMessaging
 #endif
+#if canImport(FirebaseCrashlytics)
+import FirebaseCrashlytics
+#endif
 
 /// Settings that differ between builds, read from Info.plist (filled from the .xcconfig files, see ios/README.md).
 enum BuildConfig {
@@ -135,6 +138,16 @@ enum Push {
     static func configure() {
         #if canImport(FirebaseCore)
         if FirebaseApp.app() == nil, Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil { FirebaseApp.configure() }
+        #endif
+        #if canImport(FirebaseCrashlytics)
+        // Crash reports only from App Store and TestFlight builds, never from a debug build. Nothing about the person is attached (no user id, name or number).
+        if FirebaseApp.app() != nil {
+            #if DEBUG
+            Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(false)
+            #else
+            Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
+            #endif
+        }
         #endif
     }
 
