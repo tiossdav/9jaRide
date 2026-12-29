@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +20,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
@@ -100,6 +103,11 @@ fun MapPanel(
     /** Navigation view: the camera stays on this point (the car), close in, and glides along as it moves. Overrides [fit]. */
     follow: MapPoint? = null,
     followZoom: Double = 17.0,
+    /**
+     * How much of the map's bottom is covered by a panel drawn over it. The map still fills its whole area (so no bare background shows
+     * between the map and the panel), but framing, centring, following and Google's logo all use only the part above the panel.
+     */
+    bottomInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -122,8 +130,9 @@ fun MapPanel(
     // Framing: only when the route or the fixed pins change, never because the car moved.
     val all = remember(route, markers) { (route + markers.map { it.at }).distinct() }
     val fitting = follow == null && fit && all.size >= 2
+    val insetPx = (bottomInset.value * density).toInt()
     val key = if (fitting) "fit:${markers.filter { it.kind != MarkerKind.Car }.map { it.at }}:${route.lastOrNull()}" else "at:$center:$zoom"
-    LaunchedEffect(key, ready, follow == null) {
+    LaunchedEffect(key, ready, follow == null, insetPx) {
         if (follow != null || !ready) return@LaunchedEffect
         if (fitting) {
             val pts = all.filter { it.lat.isFinite() && it.lng.isFinite() && Math.abs(it.lat) <= 85 && Math.abs(it.lng) <= 180 }
@@ -135,7 +144,7 @@ fun MapPanel(
             }
             val b = LatLngBounds.builder().also { bb -> pts.forEach { bb.include(it.latLng()) } }.build()
             // never more border than a quarter of the view, so there is always room left to fit into
-            var border = minOf((fitBorderDp * density).toInt(), size.width / 4, size.height / 4)
+            var border = minOf((fitBorderDp * density).toInt(), size.width / 4, (size.height - insetPx).coerceAtLeast(0) / 4)
             while (border >= 0) {
                 if (runCatching { camera.move(CameraUpdateFactory.newLatLngBounds(b, border)) }.isSuccess) break
                 border = if (border > 8) border / 2 else -1
@@ -159,6 +168,7 @@ fun MapPanel(
         GoogleMap(
             modifier = Modifier.matchParentSize(),
             cameraPositionState = camera,
+            contentPadding = PaddingValues(bottom = bottomInset),
             // a map that cannot be touched is drawn as a picture (lite mode), so it can sit inside a scrolling page without stealing the scroll
             // (the driver app runs on the Navigation SDK, whose map refuses lite mode even when asked for "false": it only asks when it wants it, and goes without when refused.
             // Such a map still cannot be scrolled or zoomed, because the gestures are switched off below)
