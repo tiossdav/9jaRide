@@ -15,6 +15,7 @@ import { PaymentsService } from './payments.service';
 import { PayoutsService } from './payouts.service';
 import { ReconciliationService } from './reconciliation.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { minOnlineBalanceKobo } from '../ledger/wallet-minimum';
 
 class TopUpDto {
   @IsInt() @Min(1) @Max(1_000_000_000) amountKobo!: number; // exact limits are enforced (and explained) by the service
@@ -66,6 +67,8 @@ export class WalletController {
     return this.ledger.withTransaction(async (c) => ({
       balanceKobo: await this.ledger.balanceKobo(c, code),
       availableKobo: await this.ledger.availableKobo(c, code),
+      // drivers: the least the wallet must hold to go online and be offered trips, so the app can say how much to top up
+      ...(me.role === 'driver' ? { minimumKobo: minOnlineBalanceKobo() } : {}),
     }));
   }
 

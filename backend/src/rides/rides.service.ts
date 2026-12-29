@@ -385,8 +385,8 @@ export class RidesService {
   }
 
   /**
-   * The ₦1,000 wallet minimum is checked when a driver first goes online each day, never while they are online. So that it never comes as a surprise,
-   * a driver whose wallet is below it after a trip is told to top up: in the push notification, and in the trip result the app already shows.
+   * The ₦1,000 wallet minimum is checked every time a driver goes online and before every trip offer (matching skips a driver below it). So that it never
+   * comes as a surprise, a driver whose wallet is below it after a trip is told to top up: in the push notification, and in the trip result the app shows.
    */
   private async warnIfWalletLow(driverId: string): Promise<{ walletKobo: number; walletBelowMinimum: boolean; minimumWalletKobo: number }> {
     const minimumWalletKobo = minOnlineBalanceKobo();
@@ -397,7 +397,7 @@ export class RidesService {
       const owes = walletKobo < 0;
       void this.push?.toUser(driverId, {
         type: 'wallet_low', title: 'Top up your wallet',
-        body: owes ? 'Your wallet is in debt. Any money you pay in clears the debt first. Keep at least ₦1,000 in it to go online tomorrow.' : 'Your wallet is below ₦1,000. Top up so you can go online tomorrow.',
+        body: owes ? 'Your wallet is in debt, so no new trips are sent. Any money you pay in clears the debt first; keep at least ₦1,000 in it to get trips.' : 'Your wallet is below ₦1,000, so no new trips are sent. Top up to keep getting trips.',
       }, 'driver').catch(() => undefined);
     }
     return { walletKobo, walletBelowMinimum, minimumWalletKobo };

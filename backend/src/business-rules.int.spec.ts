@@ -23,7 +23,7 @@ suite('business rules: wallet minimum, search radius, car parks', () => {
     await h.close();
   });
 
-  it('needs at least ₦1,000 in the wallet to go online', async () => {
+  it('needs at least ₦1,000 in the wallet every time a driver goes online', async () => {
     const before = process.env.MIN_ONLINE_BALANCE_KOBO;
     process.env.MIN_ONLINE_BALANCE_KOBO = '100000';
     try {
@@ -34,9 +34,15 @@ suite('business rules: wallet minimum, search radius, car parks', () => {
       await h.http().post('/driver/online').set(h.auth(driver.token)).expect(409); // one kobo short
       await h.fund(driver.id, 1);
       await h.http().post('/driver/online').set(h.auth(driver.token)).expect(204);
-      // checked on the first go-online of the day only: after passing, dropping below the minimum does not stop going online again the same day
+      // checked every time: once the wallet drops below the minimum (a cash trip's commission, say), going online again is refused until a top-up
       await h.ledger.withTransaction((c) => h.ledger.post(c, { kind: 'test_debt', reference: 'debt', idempotencyKey: `debt-${randomUUID()}`, postings: [{ account: `wallet:${driver.id}`, amountKobo: -150_000 }, { account: 'platform:commission', amountKobo: 150_000 }] }, { allowNegative: [`wallet:${driver.id}`] }));
       expect(await h.wallet(driver.id)).toBeLessThan(100_000);
+      await h.http().post('/driver/online').set(h.auth(driver.token)).expect(409);
+      // the app reads the minimum from the wallet so it can say how much to top up; riders are not told one
+      expect((await h.http().get('/wallet').set(h.auth(driver.token)).expect(200)).body.minimumKobo).toBe(100000);
+      const rider = await h.login('rider', 'No Minimum');
+      expect((await h.http().get('/wallet').set(h.auth(rider.token)).expect(200)).body.minimumKobo).toBeUndefined();
+      await h.fund(driver.id, 150_000);
       await h.http().post('/driver/online').set(h.auth(driver.token)).expect(204);
     } finally {
       if (before === undefined) delete process.env.MIN_ONLINE_BALANCE_KOBO; else process.env.MIN_ONLINE_BALANCE_KOBO = before;
