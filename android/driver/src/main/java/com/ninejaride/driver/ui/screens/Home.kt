@@ -290,7 +290,16 @@ private fun StatusCard(vm: DriverViewModel) {
             )
         }
         LocationLine(vm)
+        WalletLine(vm)
     }
+}
+
+/** While online with less than the minimum in the wallet: no trips are offered until a top-up, so say so with the way to fix it. */
+@Composable
+fun WalletLine(vm: DriverViewModel) {
+    if (!vm.online || vm.demo || vm.walletShortKobo <= 0) return
+    Txt("Your wallet is below ${naira(vm.walletMinimumKobo)}, so no new trips are sent. Tap to top up ${naira(vm.walletShortKobo)}.", 12.5f, 600, C.RedText,
+        Modifier.tap({ vm.push(Dest.FundWallet) }, "Top up your wallet"))
 }
 
 /** The dialogs drawn over Home (and over the ride screens for SOS). */

@@ -296,6 +296,9 @@ public struct ServerFare: Equatable, Sendable {
     public var paymentStatus = ""
     /// The vehicle line after the service charge and tax, if the driver has one.
     public var vehicle: VehicleLineInfo? = nil
+    /// The wallet after this trip settled, and the minimum it must hold for the next offer (a cash trip's commission can take it below).
+    public var walletKobo: Kobo? = nil
+    public var minimumWalletKobo: Kobo? = nil
 
     public static func == (a: ServerFare, b: ServerFare) -> Bool {
         a.totalKobo == b.totalKobo && a.commissionKobo == b.commissionKobo && a.driverEarnKobo == b.driverEarnKobo && a.taxKobo == b.taxKobo

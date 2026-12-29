@@ -139,6 +139,7 @@ struct HomeScreen: View {
                     ToggleSwitch(on: vm.online, label: vm.online ? "Go offline" : "Go online") { if vm.online { vm.dialog = .goOffline } else { vm.askGoOnline() } }
                 }
                 LocationLine(vm: vm)
+                WalletLine(vm: vm)
             }
         }.padding(.horizontal, 20)
     }
@@ -349,6 +350,19 @@ private struct CheckRow: View {
             if let a = c.action { Btn(a, kind: soft ? .outline : .primary, height: 38, size: 13.5, fullWidth: false, action: onAction).frame(minWidth: 84) }
         }
         .padding(14).background(C.surface, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.border))
+    }
+}
+
+/// While online with less than the minimum in the wallet: no trips are offered until a top-up, so say so with the way to fix it.
+struct WalletLine: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        if vm.online, vm.walletShortKobo > 0 {
+            Button { vm.push(.fundWallet) } label: {
+                Txt("Your wallet is below \(naira(vm.walletMinimumKobo)), so no new trips are sent. Tap to top up \(naira(vm.walletShortKobo)).", 12.5, 600, color: C.redText)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.plain).accessibilityLabel("Top up your wallet")
+        }
     }
 }
 

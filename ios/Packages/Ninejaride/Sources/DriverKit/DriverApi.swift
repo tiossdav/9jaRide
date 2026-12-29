@@ -235,6 +235,8 @@ public final class DriverApi: @unchecked Sendable {
         return PayoutAvailable(payable: j["payableKobo"]?.long ?? 0, keptForFees: j["keptForFeesKobo"]?.long ?? 0, owed: j["owedKobo"]?.long ?? 0)
     }
     public func walletBalance() async throws -> Kobo { try await client.call("GET", "/wallet", auth: true)["balanceKobo"]?.long ?? 0 }
+    /// The balance and, from a server that says, the least the wallet must hold to go online and be offered trips.
+    public func wallet() async throws -> (balanceKobo: Kobo, minimumKobo: Kobo?) { let o = try await client.call("GET", "/wallet", auth: true); return (o["balanceKobo"]?.long ?? 0, o["minimumKobo"]?.long) }
 
     public func walletTransactions() async throws -> [WalletTx] {
         try await client.call("GET", "/wallet/transactions", auth: true).items().map { t in
@@ -347,7 +349,7 @@ public final class DriverApi: @unchecked Sendable {
         let o = try await client.call("POST", "/driver/rides/\(rideId)/complete", body: body, auth: true)
         let lines = (o["lines"]?.array ?? []).map { (label: $0["label"]?.string ?? "", amount: $0["amountKobo"]?.long ?? 0) }
         return ServerFare(lines: lines, totalKobo: o["totalKobo"]?.long ?? 0, commissionKobo: o["commissionKobo"]?.long ?? 0, driverEarnKobo: o["driverEarnKobo"]?.long ?? 0, taxKobo: o["taxKobo"]?.long ?? 0,
-                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, serviceRatePercent: o["serviceRatePercent"]?.double.map { Int($0.rounded()) }, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]))
+                          vehicleDeductionKobo: o["vehicleDeductionKobo"]?.long ?? 0, serviceRatePercent: o["serviceRatePercent"]?.double.map { Int($0.rounded()) }, paymentMethod: o["paymentMethod"]?.string ?? "cash", paymentStatus: o["paymentStatus"]?.string ?? "", vehicle: Self.vehicleLine(o["vehicle"]), walletKobo: o["walletKobo"]?.long, minimumWalletKobo: o["minimumWalletKobo"]?.long)
     }
 
     /// The vehicle line the server sent with a trip (nil when the trip had none).
