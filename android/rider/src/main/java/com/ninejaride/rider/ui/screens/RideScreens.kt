@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +88,8 @@ fun RideOverlay(vm: RiderViewModel) {
         return
     }
     var audioInfo by remember { mutableStateOf(false) }
+    var panelPx by remember { mutableStateOf(0) } // the panel's measured height, so the map frames the route above it
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         val markers = buildList {
             add(MapMarker(r.pickup, MarkerKind.Pickup))
@@ -95,8 +98,8 @@ fun RideOverlay(vm: RiderViewModel) {
         }
         val searching = r.status == "REQUESTED" || r.status == "SEARCHING_DRIVER"
         MapPanel(
-            // the map keeps clear of the card below so the pins and the car are never hidden behind it
-            Modifier.fillMaxSize().padding(bottom = if (searching) 300.dp else 380.dp), markers = markers,
+            // the map runs the full height behind the panel (no bare background between them); the route, pins and car are framed in the part above it
+            Modifier.fillMaxSize(), markers = markers, bottomInset = with(density) { panelPx.toDp() },
             route = when (r.status) { "IN_TRANSIT" -> vm.tripRoute; "DRIVER_ASSIGNED" -> vm.pickupRoute; else -> emptyList() },
             fit = !searching, center = r.pickup, zoom = 15.0, interactive = false, fitBorderDp = 60,
         )
@@ -110,7 +113,7 @@ fun RideOverlay(vm: RiderViewModel) {
             if (audioInfo) AudioInfoSheet(notice) { audioInfo = false }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { panelPx = it.height }.pointerInput(Unit) {
                 var pulled = 0f
                 detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled > 120f) vm.refreshRide() }) { _, dy -> pulled += dy }
             },

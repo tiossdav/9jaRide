@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -71,9 +72,9 @@ private fun carMarkers(vm: DriverViewModel) = vm.carPoint?.let { listOf(MapMarke
 
 /** White sheet pinned to the bottom of a map screen, as in the design. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.BottomSheetCard(onHeight: (Int) -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { onHeight(it.height) }
             .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(C.Surface)
             .border(1.dp, C.Border, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
@@ -141,13 +142,15 @@ private fun NavBanner(vm: DriverViewModel, heading: String) {
 @Composable
 fun OfferScreen(vm: DriverViewModel) {
     val o = vm.offer
+    var sheetPx by remember { mutableStateOf(0) } // the sheet's measured height: the map runs behind it and frames what matters above it
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
-            Modifier.fillMaxWidth().fillMaxHeight(0.42f),
+            Modifier.fillMaxSize(), bottomInset = with(density) { sheetPx.toDp() },
             markers = listOf(MapMarker(vm.demoPickup, MarkerKind.Pickup), MapMarker(vm.demoDropoff, MarkerKind.Dropoff)),
             route = vm.routeTrip, fit = true, fitBorderDp = 48,
         )
-        BottomSheetCard {
+        BottomSheetCard(onHeight = { sheetPx = it }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("New ride request", 20f, 800)
@@ -197,14 +200,16 @@ fun ToPickupScreen(vm: DriverViewModel) {
     val o = vm.offer
     val ctx = LocalContext.current
     var guiding by remember { mutableStateOf(false) }
+    var sheetPx by remember { mutableStateOf(0) } // the sheet's measured height: the map runs behind it and frames what matters above it
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
-            Modifier.fillMaxWidth().fillMaxHeight(0.52f),
+            Modifier.fillMaxSize(), bottomInset = with(density) { sheetPx.toDp() },
             markers = listOf(MapMarker(vm.demoPickup, MarkerKind.Pickup)) + carMarkers(vm),
             route = vm.routeToPickup, fit = true, fitBorderDp = 120, follow = if (vm.demo) null else vm.carPoint,
         )
         TopOverlay(vm, { if (vm.demo) DirectionBanner("Head north on Moboluwaduro Street", "400 m") else NavBanner(vm, "Go to ${o.pickup.substringBefore(',')}") }, onNavigate = if (vm.demo) null else ({ guiding = true }))
-        BottomSheetCard {
+        BottomSheetCard(onHeight = { sheetPx = it }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Txt("Pickup in ${vm.etaMin ?: o.pickupMin} min", 20f, 800)
@@ -236,14 +241,16 @@ fun ToPickupScreen(vm: DriverViewModel) {
 fun WaitingScreen(vm: DriverViewModel) {
     val o = vm.offer
     val ctx = LocalContext.current
+    var sheetPx by remember { mutableStateOf(0) } // the sheet's measured height: the map runs behind it and frames what matters above it
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
-            Modifier.fillMaxWidth().fillMaxHeight(0.56f),
+            Modifier.fillMaxSize(), bottomInset = with(density) { sheetPx.toDp() },
             markers = listOf(MapMarker(vm.demoPickup, MarkerKind.Pickup)) + carMarkers(vm),
             center = vm.demoPickup, zoom = 17.0,
         )
         TopOverlay(vm, null)
-        BottomSheetCard {
+        BottomSheetCard(onHeight = { sheetPx = it }) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Txt("Waiting for ${o.rider.name}", 22f, 800)
                 Txt("Pickup point · ${o.pickup.substringBefore(',')}, ${o.pickup.split(',').getOrElse(1) { "" }.trim()}", 13f, 500, C.Muted)
@@ -283,14 +290,16 @@ fun InTripScreen(vm: DriverViewModel) {
     val ctx = LocalContext.current
     var stopSheet by remember { mutableStateOf(false) }
     var guiding by remember { mutableStateOf(false) }
+    var sheetPx by remember { mutableStateOf(0) } // the sheet's measured height: the map runs behind it and frames what matters above it
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         MapPanel(
-            Modifier.fillMaxWidth().fillMaxHeight(0.56f),
+            Modifier.fillMaxSize(), bottomInset = with(density) { sheetPx.toDp() },
             markers = listOf(MapMarker(vm.demoDropoff, MarkerKind.Dropoff)) + carMarkers(vm),
             route = vm.routeTrip, fit = true, fitBorderDp = 120, follow = if (vm.demo) null else vm.carPoint,
         )
         TopOverlay(vm, { if (vm.demo) DirectionBanner("Continue on Iwo Road", "1.1 km") else NavBanner(vm, "Continue to ${o.dropoff.substringBefore(',')}") }, onNavigate = if (vm.demo || vm.atDestination) null else ({ guiding = true }))
-        BottomSheetCard {
+        BottomSheetCard(onHeight = { sheetPx = it }) {
             if (vm.atDestination) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Txt("You have arrived", 24f, 800, C.GreenAccent)
