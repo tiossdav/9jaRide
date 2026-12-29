@@ -34,6 +34,8 @@ suite('HTTP API (auth, rides, wallet, payouts, SOS)', () => {
     process.env.JWT_SECRET = SECRET;
     process.env.OTP_COOLDOWN_SECONDS = '0'; // the gap between codes has its own spec
     process.env.OTP_MODE = 'live'; // real random codes and request limits
+    // drivers here go online and are offered trips with an empty wallet, as in the shared harness; the ₦1,000 minimum has its own specs
+    process.env.MIN_ONLINE_BALANCE_KOBO ??= '0';
     const mod = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(OTP_SENDER)
       .useValue({ send: async (phone: string, code: string) => void codes.set(phone, code) })

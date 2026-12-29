@@ -6,6 +6,7 @@ import Redis from 'ioredis';
 import { Pool, PoolClient } from 'pg';
 import { PG_POOL, REDIS } from '../common/infra.module';
 import { operatingAs } from '../catalog/passenger-types';
+import { minOnlineBalanceKobo } from '../ledger/wallet-minimum';
 import {
   AcceptResult,
   DRIVER_STATE_TTL_SECONDS,
@@ -250,7 +251,22 @@ export class DispatchService {
       const score = Number(state.score ?? 1);
       out.push({ driverId, distanceKm, rank: distanceKm * (2 - score) + (await this.cancellationPenaltyKm(driverId)) });
     }
-    return out.sort((a, b) => a.rank - b.rank);
+    return (await this.withEnoughInWallet(out)).sort((a, b) => a.rank - b.rank);
+  }
+
+  /**
+   * A driver whose wallet holds less than the minimum (₦1,000) is not offered trips until they top up, checked before every offer: a cash trip's
+   * commission can take the wallet below it while they are online. One query for all the candidates; a driver with no wallet yet has nothing in it.
+   */
+  private async withEnoughInWallet<T extends { driverId: string }>(drivers: T[]): Promise<T[]> {
+    const min = minOnlineBalanceKobo();
+    if (min <= 0 || !drivers.length) return drivers;
+    const { rows } = await this.pool.query<{ code: string; balance: string }>(
+      `SELECT a.code, COALESCE(b.balance_kobo, 0)::bigint AS balance FROM ledger_accounts a LEFT JOIN ledger_balances b ON b.account_id = a.id WHERE a.code = ANY($1::text[])`,
+      [drivers.map((d) => `wallet:${d.driverId}`)],
+    );
+    const balance = new Map(rows.map((r) => [r.code, Number(r.balance)]));
+    return drivers.filter((d) => (balance.get(`wallet:${d.driverId}`) ?? 0) >= min);
   }
 
   /**

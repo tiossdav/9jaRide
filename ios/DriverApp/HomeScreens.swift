@@ -26,9 +26,9 @@ struct HomeScreen: View {
                     earningsCard
                     ZStack {
                         let here = vm.devicePoint
-                        MapPanel(center: here ?? nigeriaCentre, zoom: here != nil ? 16 : 5.5, markers: here.map { [MapMarker(.car, $0)] } ?? [], follow: true, interactive: false)
-                        Circle().fill(C.green.opacity(0.10)).frame(width: 180, height: 180).allowsHitTesting(false)
-                        Circle().fill(C.green.opacity(0.16)).frame(width: 108, height: 108).allowsHitTesting(false)
+                        MapPanel(center: here ?? nigeriaCentre, zoom: here != nil ? 17 : 5.5, markers: here.map { [MapMarker(.car, $0)] } ?? [], follow: true, interactive: false)
+                        // one small ring that breathes around the car while online ("looking for trips near you"); offline the car stands alone
+                        if vm.online, here != nil { OnlinePulse() }
                     }
                     .frame(height: mapHeight).clipShape(RoundedRectangle(cornerRadius: 20))
                     .padding(.horizontal, 20)
@@ -139,18 +139,18 @@ struct HomeScreen: View {
                     ToggleSwitch(on: vm.online, label: vm.online ? "Go offline" : "Go online") { if vm.online { vm.dialog = .goOffline } else { vm.askGoOnline() } }
                 }
                 LocationLine(vm: vm)
+                WalletLine(vm: vm)
             }
         }.padding(.horizontal, 20)
     }
 }
 
-/// A line under the toggle that says whether the position is really being shared, and why not if it is not.
+/// A line under the toggle only when the position is NOT being shared, saying why. When all is well nothing shows.
 struct LocationLine: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
-        if vm.online {
-            let s = vm.sharingStatus
-            Txt(s.problem ?? (s.pending > 0 ? "Sharing your location · \(s.pending) waiting to send" : "Sharing your location"), 12.5, 600, color: s.problem != nil ? C.redText : C.greenAccent)
+        if vm.online, let problem = vm.sharingStatus.problem {
+            Txt(problem, 12.5, 600, color: C.redText)
         }
     }
 }
@@ -353,6 +353,19 @@ private struct CheckRow: View {
     }
 }
 
+/// While online with less than the minimum in the wallet: no trips are offered until a top-up, so say so with the way to fix it.
+struct WalletLine: View {
+    @Bindable var vm: DriverViewModel
+    var body: some View {
+        if vm.online, vm.walletShortKobo > 0 {
+            Button { vm.push(.fundWallet) } label: {
+                Txt("Your wallet is below \(naira(vm.walletMinimumKobo)), so no new trips are sent. Tap to top up \(naira(vm.walletShortKobo)).", 12.5, 600, color: C.redText)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.plain).accessibilityLabel("Top up your wallet")
+        }
+    }
+}
+
 struct InboxScreen: View {
     @Bindable var vm: DriverViewModel
     var body: some View {
@@ -370,5 +383,18 @@ struct SosCard: View {
             Btn("SOS", kind: .danger, height: 42, size: 14, fullWidth: false, action: action).fixedSize()
         }
         .padding(.horizontal, 14).padding(.vertical, 12).background(C.redCard, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(C.redBorder)).padding(.horizontal, 20)
+    }
+}
+
+/// A soft ring around the car on the home map, growing and fading every two seconds while the driver is online.
+private struct OnlinePulse: View {
+    @State private var grow = false
+    var body: some View {
+        ZStack {
+            Circle().fill(C.green.opacity(0.14)).frame(width: 48, height: 48)
+            Circle().fill(C.green.opacity(grow ? 0 : 0.22)).frame(width: grow ? 68 : 40, height: grow ? 68 : 40)
+        }
+        .allowsHitTesting(false)
+        .onAppear { withAnimation(.easeOut(duration: 2).repeatForever(autoreverses: false)) { grow = true } }
     }
 }

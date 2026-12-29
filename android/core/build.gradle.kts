@@ -42,6 +42,13 @@ dependencies {
     api("com.google.firebase:firebase-messaging")
     // crash reports from the phones (Crashlytics); inert in an app built without google-services.json, and off in debug builds
     api("com.google.firebase:firebase-crashlytics")
+    // DataStore comes in through Google's trip libraries. 1.2.0's native part (libdatastore_shared_counter.so) was built with an old NDK, which
+    // Google Play flags as a crash risk on 16 KB memory-page phones; 1.4.0 is built with NDK r30. Every DataStore piece moves together.
+    constraints {
+        for (m in listOf("datastore", "datastore-core", "datastore-core-okio", "datastore-guava")) {
+            api("androidx.datastore:$m:1.4.0-alpha01") { because("16 KB page size: Play wants the native library built with NDK r28 or newer") }
+        }
+    }
     // the document camera (ui/capture): one capture screen for the licence, the LASDRI card, the insurance, the face and the car
     val camerax = "1.4.2"
     implementation("androidx.camera:camera-core:$camerax")

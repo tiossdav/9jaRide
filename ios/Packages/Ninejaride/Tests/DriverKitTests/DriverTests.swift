@@ -651,8 +651,12 @@ final class DriverViewModelTests: XCTestCase {
         vm.profile = DriverProfile(); vm.profile.active = true
         vm.profile.vehicle = Vehicle(make: "", model: "Camry", year: 0, plate: "KJA-482AB", colour: "Blue")
         platform.notificationsAllowed = false
+        vm.walletKobo = 50_000 // ₦500: below the ₦1,000 a driver needs to go online and be offered trips
+        XCTAssertFalse(vm.goOnlineChecks.filter { !$0.soft }.allSatisfy { $0.ok })
+        XCTAssertEqual(vm.walletShortKobo, 50_000)
+        vm.walletKobo = 100_000
         let hard = vm.goOnlineChecks.filter { !$0.soft }
-        XCTAssertTrue(hard.allSatisfy { $0.ok }) // account, vehicle and wallet are fine
+        XCTAssertTrue(hard.allSatisfy { $0.ok }) // account, vehicle and wallet (exactly ₦1,000) are fine
         XCTAssertTrue(vm.alertAdvice) // but location is not "always" and alerts are off
         XCTAssertEqual(vm.goOnlineChecks.filter { $0.soft && !$0.ok }.compactMap(\.fix).sorted(), ["location", "notifications"])
         vm.askGoOnline()

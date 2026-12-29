@@ -39,7 +39,17 @@ extension DriverViewModel {
         if on {
             // "Online" means this phone is sharing its position. No permission, no online.
             if !beginSharing(takeOver: true) { online = false; dialog = .locationDenied; return }
-            Task { [api] in try? await api.claimOnline() } // this phone takes over from any other with the account
+            Task { [weak self, api] in // this phone takes over from any other with the account
+                do { try await api.claimOnline() } catch let e as ApiException where e.code == "wallet_too_low" {
+                    // the wallet holds less than the minimum: the server will not send trips, so the app must not look online either
+                    await MainActor.run {
+                        guard let self, self.online else { return }
+                        self.wentOnline(false)
+                        self.say("Top up to go online", e.message)
+                    }
+                    if let w = try? await api.wallet() { await MainActor.run { self?.walletKobo = w.balanceKobo; if let m = w.minimumKobo { self?.walletMinimumKobo = m } } }
+                } catch { }
+            }
             online = true
             startRideLoop()
         } else {
@@ -486,6 +496,7 @@ extension DriverViewModel {
             await self.sharing.sendSavedReadings() // the whole route first, then the end of the trip
             let fare = try await self.api.completeTrip(id, distanceM: distance, durationS: secs, waitingS: waiting, endedAt: endTappedAt, attempts: endAttempts)
             await MainActor.run {
+                if let w = fare.walletKobo { self.walletKobo = w }; if let m = fare.minimumWalletKobo { self.walletMinimumKobo = m } // a cash trip's commission can take it below the minimum
                 self.endPending = false; self.endRetryJob?.cancel(); self.defaults.removeObject(forKey: "pending_end")
                 self.rideJob?.cancel()
                 self.recorder.stop() // the trip is over: the audio stops here

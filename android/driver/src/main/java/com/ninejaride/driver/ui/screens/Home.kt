@@ -8,6 +8,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalContext
@@ -104,14 +109,11 @@ Column(Modifier.fillMaxSize().softScroll().padding(top = 12.dp, bottom = 36.dp),
                 Modifier.fillMaxSize(),
                 markers = if (here != null) listOf(MapMarker(here, MarkerKind.Car)) else emptyList(),
                 center = here ?: NIGERIA_CENTRE,
-                zoom = if (here != null) 16.0 else 5.5,
+                zoom = if (here != null) 17.0 else 5.5,
                 interactive = false,
             )
-            Canvas(Modifier.fillMaxSize()) {
-                val c = Offset(size.width / 2, size.height / 2)
-                drawCircle(C.Green.copy(alpha = 0.10f), 90.dp.toPx(), c)
-                drawCircle(C.Green.copy(alpha = 0.16f), 54.dp.toPx(), c)
-            }
+            // one small ring that breathes around the car while online ("looking for trips near you"); offline the car stands alone
+            if (vm.online && here != null) OnlinePulse()
         }
 
         StatusCard(vm)
@@ -288,7 +290,16 @@ private fun StatusCard(vm: DriverViewModel) {
             )
         }
         LocationLine(vm)
+        WalletLine(vm)
     }
+}
+
+/** While online with less than the minimum in the wallet: no trips are offered until a top-up, so say so with the way to fix it. */
+@Composable
+fun WalletLine(vm: DriverViewModel) {
+    if (!vm.online || vm.demo || vm.walletShortKobo <= 0) return
+    Txt("Your wallet is below ${naira(vm.walletMinimumKobo)}, so no new trips are sent. Tap to top up ${naira(vm.walletShortKobo)}.", 12.5f, 600, C.RedText,
+        Modifier.tap({ vm.push(Dest.FundWallet) }, "Top up your wallet"))
 }
 
 /** The dialogs drawn over Home (and over the ride screens for SOS). */
@@ -563,14 +574,25 @@ private fun BatterySheet(vm: DriverViewModel) {
     }
 }
 
-/** A line under the toggle that says whether the position is really being shared, and why not if it is not. */
+/** A line under the toggle only when the position is NOT being shared, saying why. When all is well nothing shows (the phone's notification already says so). */
 @Composable
 fun LocationLine(vm: DriverViewModel) {
     if (!vm.online || vm.demo) return
-    val problem = LocationStatus.problem
-    val pending = LocationStatus.pending
-    Txt(
-        problem ?: if (pending > 0) "Sharing your location · $pending waiting to send" else "Sharing your location",
-        12.5f, 600, if (problem != null) C.RedText else C.GreenAccent,
+    val problem = LocationStatus.problem ?: return
+    Txt(problem, 12.5f, 600, C.RedText)
+}
+
+/** A soft ring around the car on the home map, growing and fading every two seconds while the driver is online. */
+@Composable
+private fun OnlinePulse() {
+    val pulse = rememberInfiniteTransition(label = "online pulse")
+    val t by pulse.animateFloat(
+        initialValue = 0f, targetValue = 1f, label = "ring",
+        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Restart),
     )
+    Canvas(Modifier.fillMaxSize()) {
+        val c = Offset(size.width / 2, size.height / 2)
+        drawCircle(C.Green.copy(alpha = 0.14f), 24.dp.toPx(), c)
+        drawCircle(C.Green.copy(alpha = 0.22f * (1f - t)), (20 + 14 * t).dp.toPx(), c)
+    }
 }
