@@ -29,6 +29,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NineJaRide">
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${googleMapsKey}" />
+        <!-- Crashlytics: on in release builds, off in debug builds (build.gradle.kts). No user id or personal data is attached to a report. -->
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="${crashlyticsEnabled}" />
         <service
             android:name=".recording.TripRecordingService"
             android:exported="false"

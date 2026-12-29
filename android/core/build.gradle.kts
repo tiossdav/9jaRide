@@ -40,6 +40,8 @@ dependencies {
     // push notifications; inert in an app built without google-services.json
     api(platform("com.google.firebase:firebase-bom:33.7.0"))
     api("com.google.firebase:firebase-messaging")
+    // crash reports from the phones (Crashlytics); inert in an app built without google-services.json, and off in debug builds
+    api("com.google.firebase:firebase-crashlytics")
     // the document camera (ui/capture): one capture screen for the licence, the LASDRI card, the insurance, the face and the car
     val camerax = "1.4.2"
     implementation("androidx.camera:camera-core:$camerax")
