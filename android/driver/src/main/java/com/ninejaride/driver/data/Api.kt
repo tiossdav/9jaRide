@@ -52,7 +52,9 @@ class StopoverInfo(val startedAtMs: Long, val riderSaidNo: Boolean)
 /** A ride waiting behind the current trip: who and where, so the driver knows what comes next. */
 class NextTripInfo(val rideId: String, val code: String, val pickupAddress: String?, val dropoffAddress: String?, val riderName: String)
 
-class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null, /** The service charge rate staff have set, in percent; null from an older server. */ val serviceRatePercent: Int? = null)
+class WalletInfo(val balanceKobo: Long, val minimumKobo: Long?)
+
+class ServerFare(val lines: List<Pair<String, Long>>, val totalKobo: Long, val commissionKobo: Long, val driverEarnKobo: Long, val taxKobo: Long, val vehicleDeductionKobo: Long = 0, /** How the rider paid: "wallet" or "cash". */ val paymentMethod: String = "cash", /** What the server says about the money: "PAID" only once it has really moved. */ val paymentStatus: String = "", /** The vehicle line after the service charge and tax, if the driver has one. */ val vehicle: com.ninejaride.driver.state.VehicleLineInfo? = null, /** The service charge rate staff have set, in percent; null from an older server. */ val serviceRatePercent: Int? = null, /** The wallet after this trip settled, and the minimum it must hold for the next offer. */ val walletKobo: Long? = null, val minimumWalletKobo: Long? = null)
 
 /** One way of getting a vehicle, as the sign-up screen offers it. */
 class Arrangement(val code: String, val name: String, val description: String, val asksForVehicle: Boolean, val asksForOwner: Boolean, val hasPaymentPlan: Boolean, val asksForPaymentDetails: Boolean = false)
@@ -287,6 +289,8 @@ class Api(context: Context) {
         return PayoutAvailable(j.lng("payableKobo") ?: 0, j.lng("keptForFeesKobo") ?: 0, j.lng("owedKobo") ?: 0)
     }
     suspend fun walletBalance(): Long = client.call("GET", "/wallet", auth = true).lng("balanceKobo") ?: 0
+    /** The balance and, from a server that says, the least the wallet must hold to go online and be offered trips. */
+    suspend fun wallet(): WalletInfo = client.call("GET", "/wallet", auth = true).let { WalletInfo(it.lng("balanceKobo") ?: 0, it.lng("minimumKobo")) }
 
     suspend fun walletTransactions(): List<com.ninejaride.driver.state.WalletTx> = client.call("GET", "/wallet/transactions", auth = true)["items"]?.jsonArray?.map {
         val t = it.jsonObject
@@ -412,7 +416,7 @@ class Api(context: Context) {
         }
         val o = client.call("POST", "/driver/rides/$rideId/complete", body.toString(), auth = true)
         val lines = o["lines"]?.jsonArray?.map { val l = it.jsonObject; (l.str("label") ?: "") to (l.lng("amountKobo") ?: 0L) } ?: emptyList()
-        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine(), o["serviceRatePercent"]?.jsonPrimitive?.doubleOrNull?.let { Math.round(it).toInt() })
+        return ServerFare(lines, o.lng("totalKobo") ?: 0, o.lng("commissionKobo") ?: 0, o.lng("driverEarnKobo") ?: 0, o.lng("taxKobo") ?: 0, o.lng("vehicleDeductionKobo") ?: 0, o.str("paymentMethod") ?: "cash", o.str("paymentStatus") ?: "", o.obj("vehicle").toVehicleLine(), o["serviceRatePercent"]?.jsonPrimitive?.doubleOrNull?.let { Math.round(it).toInt() }, o.lng("walletKobo"), o.lng("minimumWalletKobo"))
     }
 
     suspend fun sos(key: String, at: com.ninejaride.core.data.MapPoint?) {

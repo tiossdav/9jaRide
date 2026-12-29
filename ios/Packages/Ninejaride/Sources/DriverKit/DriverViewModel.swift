@@ -227,6 +227,10 @@ public final class DriverViewModel {
     public var termsBusy = false
     public var termsError: String?
     public var walletKobo: Kobo = 0
+    /// The least the wallet must hold to go online and to be offered a trip (₦1,000; the server says the real figure with the wallet).
+    public var walletMinimumKobo: Kobo = 100_000
+    /// How much more the wallet needs before the next trip offer; 0 when it holds enough.
+    public var walletShortKobo: Kobo { max(0, walletMinimumKobo - walletKobo) }
     /// Nil until the server has answered; the Payout screen shows nothing payable until then.
     public var payoutAvailable: PayoutAvailable?
     public var earningsKobo: Kobo = 0

@@ -932,7 +932,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             tripsToday = today.trips; earningsKobo = if (today.vehicleKobo > 0) today.keptKobo else today.earnedKobo; vehicleSharedToday = today.vehicleKobo; kmToday = today.distanceM / 1000.0; hoursToday = today.durationS / 3600.0
         }
         moneyLoad.load {
-            walletKobo = api.walletBalance()
+            api.wallet().let { w -> walletKobo = w.balanceKobo; w.minimumKobo?.let { walletMinimumKobo = it } }
             val tx = api.walletTransactions(); transactions.clear(); transactions.addAll(tx)
             payoutAvailable = runCatching { api.payoutAvailable() }.getOrNull()
         }
@@ -972,6 +972,11 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
 
     var profile by mutableStateOf(if (demo) DEMO_PROFILE else EMPTY_PROFILE)
     var walletKobo by mutableLongStateOf(0L)
+    /** The least the wallet must hold to go online and to be offered a trip (₦1,000; the server says the real figure with the wallet). Not in the demo. */
+    var walletMinimumKobo by mutableLongStateOf(100_000L)
+    private val minWalletKobo: Long get() = if (demo) 0L else walletMinimumKobo
+    /** How much more the wallet needs before the next trip offer; 0 when it holds enough. */
+    val walletShortKobo: Long get() = (minWalletKobo - walletKobo).coerceAtLeast(0L)
     /** Null until the server has answered; the Payout screen shows nothing payable until then. */
     var payoutAvailable by mutableStateOf<com.ninejaride.driver.data.PayoutAvailable?>(null)
     var earningsKobo by mutableLongStateOf(if (demo) 226_000L else 0L)
@@ -1190,7 +1195,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             val out = mutableListOf<Check>()
             out += if (profile.active) Check(true, "Account active", "Approved by 9jaRide Pro") else Check(false, "Account not active", "Contact support")
             out += if (v != null) Check(true, "Vehicle added", "${v.model} · ${v.colour} · ${v.plate}") else if (profile.arrangement == "business_vehicle") Check(false, "Waiting for a vehicle", "Your business has not given you a vehicle yet") else Check(false, "No vehicle on your account", "Contact support")
-            out += if (walletKobo >= 0) Check(true, "Wallet is clear", "Balance ${naira(walletKobo)}")
+            out += if (walletKobo >= minWalletKobo && walletKobo >= 0) Check(true, if (minWalletKobo > 0) "Wallet has at least ${naira(minWalletKobo)}" else "Wallet is clear", "Balance ${naira(walletKobo)}")
+            else if (minWalletKobo > 0) Check(false, "Wallet balance is ${naira(walletKobo)}", "You need at least ${naira(minWalletKobo)} to go online. Top up ${naira(walletShortKobo)}.", "Top up")
             else Check(false, "Wallet balance is ${naira(walletKobo)}", "Top up at least ${naira(-walletKobo)} to continue", "Top up")
             if (demo && walletKobo < 0 && !profile.emailVerified) out += Check(false, "Email not verified", "Needed to fund your wallet", "Verify")
             if (!demo && recordingPolicy?.let { it.enabled && !it.accepted } == true) out += Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when the trip begins. Read it and agree to go online.", "Review", fix = "recording")
@@ -1313,7 +1319,16 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         if (!demo) {
             // With a real server, "online" means the service is sharing the phone's position. No permission, no online.
             if (on && !LocationService.start(getApplication(), takeOver = true)) { online = false; dialog = Dialog.LocationDenied; return }
-            if (on) viewModelScope.launch { runCatching { api.claimOnline() } } // this phone takes over from any other with the account
+            if (on) viewModelScope.launch { // this phone takes over from any other with the account
+                try { api.claimOnline() } catch (e: ApiException) {
+                    // the wallet holds less than the minimum: the server will not send trips, so the app must not look online either
+                    if (e.code == "wallet_too_low" && online) {
+                        wentOnline(false)
+                        runCatching { api.wallet() }.getOrNull()?.let { w -> walletKobo = w.balanceKobo; w.minimumKobo?.let { walletMinimumKobo = it } }
+                        toastWarn = true; toast = "Top up to go online" to e.message
+                    }
+                } catch (_: Exception) { }
+            }
             if (!on) { LocationService.stop(getApplication()); viewModelScope.launch { runCatching { api.releaseOnline() } } }
             if (on) stopDeviceLocation()
         }
@@ -1880,6 +1895,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun sendEnd(id: String, km: Int, secs: Int, wait: Int) {
         com.ninejaride.driver.location.LocationService.sendSavedReadings() // the whole route first, then the end of the trip
         val fare = api.completeTrip(id, km, secs, wait, endTappedAt, endAttempts.toList())
+        fare.walletKobo?.let { walletKobo = it }; fare.minimumWalletKobo?.let { walletMinimumKobo = it } // a cash trip's commission can take it below the minimum
         endPending = false; endRetryJob?.cancel(); forgetPendingEnd()
         rideJob?.cancel()
         com.ninejaride.driver.recording.TripRecorder.stop(getApplication()) // the trip is over: the audio stops here

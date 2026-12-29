@@ -36,7 +36,7 @@ extension DriverViewModel {
         }
         moneyLoad.load { [weak self] in
             guard let self else { return }
-            self.walletKobo = try await self.api.walletBalance()
+            let w = try await self.api.wallet(); self.walletKobo = w.balanceKobo; if let m = w.minimumKobo { self.walletMinimumKobo = m }
             self.transactions = try await self.api.walletTransactions()
             self.payoutAvailable = try? await self.api.payoutAvailable()
         }
@@ -263,7 +263,13 @@ extension DriverViewModel {
         if let v = profile.vehicle { out.append(Check(true, "Vehicle added", "\(v.model) · \(v.colour) · \(v.plate)")) }
         else if profile.arrangement == "business_vehicle" { out.append(Check(false, "Waiting for a vehicle", "Your business has not given you a vehicle yet")) }
         else { out.append(Check(false, "No vehicle on your account", "Contact support")) }
-        out.append(walletKobo >= 0 ? Check(true, "Wallet is clear", "Balance \(naira(walletKobo))") : Check(false, "Wallet balance is \(naira(walletKobo))", "Top up at least \(naira(-walletKobo)) to continue", action: "Top up"))
+        if walletKobo >= 0 && walletShortKobo == 0 {
+            out.append(Check(true, walletMinimumKobo > 0 ? "Wallet has at least \(naira(walletMinimumKobo))" : "Wallet is clear", "Balance \(naira(walletKobo))"))
+        } else if walletMinimumKobo > 0 {
+            out.append(Check(false, "Wallet balance is \(naira(walletKobo))", "You need at least \(naira(walletMinimumKobo)) to go online. Top up \(naira(walletShortKobo)).", action: "Top up"))
+        } else {
+            out.append(Check(false, "Wallet balance is \(naira(walletKobo))", "Top up at least \(naira(-walletKobo)) to continue", action: "Top up"))
+        }
         if let p = recordingPolicy, p.enabled, !p.accepted {
             out.append(Check(false, "Agree to the trip audio notice", "Trip audio is recorded for safety from when the trip begins. Read it and agree to go online.", action: "Review", fix: "recording"))
         }
